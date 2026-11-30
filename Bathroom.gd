@@ -683,6 +683,14 @@ func build_ui():
 	stack.add_child(course_link)
 	course_link.text = next_course_label
 	course_link.pressed.connect(func(): get_tree().change_scene_to_file(next_course))
+	for control in [button, course_link]:
+		control.gui_input.connect(handle_menu_touch.bind(control))
+
+func handle_menu_touch(event: InputEvent, control: Button):
+	if event is InputEventScreenTouch and not event.pressed and not event.canceled:
+		if Rect2(Vector2.ZERO, control.size).has_point(event.position):
+			control.accept_event()
+			control.pressed.emit()
 
 func show_card(head: String, body: String, action: String):
 	title.text = head

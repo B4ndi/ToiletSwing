@@ -1,0 +1,105 @@
+name: iOS TestFlight
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Sign and upload to App Store Connect
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 35
+    env:
+      TEAM_ID: R5D4WU86F7
+      GODOT_RELEASE: 4.7.2-stable
+      GODOT_TEMPLATE_VERSION: 4.7.2.stable
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Godot and the iOS export template
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          editor="Godot_v${GODOT_RELEASE}_macos.universal.zip"
+          templates="Godot_v${GODOT_RELEASE}_export_templates.tpz"
+          base="https://github.com/godotengine/godot-builds/releases/download/$GODOT_RELEASE"
+          for asset in "$editor" "$templates"; do
+            curl --fail --silent --show-error --location --retry 3 "$base/$asset" --output "$asset"
+          done
+          shasum -a 512 -c <<CHECKSUMS
+          38aa16e5bba2083941fc5b3e54be0089bd4cc35e32415f5b9fd9a8a6a7b9818255d44532ea8ef94b5aef56c4b407c2d634fa4f657e4ebe681ebbf59b7bac69ca  $editor
+          ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079  $templates
+          CHECKSUMS
+          ditto -x -k "$editor" "$RUNNER_TEMP/godot-editor"
+          template_dir="$HOME/Library/Application Support/Godot/export_templates/$GODOT_TEMPLATE_VERSION"
+          mkdir -p "$template_dir"
+          unzip -p "$templates" templates/ios.zip > "$template_dir/ios.zip"
+
+      - name: Export the Xcode project
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot="$RUNNER_TEMP/godot-editor/Godot.app/Contents/MacOS/Godot"
+          sed -i '' "s/^application\/version=.*/application\/version=\"$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT\"/" export_presets.cfg
+          "$godot" --headless --editor --import
+          mkdir -p "$RUNNER_TEMP/toiletswing"
+          "$godot" --headless --export-release iOS "$RUNNER_TEMP/toiletswing/ToiletSwing.ipa"
+          test -f "$RUNNER_TEMP/toiletswing/ToiletSwing.xcodeproj/project.pbxproj"
+          xcodebuild -version
+
+      - name: Compile for iPhone
+        if: ${{ !inputs.upload }}
+        run: |
+          xcodebuild -project "$RUNNER_TEMP/toiletswing/ToiletSwing.xcodeproj" \
+            -scheme ToiletSwing -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/toiletswing-build" CODE_SIGNING_ALLOWED=NO build
+
+      - name: Archive and upload to App Store Connect
+        if: ${{ inputs.upload }}
+        shell: bash
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          : "${ASC_KEY_ID:?Add ASC_KEY_ID to GitHub Actions secrets}"
+          : "${ASC_ISSUER_ID:?Add ASC_ISSUER_ID to GitHub Actions secrets}"
+          : "${ASC_PRIVATE_KEY:?Add ASC_PRIVATE_KEY to GitHub Actions secrets}"
+          umask 077
+          key_dir=$(mktemp -d "$RUNNER_TEMP/toiletswing-auth.XXXXXX")
+          key_file="$key_dir/AuthKey.p8"
+          trap 'rm -f "$key_file"; rmdir "$key_dir"' EXIT
+          printf '%s\n' "$ASC_PRIVATE_KEY" > "$key_file"
+          unset ASC_PRIVATE_KEY
+          auth=(-allowProvisioningUpdates -authenticationKeyPath "$key_file"
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          build_dir="$RUNNER_TEMP/toiletswing"
+          xcodebuild -project "$build_dir/ToiletSwing.xcodeproj" \
+            -scheme ToiletSwing -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$build_dir/ToiletSwing.xcarchive" "${auth[@]}" \
+            CODE_SIGN_STYLE=Automatic DEVELOPMENT_TEAM="$TEAM_ID" archive
+
+          cat > "$build_dir/testflight-options.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$build_dir/ToiletSwing.xcarchive" \
+            -exportPath "$build_dir/upload" -exportOptionsPlist "$build_dir/testflight-options.plist" \
+            "${auth[@]}"

@@ -31,4 +31,16 @@ Give each course a distinct footprint, a route players can read from the chase c
 | Space station | Explore modules above and below a central hub and change direction in low gravity. |
 | Rocket launch | Build speed around the launch tower, catch the rising rocket, then release toward a service platform. |
 
-The future courses are layout concepts. The native iOS build, signing and TestFlight upload are pending. A Safari playtest package was exported separately.
+The future courses are layout concepts. A Safari playtest package was exported separately.
+
+## iPhone playtest through TestFlight
+
+The iOS preset targets `com.b4ndi.toiletswing` on Apple Developer team `R5D4WU86F7`. Once the workflow is on the default branch, open **Actions → iOS TestFlight → Run workflow** in GitHub. Leave the upload checkbox clear to compile the iPhone app on a hosted Mac without Apple credentials.
+
+For a TestFlight upload, create an App Store Connect team API key with permission to manage signing and upload builds. In GitHub, add repository secrets under **Settings → Secrets and variables → Actions**:
+
+- `ASC_KEY_ID` holds the API key ID.
+- `ASC_ISSUER_ID` holds the team API issuer ID.
+- `ASC_PRIVATE_KEY` holds the full contents of the downloaded `.p8` file.
+
+Run the workflow again with **Sign and upload to App Store Connect** selected. Once Apple processes the build, open **Toilet Swing → TestFlight** in App Store Connect, complete any build questions Apple shows, and add the build to an internal testing group.
