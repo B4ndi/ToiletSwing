@@ -85,7 +85,8 @@ jobs:
           xcodebuild -project "$build_dir/ToiletSwing.xcodeproj" \
             -scheme ToiletSwing -configuration Release -destination 'generic/platform=iOS' \
             -archivePath "$build_dir/ToiletSwing.xcarchive" "${auth[@]}" \
-            CODE_SIGN_STYLE=Automatic DEVELOPMENT_TEAM="$TEAM_ID" archive
+            CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Development" \
+            DEVELOPMENT_TEAM="$TEAM_ID" archive
 
           cat > "$build_dir/testflight-options.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
