@@ -88,7 +88,8 @@ jobs:
           cleanup() {
             security delete-keychain "$keychain" >/dev/null 2>&1 || true
             if [[ -n "$profile_path" ]]; then rm -f "$profile_path"; fi
-            rm -f "$key_file" "$key_dir/certificate.p12" "$key_dir/profile.mobileprovision" "$key_dir/profile.plist"
+            rm -f "$key_file" "$key_dir/certificate.p12" "$key_dir/keychain-import.p12" \
+              "$key_dir/profile.mobileprovision" "$key_dir/profile.plist"
             rmdir "$key_dir" || true
           }
           trap cleanup EXIT
@@ -97,11 +98,22 @@ jobs:
           printf '%s' "$IOS_DISTRIBUTION_P12" | base64 -D > "$key_dir/certificate.p12"
           printf '%s' "$IOS_APP_STORE_PROFILE" | base64 -D > "$key_dir/profile.mobileprovision"
           unset IOS_DISTRIBUTION_P12 IOS_APP_STORE_PROFILE
+          IOS_DISTRIBUTION_PASSWORD=$(printf '%s' "$IOS_DISTRIBUTION_PASSWORD" | tr -d '\r\n')
+          openssl3="$(brew --prefix openssl@3)/bin/openssl"
+          if ! "$openssl3" pkcs12 -in "$key_dir/certificate.p12" -noout -passin env:IOS_DISTRIBUTION_PASSWORD; then
+            echo "::error::The distribution bundle and password secrets do not match. Check both values against the original signing bundle."
+            exit 1
+          fi
+          # Rewrap the verified bundle for macOS Keychain import. Keep the PEM stream off disk.
+          "$openssl3" pkcs12 -export -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1 \
+            -inkey <("$openssl3" pkcs12 -in "$key_dir/certificate.p12" -nocerts -noenc -passin env:IOS_DISTRIBUTION_PASSWORD) \
+            -in <("$openssl3" pkcs12 -in "$key_dir/certificate.p12" -nokeys -passin env:IOS_DISTRIBUTION_PASSWORD) \
+            -out "$key_dir/keychain-import.p12" -passout env:IOS_DISTRIBUTION_PASSWORD
           keychain_password=$(openssl rand -hex 32)
           security create-keychain -p "$keychain_password" "$keychain"
           security set-keychain-settings -lut 3600 "$keychain"
           security unlock-keychain -p "$keychain_password" "$keychain"
-          security import "$key_dir/certificate.p12" -k "$keychain" -P "$IOS_DISTRIBUTION_PASSWORD" -T /usr/bin/codesign
+          security import "$key_dir/keychain-import.p12" -k "$keychain" -P "$IOS_DISTRIBUTION_PASSWORD" -T /usr/bin/codesign
           unset IOS_DISTRIBUTION_PASSWORD
           security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" >/dev/null
           security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
