@@ -10,17 +10,15 @@ The bathhouse stays the first course. Later courses give the player more room, m
 
 These are observations from developer materials. Toilet Swing's anchor spacing, camera framing, and recovery routes still need playtesting on a portrait phone.
 
+The water park playtest tests two kinds of route freedom. From a branch, can you turn around and find two useful targets in the opposite direction? After a poor release, can you land on a deck and get back into the air? The blue perimeter beams and low side crossovers provide a return chain with room under it. The roll is an optional destination during a session, and completing the route lets you stay in the park. The 40 m shot limit gives you room to make crossovers while the beam spacing keeps shorter swings viable.
+
+Stellar Swing's speed carries across release and recatch, which makes timing worth practicing even on familiar routes. Last Hook's documented route rhythm alternates teaching, links, forks, and rest. For Toilet Swing, a strong release opens a short trick window. The flick animates Shitter without steering the airborne trajectory, and a clean catch gives feedback without requiring a score or combo. First compare how often players turn back, rejoin, or repeat a swing for fun. Then compare how often they attempt a trick and still find another target. [Stellar Swing controls](https://github.com/Pillowdrift/StellarSwing#features) · [Last Hook design](https://github.com/DrShapaya/last-hook/blob/HEAD/docs/DESIGN.md)
+
+Celeste's released player controller uses a short grace timer to accept jumps after leaving a ledge. The lesson for touch tricks is to give the player a readable window after earning the move. The playtest uses 0.85 seconds after the release to begin a flick, with a separate gesture duration so a slow camera drag can still turn the view. [Celeste player controller](https://github.com/NoelFB/Celeste/blob/master/Source/Player/Player.cs)
+
 ## Water park blockout
 
-The course starts 250 m from the landing ring. The park deck is 100 m wide by 280 m long.
-
-| Sector | Progress from spawn | Route |
-| --- | --- | --- |
-| Wave pools | 0–83 m | Start with a low, wide beam ahead of the launch deck. Follow gold gantries, or move left toward the teal beams and the pool flume. |
-| Slide towers | 83–165 m | The gold route climbs over the middle basin. Teal beams drop toward the low spillway. A right-side orange line runs higher above the side flume. |
-| Splashdown | 165–250 m | The side lines merge into lower gold spans. The last span leads into an open landing apron with the linen kiosk beyond it. |
-
-The blockout has 14 gold, 10 teal, and 8 orange targets. Main beams are 16–18 m apart along the route. The lower beams and sloped channels provide places to look for a fresh shot after a poor release. The main line uses broad, solid targets spaced within the existing 32 m rope limit.
+The [Plunge Park redesign plan](plunge-park-plan.md) contains the current S-curve, seven movement beats, alternate lines, checkpoints, and validation results.
 
 ## Layouts for later courses
 
@@ -41,6 +39,6 @@ Each row describes a separate course. Geometry and moving fixtures below are des
 ## Blockout checks
 
 - From the approach to each release, look for the next two useful targets in the portrait viewport. Check world-space range and ray visibility from several points along the real swing arc.
-- Aim for 12–16 m between lower targets and 16–20 m between main targets as a starting point. Height and sideways distance count against the 32 m rope limit. Adjust spacing with a complete run at gameplay speed.
+- Aim for 12–16 m between lower targets and 16–20 m between main targets as a starting point. Height and sideways distance count against the 40 m rope limit. Adjust spacing with a complete run at gameplay speed.
 - Leave open space below the main route. Give each turn a lower or wider shot that can rejoin the chain. Keep the challenge in release timing and route choice before adding visual clutter or moving hazards.
 - For iPhone testing, record where players miss their first shot, lose speed, or can no longer see a reachable target. Compare clean runs with deliberate late releases and at least one side-route rejoin.

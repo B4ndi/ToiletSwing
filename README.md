@@ -8,16 +8,18 @@ Import the root `project.godot` in Godot 4.7.2 and press F5. The bathhouse opens
 
 Each course opens in Shitter's stall. Tap or click during the intro to skip it. Press **Start** and hold any nearby surface to fire. Drag sideways to steer or down to shorten the rope, then release to fly. The bathhouse tutorial points you toward a gold beam for your first shot. On a keyboard, press **R** to restart.
 
+After a strong upswing release, flick through open air to spin or flip. Press **Space** on a keyboard to spin. At Plunge Park, drag through open air to turn the camera when a trick is unavailable. Blue beams lead back around the park, and you can relaunch from dry ground or keep swinging after collecting the roll.
+
 ## Courses
 
 - **Bathhouse**. A sheltered cubicle introduces the plunger and the missing roll. Swing across an open pool under the barrel vault and touch down inside the painted circle by the linen hatch.
-- **Water park**. A 250 m course through wave pools, slide towers, and a splashdown apron. Follow the gold overhead beams, use the lower teal line for recovery, or take the higher orange line on the right.
+- **Water park**. An S-curve through wave pools, a slide tower, and a raised linen deck. Bank between the gold beams, cut down the middle on smaller orange targets, or use shore anchors and dry checkpoints to recover.
 
 `Bathroom.gd` contains shared swing, collision, rider, and camera logic alongside the bathhouse setup. `Waterpark.gd` extends it and builds the water park. The project includes the rider material and the tile and water shaders.
 
 ## Level design notes
 
-See the [swing-course layout briefs](docs/swing-level-design.md) for research, route designs for the nine planned courses, and blockout checks. A Safari playtest package was exported separately.
+Use the [level design framework](docs/level-design-framework.md) and plan each course before building. [Plunge Park’s seven-beat plan](docs/plunge-park-plan.md) is the first application. See the [swing-course layout briefs](docs/swing-level-design.md) for research, route designs for the nine planned courses, and blockout checks. A Safari playtest package was exported separately.
 
 ## iPhone playtest through TestFlight
 
