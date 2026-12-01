@@ -4,15 +4,16 @@ Toilet Swing is an original Godot game where a rider swings a toilet from a plun
 
 ## Open the project
 
-Import the root `project.godot` in Godot 4.7.2 and press F5. The bathhouse opens first. Choose **Try the water park** to open the second course.
+Import the root `project.godot` in Godot 4.7.2 and press F5. Public Baths opens first. Its start card also opens **Folded Bathhouse** and **Plunge Park**.
 
 Each course opens in Shitter's stall. Tap or click during the intro to skip it. Press **Start** and hold any nearby surface to fire. Drag sideways to steer or down to shorten the rope, then release to fly. The bathhouse tutorial points you toward a gold beam for your first shot. On a keyboard, press **R** to restart.
 
-After a strong upswing release, flick through open air to spin or flip. Press **Space** on a keyboard to spin. At Plunge Park, drag through open air to turn the camera when a trick is unavailable. Blue beams lead back around the park, and you can relaunch from dry ground or keep swinging after collecting the roll.
+After a strong upswing release, flick through open air to spin or flip. Press **Space** on a keyboard to spin. Drag **Look** to inspect anchors, or use a second finger to look around while holding a swing. Blue beams lead back around the park, and you can relaunch from dry ground or keep swinging after collecting the roll.
 
 ## Courses
 
 - **Bathhouse**. A sheltered cubicle introduces the plunger and the missing roll. Swing across an open pool under the barrel vault and touch down inside the painted circle by the linen hatch.
+- **Folded Bathhouse**. Burst through the stall roof, bank around the ventilation tower and break the archive glass at speed. Orange service pipes cut through the west wall. The pump galleries reconnect below the balconies.
 - **Water park**. An S-curve through wave pools, a slide tower, and a raised linen deck. Bank between the gold beams, cut down the middle on smaller orange targets, or use shore anchors and dry checkpoints to recover.
 
 `Bathroom.gd` contains shared swing, collision, rider, and camera logic alongside the bathhouse setup. `Waterpark.gd` extends it and builds the water park. The project includes the rider material and the tile and water shaders.

@@ -18,8 +18,7 @@ var spawn_velocity := Vector3.ZERO
 var sunlight_energy := 1.0
 var reel_speed := 3.5
 var course_label := "PUBLIC BATHS"
-var next_course := "res://Waterpark.tscn"
-var next_course_label := "Try the water park"
+var next_course := "res://FoldedBathhouse.tscn"
 var launch_tutorial := true
 var free_swing := false
 var roll_secured := false
@@ -28,6 +27,9 @@ var tutorial_step: int
 var stall_backdrop: Node3D
 var paper_spool: MeshInstance3D
 var course_link := Button.new()
+var courses := HBoxContainer.new()
+var look_pad := Label.new()
+var wind := AudioStreamPlayer.new()
 var player := CharacterBody3D.new()
 var rider_heading := Node3D.new()
 var rider_pivot := Node3D.new()
@@ -41,6 +43,11 @@ var gesture_pointer := -2
 var gesture_origin := Vector2.ZERO
 var gesture_last := Vector2.ZERO
 var gesture_time := 0.0
+var chase = preload("res://TraversalCamera.gd").new()
+var view_pointer := -2
+var view_last := Vector2.ZERO
+var missed_shots := 0
+var floor_contacts := 0
 var camera := Camera3D.new()
 var roll := Node3D.new()
 var rope := MeshInstance3D.new()
@@ -57,6 +64,7 @@ var aim_message_time := 0.0
 var anchor := Vector3.ZERO
 var length_now := 0.0
 var pull_limit := 0.0
+var clearance_clock := 0.0
 var held := -2
 var steer := 0.0
 var touch_start := 0.0
@@ -64,6 +72,7 @@ var stall_time := 0.0
 var clock := 0.0
 var grinding := false
 var materials := {}
+var finishes = preload("res://BathSurfaces.gd").new()
 var camera_from := Vector3.ZERO
 var touch_height := 0.0
 var reel := 0.0
@@ -74,9 +83,12 @@ var tension := 0.0
 
 func material(color: Color) -> StandardMaterial3D:
 	if not materials.has(color):
-		var m := StandardMaterial3D.new()
-		m.albedo_color = color
-		m.roughness = 0.52
+		var kind := "painted_metal"
+		if color in [IVORY, TILE]: kind = "ceramic"
+		elif color == GROUT: kind = "grout"
+		elif color in [METAL, GOLD]: kind = "brushed_steel"
+		elif color == DARK: kind = "rubber"
+		var m: StandardMaterial3D = finishes.finish(kind, color)
 		materials[color] = m
 	return materials[color]
 
@@ -269,8 +281,6 @@ func sculpt(seat: Node3D, key: String, start: Vector3, end: Vector3, rings: Arra
 	profile.append([0.0001,axis.length()*0.5+tip*0.77])
 	var model := turned(bone,Vector3.ZERO,profile,Vector2(1,depth),IVORY,sides)
 	model.material_override = rider_finish
-	if key == "head" or key.begins_with("hand"):
-		model.material_override = material(Color("#f0b486"))
 	bone.set_meta("collision_size",Vector3(width,axis.length(),width*depth))
 	silhouette[key] = bone
 	sockets[key] = start
@@ -282,10 +292,6 @@ func make_passenger(seat: Node3D):
 	sculpt(seat,"body",hip,neck,[[0,0.13],[0.07,0.205],[0.22,0.181],[0.4,0.151],[0.59,0.177],[0.82,0.235],[0.9,0.246],[0.98,0.099],[1,0.078]],0.71,0.35,9)
 	var skull := sculpt(seat,"head",neck,neck+Vector3(0.034,0.415,0.005),[[0,0.076],[0.19,0.076],[0.34,0.101],[0.68,0.148],[0.83,0.14],[0.96,0.095],[1,0.052]],0.91,0.225,8)
 	skull.rotation.y += 0.15
-	# Broad low-poly hair shapes keep Shitter recognizable from the chase camera.
-	oval(skull, Vector3(0, 0.155, 0.015), Vector3(0.29, 0.22, 0.27), Color("#573329"))
-	for side in [-1, 1]:
-		oval(skull, Vector3(side * 0.11, 0.11, 0.035), Vector3(0.12, 0.13, 0.13), Color("#573329"))
 	for eye_side in [-1,1]:
 		var eye := Vector3(eye_side*0.063,0.054+eye_side*0.009,-0.098)
 		oval(skull,eye,Vector3(0.086,0.096,0.072),IVORY)
@@ -304,7 +310,7 @@ func make_passenger(seat: Node3D):
 		var shin := sculpt(seat,"boot"+id,knee,ankle,[[0,0.078],[0.25,0.087],[0.48,0.075],[0.87,0.052],[1,0.053]],0.91,0.13,7)
 		var foot := turned(shin,shin.to_local(seat.to_global(ankle+Vector3(0,-0.006,-0.052))),[[0.035,-0.036],[0.062,-0.022],[0.067,0.004],[0.055,0.049],[0.02,0.056]],Vector2(1,1.85),IVORY,8)
 		foot.global_basis = seat.global_basis
-		foot.material_override = material(Color("#81483d"))
+		foot.material_override = rider_finish
 
 func rigid_piece(pose: Transform3D, size: Vector3, speed: Vector3) -> RigidBody3D:
 	var body := RigidBody3D.new()
@@ -698,20 +704,25 @@ func build_room():
 		box(Vector3(21.22,3.8,z),Vector3(0.09,3.18,3.38),Color("#95becb"))
 	sign_text("B A T H S    •    1 9 3 2",Vector3(1.4,6.3,-171.8),0.005)
 
-func build_finish():
+func build_roll():
 	add_child(roll)
 	roll.position = goal
 	var paper := CylinderMesh.new()
 	paper.top_radius = 0.33
 	paper.bottom_radius = 0.33
 	paper.height = 0.55
-	part(roll,Vector3.ZERO,paper,IVORY).rotation.z = PI/2
+	var sheet := part(roll,Vector3.ZERO,paper,IVORY)
+	sheet.rotation.z = PI/2
+	sheet.material_override = finishes.finish("paper", IVORY)
 	var core := CylinderMesh.new()
 	core.top_radius = 0.12
 	core.bottom_radius = 0.12
 	core.height = 0.56
 	part(roll,Vector3.ZERO,core,DARK).rotation.z = PI/2
 	box(Vector3(0,-0.24,0.27),Vector3(0.54,0.44,0.04),IVORY,"",roll)
+
+func build_finish():
+	build_roll()
 	var ring := TorusMesh.new()
 	ring.inner_radius = landing_radius-0.20
 	ring.outer_radius = landing_radius
@@ -769,6 +780,10 @@ func _ready():
 	add_child(camera)
 	camera.fov = 79
 	camera.current = true
+	add_child(wind)
+	wind.stream = preload("res://assets/swing-wind.ogg")
+	wind.volume_db = -80
+	if DisplayServer.get_name() != "headless": wind.play()
 	var cable := CylinderMesh.new()
 	cable.top_radius = 0.044
 	cable.bottom_radius = 0.044
@@ -828,13 +843,54 @@ func build_ui():
 	stack.add_spacer(false).custom_minimum_size.y = 2
 	stack.add_child(button)
 	button.pressed.connect(begin)
-	stack.add_child(course_link)
-	course_link.text = next_course_label
+	stack.add_child(courses)
+	courses.add_child(course_link)
+	course_link.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	course_link.text = course_name(next_course)
 	course_link.pressed.connect(func(): get_tree().change_scene_to_file(next_course))
 	style_menu_button(button, Color("#ffbf4a"), Color("#ffda82"), Color("#eb9a31"), Color("#243b3a"))
 	style_menu_button(course_link, Color("#254047"), Color("#30535a"), Color("#21383e"), Color("#e7f4ef"))
-	for control in [button, course_link]:
+	var alternate := Button.new()
+	courses.add_child(alternate)
+	alternate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for path in ["res://Bathroom.tscn", "res://FoldedBathhouse.tscn", "res://Waterpark.tscn"]:
+		if path != scene_file_path and path != next_course:
+			alternate.text = course_name(path)
+			alternate.pressed.connect(func(): get_tree().change_scene_to_file(path))
+			break
+	style_menu_button(alternate, Color("#254047"), Color("#30535a"), Color("#21383e"), Color("#e7f4ef"))
+	for link in [course_link,alternate]: link.add_theme_font_size_override("font_size",15)
+	layer.add_child(look_pad)
+	look_pad.text = "Look"
+	look_pad.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	look_pad.offset_left = -83
+	look_pad.offset_top = 12
+	look_pad.offset_right = -12
+	look_pad.offset_bottom = 60
+	look_pad.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	look_pad.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	look_pad.add_theme_stylebox_override("normal",menu_surface(Color("#162a30aa"),18))
+	look_pad.mouse_filter = Control.MOUSE_FILTER_STOP
+	look_pad.gui_input.connect(look_input)
+	look_pad.hide()
+	for control in [button, course_link, alternate]:
 		control.gui_input.connect(handle_menu_touch.bind(control))
+
+func course_name(path: String) -> String:
+	match path:
+		"res://FoldedBathhouse.tscn": return "Folded Bathhouse"
+		"res://Waterpark.tscn": return "Plunge Park"
+	return "Public Baths"
+
+func look_input(event: InputEvent):
+	if mode != "play": return
+	var motion := Vector2.ZERO
+	if event is InputEventScreenDrag: motion = event.relative
+	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT: motion = event.relative
+	if motion != Vector2.ZERO:
+		chase.tilt(motion.y)
+		turn_view(motion.x)
+	look_pad.accept_event()
 
 func menu_surface(color: Color, radius: int) -> StyleBoxFlat:
 	var surface := StyleBoxFlat.new()
@@ -865,10 +921,14 @@ func show_card(head: String, body: String, action: String):
 	title.text = head
 	detail.text = body
 	button.text = action
-	course_link.visible = mode == "ready" or head == "ROLL SECURED!"
+	courses.visible = mode == "ready" or head == "ROLL SECURED!"
 	panel.show()
 
 func reset():
+	chase.reset()
+	view_pointer = -2
+	missed_shots = 0
+	floor_contacts = 0
 	camera.fov = 79
 	moving_anchor = null
 	for pivot in swivels:
@@ -912,6 +972,7 @@ func begin():
 		panel.hide()
 		mode = "play"
 		player.velocity = Vector3.ZERO
+		clearance_clock = 2.0/60.0
 		hud.text = first_shot_prompt()
 		clock = 0
 	else:
@@ -934,15 +995,24 @@ func first_shot_prompt() -> String:
 	return "HOLD THE GOLD BEAM AHEAD" if launch_tutorial else "HOLD A SURFACE TO SHOOT"
 
 func update_camera(weight: float):
-	var back := player.position + Vector3(0, 1.1, 5.3)
-	camera.position = Vector3(back.x, lerpf(camera.position.y, back.y, weight), back.z)
-	camera.look_at(player.position + Vector3(0,2.65,-4.1) + swing_camera_lead())
+	chase.follow(self, weight)
 
-func swing_camera_lead() -> Vector3:
-	if mode != "play" or waiting_for_first_shot:
-		return Vector3.ZERO
-	var velocity := player.velocity
-	return Vector3(0.0, velocity.y * 0.055, minf(0.0, velocity.z) * 0.035)
+func in_tight_space() -> bool:
+	return false
+
+func spectacle_target() -> Vector3:
+	return Vector3.INF
+
+func surface_hit(start: Vector3, finish: Vector3, mask: int) -> Dictionary:
+	if start.distance_squared_to(finish) < 0.0001: return {}
+	var ray := PhysicsRayQueryParameters3D.create(start, finish, mask, [player.get_rid()])
+	return get_world_3d().direct_space_state.intersect_ray(ray)
+
+func clear_line(point: Vector3) -> bool:
+	var start := player.position + Vector3.UP * 0.35
+	var ray := point - start
+	if ray.length() < 0.7: return true
+	return surface_hit(start, point - ray.normalized() * 0.16, 1 | START_STALL_LAYER).is_empty()
 
 func grip(point: Vector2, id: int):
 	if mode != "play" or held != -2: return
@@ -960,6 +1030,9 @@ func grip(point: Vector2, id: int):
 		return
 	if distance < 0.6:
 		show_aim_message("POINT THE PLUNGER A LITTLE FARTHER AWAY")
+		return
+	if not clear_line(hit.position):
+		show_aim_message("AIM AROUND THE OBSTRUCTION")
 		return
 	contact_normal = hit.normal
 	anchor = hit.position
@@ -994,6 +1067,7 @@ func grip(point: Vector2, id: int):
 	shot_pose(0)
 
 func show_aim_message(message: String):
+	missed_shots += 1
 	aim_message = message
 	aim_message_time = 1.5
 	hud.text = message
@@ -1005,6 +1079,7 @@ func release():
 	rope.hide()
 
 func let_go():
+	chase.released()
 	if tutorial_step == 1: tutorial_step = 2
 	if shot_time >= flight and tension > 0.0 and player.velocity.y > 0.0:
 		var carry := smoothstep(1.0, 6.0, player.velocity.y)
@@ -1035,6 +1110,10 @@ func _unhandled_input(e: InputEvent):
 		pointer_move(e.position, -1)
 
 func pointer_down(point: Vector2, pointer: int):
+	if mode == "play" and pointer >= 0 and held != -2 and pointer != held and view_pointer == -2:
+		view_pointer = pointer
+		view_last = point
+		return
 	if mode != "play" or held != -2 or gesture_pointer != -2:
 		return
 	grip(point, pointer)
@@ -1045,12 +1124,18 @@ func pointer_down(point: Vector2, pointer: int):
 		gesture_time = 0.0
 
 func pointer_up(pointer: int, canceled: bool):
+	if pointer == view_pointer: view_pointer = -2
 	if gesture_pointer == pointer: gesture_pointer = -2
 	if held == pointer:
 		if canceled: release()
 		else: let_go()
 
 func pointer_move(point: Vector2, pointer: int):
+	if pointer == view_pointer and view_pointer != -2:
+		chase.tilt(point.y - view_last.y)
+		turn_view(point.x - view_last.x)
+		view_last = point
+		return
 	if held == pointer:
 		reel = clampf((point.y - touch_height) / 100.0, -1.0, 1.0)
 		steer = clampf((point.x - touch_start) / 70.0, -1.0, 1.0)
@@ -1059,17 +1144,19 @@ func pointer_move(point: Vector2, pointer: int):
 		if gesture_time <= 0.28 and flick.length() >= FLICK_DISTANCE and start_trick(flick):
 			gesture_pointer = -2
 		elif trick_window <= 0.0 or gesture_time > 0.28:
+			chase.tilt(point.y - gesture_last.y)
 			turn_view(point.x - gesture_last.x)
 		gesture_last = point
 
 func on_dry_contact(_surface: Node3D):
 	pass
 
-func turn_view(_motion: float):
-	pass
+func turn_view(motion: float):
+	chase.turn(motion)
+	if waiting_for_first_shot: update_camera(1.0)
 
 func steering_right() -> Vector3:
-	return Vector3.RIGHT
+	return Vector3.RIGHT.rotated(Vector3.UP, chase.yaw)
 
 func start_trick(flick: Vector2) -> bool:
 	if mode != "play" or attached or trick_window <= 0.0:
@@ -1111,6 +1198,12 @@ func clear_trick():
 	gesture_pointer = -2
 	rider_pivot.basis = Basis.IDENTITY
 
+func ride_contact(_surface: Node3D, _normal: Vector3) -> bool:
+	return false
+
+func uses_landing_goal() -> bool:
+	return true
+
 func end_run(won: bool, reason: String):
 	mode = "end"
 	gesture_pointer = -2
@@ -1118,6 +1211,10 @@ func end_run(won: bool, reason: String):
 	show_card("ROLL SECURED!" if won else "WIPEOUT", reason, "Keep swinging" if won and free_swing else "Run it again")
 
 func _physics_process(dt: float):
+	look_pad.visible = mode == "play"
+	var wind_speed := smoothstep(4,24,player.velocity.length()) if mode == "play" else 0.0
+	wind.volume_db = lerpf(wind.volume_db, linear_to_db(maxf(0.0001, wind_speed*0.26)), 1-exp(-5*dt))
+	wind.pitch_scale = 0.85+wind_speed*0.24
 	advance_swivels(dt)
 	roll.rotation.y += dt*1.4
 	float_wreck()
@@ -1127,7 +1224,6 @@ func _physics_process(dt: float):
 		clock += dt
 		var target := rag_center.global_position
 		var eye := target+impact_view
-		eye.x = clampf(eye.x,-21.5,21.5)
 		eye.y = maxf(eye.y,0.65)
 		camera.position = camera.position.lerp(eye,1-exp(-5*dt))
 		camera.look_at(target)
@@ -1139,7 +1235,7 @@ func _physics_process(dt: float):
 		var look := smoothstep(0.15,0.78,clock)*(1-smoothstep(1.6,2.1,clock))
 		silhouette.head.rotation.y = 0.15+look*0.88
 		silhouette.head.rotation.x = -look*0.31
-		var hand := Vector3(0.53,5.34,0.64).lerp(Vector3(-0.12,5.23,0.92),look)
+		var hand := player.position + Vector3(-0.28,0.53,-0.39).lerp(Vector3(-0.78,0.52,-0.13),look)
 		reach(-1,hand)
 		camera.position = player.position+Vector3(-0.12,1.00,-1.83).lerp(Vector3(0.02,0.77,-1.57),look)
 		camera.look_at(player.position+Vector3(-0.16-0.20*look,0.68,0))
@@ -1209,6 +1305,12 @@ func _physics_process(dt: float):
 			player.velocity.y = 2.0
 	else:
 		player.velocity.y -= 14.5*dt
+	clearance_clock += dt
+	if clearance_clock >= 1.0/15.0:
+		clearance_clock = fmod(clearance_clock,1.0/15.0)
+		if attached and not clear_line(anchor):
+			release()
+			carry_tool()
 	if attached: shot_time += dt
 	if attached and shot_time >= flight:
 		# A slack line applies no force. A taut line pulls only along its axis,
@@ -1223,7 +1325,6 @@ func _physics_process(dt: float):
 	var rope_lean := clampf((anchor.x - player.position.x) * 0.012, -0.16, 0.16) if attached else 0.0
 	rider.rotation.z = lerp_angle(rider.rotation.z, -player.velocity.x * 0.045 + rope_lean, dt * 6.0)
 	rider.rotation.x = lerp_angle(rider.rotation.x, -player.velocity.y * 0.038, dt * 6.0)
-	camera.fov = lerpf(camera.fov, 70.0 + player.velocity.length() * 0.8, dt * 3.0)
 	var impact := player.move_and_collide(player.velocity*dt)
 	if impact:
 		var body := impact.get_collider() as Node3D
@@ -1232,7 +1333,7 @@ func _physics_process(dt: float):
 			return
 		var floor_distance := Vector2(player.position.x-landing_mark.x,player.position.z-landing_mark.z).length()
 		var at_goal_height := absf(player.position.y - landing_mark.y - 0.34) < 0.45
-		if body.is_in_group("floor") and impact.get_normal().y>0.65 and floor_distance <= landing_radius and at_goal_height and not roll_secured:
+		if uses_landing_goal() and body.is_in_group("floor") and impact.get_normal().y>0.65 and floor_distance <= landing_radius and at_goal_height and not roll_secured:
 			release()
 			player.velocity = Vector3.ZERO
 			camera_from = camera.position
@@ -1242,7 +1343,9 @@ func _physics_process(dt: float):
 			mode = "landing"
 			hud.text = "PAPER SECURED"
 			return
-		if body.is_in_group("start_stall"):
+		if ride_contact(body, impact.get_normal()):
+			pass
+		elif body.is_in_group("start_stall"):
 			var normal := impact.get_normal()
 			player.velocity = player.velocity.slide(normal)
 			player.move_and_collide(impact.get_remainder().slide(normal))
@@ -1251,7 +1354,9 @@ func _physics_process(dt: float):
 			var normal := impact.get_normal()
 			player.velocity = player.velocity.slide(normal).move_toward(Vector3.ZERO, dt * 9.0)
 			player.move_and_collide(impact.get_remainder().slide(normal))
-			if not dry_landing: clear_trick()
+			if not dry_landing:
+				floor_contacts += 1
+				clear_trick()
 			dry_landing = true
 		elif body.is_in_group("slide") and impact.get_normal().y>0.65:
 			var normal := impact.get_normal()

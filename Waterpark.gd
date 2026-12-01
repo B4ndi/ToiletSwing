@@ -8,8 +8,6 @@ const ANCHOR := Color("#ffca62")
 const SPEED_LINE := Color("#ff9260")
 const RECOVERY := Color("#72d7cf")
 const RETURN_ROUTE := Color("#8bdbea")
-var view_yaw := 0.0
-var manual_view_time := 0.0
 
 # Center, height, depth, and width of each overhead target on the main route.
 const MAIN_SPANS := [
@@ -42,7 +40,6 @@ func _ready():
 	reel_speed = 24.0
 	sunlight_energy = 0.85
 	next_course = "res://Bathroom.tscn"
-	next_course_label = "Back to the bathhouse"
 	launch_tutorial = false
 	free_swing = true
 	super._ready()
@@ -201,37 +198,14 @@ func anchor_span(center: Vector3, width: float, support_height: float, color: Co
 			Vector3(0.24, support_height, 0.24), FRAME)
 		box(Vector3(x, center.y - 0.36, center.z), Vector3(0.45, 0.03, 3.1), IVORY)
 
-func update_camera(weight: float):
-	var pace := player.velocity
-	if mode == "play" and not waiting_for_first_shot and manual_view_time <= 0.0:
-		var direction := Vector2(pace.x, pace.z)
-		if direction.length() > 6.0:
-			var reverse_or_lateral := pace.z > 1.0 or absf(pace.x) > absf(pace.z) * 1.5
-			var heading := atan2(-pace.x, -pace.z) if reverse_or_lateral else 0.0
-			view_yaw = lerp_angle(view_yaw, heading, weight * 0.48)
-	var back := player.position + Vector3(0, 1.45, 6.0).rotated(Vector3.UP, view_yaw)
-	camera.position = Vector3(back.x, lerpf(camera.position.y, back.y, weight), back.z)
-	rider_heading.rotation.y = view_yaw
-	camera.look_at(player.position + (Vector3(0, 4.2, -6.0) + swing_camera_lead()).rotated(Vector3.UP, view_yaw))
-
 func _physics_process(dt: float):
-	manual_view_time = maxf(0.0, manual_view_time - dt)
 	super._physics_process(dt)
 	if not roll_secured:
 		roll.visible = player.position.z < -221.0
 	goal_glow.visible = roll.visible
 
-func turn_view(motion: float):
-	view_yaw = wrapf(view_yaw - motion * 0.010, -PI, PI)
-	manual_view_time = 1.6
-
-func steering_right() -> Vector3:
-	return Vector3.RIGHT.rotated(Vector3.UP, view_yaw)
-
 func reset():
 	checkpoint = -1
-	view_yaw = 0.0
-	manual_view_time = 0.0
 	super.reset()
 
 func ready_to_swing():
