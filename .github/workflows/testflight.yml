@@ -1,6 +1,9 @@
 name: iOS TestFlight
 
 on:
+  push:
+    tags:
+      - 'testflight-*'
   workflow_dispatch:
     inputs:
       upload:
@@ -56,14 +59,14 @@ jobs:
           xcodebuild -version
 
       - name: Compile for iPhone
-        if: ${{ !inputs.upload }}
+        if: ${{ github.event_name == 'workflow_dispatch' && !inputs.upload }}
         run: |
           xcodebuild -project "$RUNNER_TEMP/toiletswing/ToiletSwing.xcodeproj" \
             -scheme ToiletSwing -configuration Release -destination 'generic/platform=iOS' \
             -derivedDataPath "$RUNNER_TEMP/toiletswing-build" CODE_SIGNING_ALLOWED=NO build
 
       - name: Archive and upload to App Store Connect
-        if: ${{ inputs.upload }}
+        if: ${{ github.event_name == 'push' || inputs.upload }}
         shell: bash
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}

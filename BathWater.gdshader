@@ -7,4 +7,5 @@ void fragment(){
 	float stripe=1.0-smoothstep(.06,.19,abs(mod(pos.x+2.0,4.0)-2.0));
 	ALBEDO=mix(vec3(.10,.36,.38),vec3(.06,.26,.29),stripe)+glint*vec3(.10,.14,.12);
 	ROUGHNESS=.48;
+	ALPHA=.83;
 }

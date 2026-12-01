@@ -10,14 +10,17 @@ const GOLD := Color("#ffac42")
 var goal := Vector3(3.5, 2.25, -167.6)
 var landing_mark := Vector3(3.5, 0, -160.5)
 var landing_radius := 4.0
-var spawn_point := Vector3(0.8,4.8,1)
+var spawn_point := Vector3(0.8,0.38,1)
 var spawn_velocity := Vector3.ZERO
 var sunlight_energy := 1.0
 var reel_speed := 3.5
 var course_label := "PUBLIC BATHS"
 var next_course := "res://Waterpark.tscn"
 var next_course_label := "Try the water park"
-var opening_cutscene := true
+var launch_tutorial := true
+var tutorial_step: int
+var stall_backdrop: Node3D
+var paper_spool: MeshInstance3D
 var course_link := Button.new()
 var player := CharacterBody3D.new()
 var camera := Camera3D.new()
@@ -75,6 +78,8 @@ func box(pos: Vector3, size: Vector3, color: Color, kind := "", parent: Node3D =
 	if kind != "":
 		var body := StaticBody3D.new()
 		body.add_to_group(kind)
+		if kind == "start_stall": body.collision_layer = START_STALL_LAYER
+		if kind == "water": body.collision_layer = WATER_LAYER
 		n.add_child(body)
 		var shape := BoxShape3D.new()
 		shape.size = size
@@ -300,13 +305,53 @@ func joint(a: RigidBody3D, b: RigidBody3D, at: Vector3):
 	pin.node_a = pin.get_path_to(a)
 	pin.node_b = pin.get_path_to(b)
 
-func crash(normal: Vector3):
+func spill_bowl(speed: Vector3):
+	var bowl := rider.to_global(Vector3(0, 0.22, -0.09))
+	var splash := CPUParticles3D.new()
+	splash.name = "WaterSpill"
+	splash.emitting = false
+	splash.one_shot = true
+	splash.amount = 32
+	splash.lifetime = 0.65
+	splash.explosiveness = 1.0
+	splash.direction = (speed * 0.22 + Vector3.UP).normalized()
+	splash.spread = 65.0
+	splash.gravity = Vector3.DOWN * 13.0
+	splash.initial_velocity_min = 2.0
+	splash.initial_velocity_max = 5.2
+	splash.scale_amount_min = 0.5
+	splash.scale_amount_max = 1.4
+	var droplet := SphereMesh.new()
+	droplet.radius = 0.038
+	droplet.height = 0.11
+	droplet.radial_segments = 6
+	droplet.rings = 3
+	droplet.material = material(Color("#70cddd"))
+	splash.mesh = droplet
+	wreck.add_child(splash)
+	splash.global_position = bowl
+	splash.emitting = true
+
+	var piece := rigid_piece(Transform3D(Basis.IDENTITY, bowl), Vector3(0.20, 0.17, 0.19),
+		speed * 0.42 + Vector3.UP * 1.2)
+	piece.name = "BowlContents"
+	piece.angular_velocity = Vector3(4.0, 2.0, -3.0)
+	var brown := Color("#815033")
+	oval(piece, Vector3(0, -0.045, 0), Vector3(0.20, 0.12, 0.18), brown)
+	oval(piece, Vector3(0.012, 0.025, 0), Vector3(0.15, 0.105, 0.14), brown)
+	oval(piece, Vector3(0.025, 0.077, 0), Vector3(0.085, 0.09, 0.083), brown)
+
+func crash(normal: Vector3, pool := AABB()):
 	release()
 	mode = "crash"
 	clock = 0
 	wreck = Node3D.new()
 	add_child(wreck)
+	wreck_water = pool
 	var speed := player.velocity.slide(normal)*0.62+normal*2.4+Vector3.UP*3.7
+	if pool.has_volume():
+		speed = player.velocity.slide(normal) * 0.42 + Vector3.DOWN * 1.5
+	spill_bowl(speed)
 	var bodies := {}
 	for key: String in silhouette:
 		var source: Node3D = silhouette[key]
@@ -343,6 +388,25 @@ func crash(normal: Vector3):
 	impact_view = Vector3(-2.4,1.4,-3.4)
 	hud.text = "WIPEOUT"
 
+func float_wreck():
+	if not wreck_water.has_volume():
+		return
+	var surface := wreck_water.end.y
+	for child in wreck.get_children():
+		var body := child as RigidBody3D
+		if body == null:
+			continue
+		var position := body.global_position
+		if position.x < wreck_water.position.x or position.x > wreck_water.end.x:
+			continue
+		if position.z < wreck_water.position.z or position.z > wreck_water.end.z:
+			continue
+		var submerged := clampf((surface + 0.08 - position.y) / 0.22, 0.0, 1.0)
+		if submerged > 0.0:
+			var lift := Vector3.UP * 20.0
+			body.apply_central_force((lift - body.linear_velocity * 6.5) * body.mass * submerged)
+			body.apply_torque(-body.angular_velocity * body.mass * submerged * 0.16)
+
 func sign_text(words: String, pos: Vector3, scale_px: float):
 	var sign_label := Label3D.new()
 	sign_label.text = words
@@ -366,16 +430,20 @@ func stall_bank(x: float, z: float, side: int):
 	rail.get_child(0).set_meta("end",z-12.2)
 	for i in range(4):
 		var at := z-4*i
-		box(Vector3(x+side*2.1,1.85,at),Vector3(4.2,3.45,0.18),TEAL,"stall")
+		box(Vector3(x + side * 1.25, 1.15, at), Vector3(2.5, 2.10, 0.14), TEAL, "stall")
 		if i==3: continue
-		var door := box(Vector3(x,1.84,at-1.55),Vector3(0.16,3.36,2.8),TEAL,"stall")
-		box(Vector3(-side*0.11,0.1,-1.10),Vector3(0.1,0.24,0.24),GOLD,"",door)
-		for h in [0.35,1.35,2.35]:
-			box(Vector3(x,0.10+h,at-0.08),Vector3(0.44,0.21,0.34),METAL)
-		toilet(self,Vector3(x+side*2.6,0.38,at-2),false)
+		var door := box(Vector3(x, 1.14, at - 1.55), Vector3(0.14, 2.04, 2.15), TEAL, "stall")
+		box(Vector3(-side * 0.09, 0.03, -0.82), Vector3(0.07, 0.13, 0.13), GOLD, "", door)
+		for h in [0.35, 1.1, 1.85]:
+			box(Vector3(x, h, at - 0.08), Vector3(0.24, 0.14, 0.22), METAL)
+		toilet(self, Vector3(x + side * 1.63, 0.38, at - 2), false)
 
-const INTRO_RECORD := "user://paper_intro.cfg"
-const RACK := Vector3(1.47,5.035,0.84)
+const START_STALL_LAYER := 8
+const WATER_LAYER := 16
+const PLUNGE_SURFACE_LAYER := 32
+const RACK_OFFSET := Vector3(0.76, 0.21, -0.12)
+const PLUNGER_GRIP := 0.44
+const PLUNGER_KNOT := -0.61
 var plunger := Node3D.new()
 var coil := Node3D.new()
 var shot_time := 0.0
@@ -383,16 +451,17 @@ var flight := 0.16
 var contact_normal := Vector3.DOWN
 var arm_rest := Transform3D.IDENTITY
 var rest_pose := {}
+var wreck_water := AABB()
 
 func make_tool():
 	add_child(plunger)
 	# Local +Y follows the cup lip; the tether ties to the handle's base.
-	turned(plunger,Vector3.ZERO,[[0.028,-0.74],[0.057,-0.72],[0.059,-0.68],[0.047,-0.62],[0.034,-0.41],[0.039,-0.23],[0.048,-0.20]],Vector2.ONE,Color("#cd965b"),14)
+	turned(plunger, Vector3.ZERO, [[0.004,-0.65],[0.028,-0.64],[0.031,-0.62],[0.031,-0.56],[0.022,-0.50],[0.022,-0.19],[0.028,-0.15]], Vector2.ONE, Color("#cd965b"), 14)
 	var rubber := Color("#77352d")
-	turned(plunger,Vector3.ZERO,[[0.042,-0.25],[0.065,-0.24],[0.069,-0.19],[0.107,-0.174],[0.15,-0.14],[0.18,-0.09],[0.197,-0.047],[0.223,-0.027],[0.237,-0.018],[0.237,0.0],[0.212,0.009],[0.189,-0.025],[0.158,-0.08],[0.117,-0.118],[0.055,-0.142],[0.005,-0.142]],Vector2.ONE,rubber,24)
-	for i in range(4):
-		turned(plunger,Vector3(0,-0.682+i*0.016,0),[[0.051,-0.008],[0.063,-0.005],[0.065,0.002],[0.055,0.009]],Vector2.ONE,Color("#bba175"),14)
-	turned(plunger,Vector3.ZERO,[[0.042,-0.266],[0.046,-0.264],[0.046,-0.25],[0.042,-0.248]],Vector2.ONE,METAL)
+	turned(plunger, Vector3.ZERO, [[0.026,-0.19],[0.044,-0.18],[0.049,-0.137],[0.081,-0.12],[0.109,-0.083],[0.132,-0.041],[0.147,-0.018],[0.15,0.0],[0.135,0.004],[0.12,-0.027],[0.096,-0.06],[0.048,-0.102],[0.004,-0.104]], Vector2.ONE, rubber, 20)
+	for i in range(3):
+		turned(plunger, Vector3(0, PLUNGER_KNOT + i * 0.012, 0),
+			[[0.029,-0.006],[0.037,-0.003],[0.037,0.003],[0.029,0.006]], Vector2.ONE, Color("#bba175"), 12)
 	add_child(coil)
 	for i in range(4):
 		var loop := TorusMesh.new()
@@ -409,7 +478,7 @@ func palm() -> Vector3:
 
 func carry_tool():
 	plunger.basis = Basis(Vector3.FORWARD,1.92)
-	plunger.position = palm()+plunger.basis.y*0.50
+	plunger.position = palm() + plunger.basis.y * PLUNGER_GRIP
 	coil.position = rider.to_global(Vector3(0.31,0.26,0.24))
 	plunger.visible = rider.visible
 	coil.visible = rider.visible
@@ -419,8 +488,8 @@ func shot_pose(t: float):
 	var direction := start.direction_to(anchor)
 	var normal := direction.slerp(-contact_normal, smoothstep(0.65,1,t))
 	plunger.basis = Basis(Quaternion(Vector3.UP,normal.normalized()))
-	plunger.position = (start+direction*0.52).lerp(anchor,t)
-	var knot := plunger.to_global(Vector3(0,-0.66,0))
+	plunger.position = (start + direction * PLUNGER_GRIP).lerp(anchor,t)
+	var knot := plunger.to_global(Vector3(0, PLUNGER_KNOT, 0))
 	var line := knot-start
 	rope.position = (start+knot)*0.5
 	rope.basis = Basis(Quaternion(Vector3.UP,line.normalized())).scaled_local(Vector3(1,maxf(0.01,line.length()),1))
@@ -444,44 +513,84 @@ func reach(side: int, point: Vector3):
 		limb.position = (link[1]+link[2])*0.5
 		limb.basis = Basis(Quaternion(Vector3.UP,axis.normalized()))
 
-func stall_finish():
-	# The glazed rear wall is cut away by the chase camera on launch.
-	var backing := Node3D.new()
-	add_child(backing)
-	backing.add_to_group("opening_backdrop")
-	box(Vector3(0.81,5.42,2.54),Vector3(2.7,2.75,0.12),Color("#617d72"),"",backing)
-	for row in range(8):
+func build_start_stall():
+	# Place fixtures relative to Shitter so every course shares the same scale.
+	var stall := Node3D.new()
+	stall.name = "StartStall"
+	add_child(stall)
+	stall.position = spawn_point
+	stall_backdrop = Node3D.new()
+	stall.add_child(stall_backdrop)
+	box(Vector3(0, 0.75, 1.23), Vector3(2.4, 2.22, 0.12), Color("#617d72"), "", stall_backdrop)
+	for row in range(7):
 		for col in range(8):
-			var glaze := [Color("#ccceaf"),Color("#d5d4ba"),Color("#c5c9ae")]
-			var tile: Color = glaze[(col*7+row*5)%3] if row>2 else TEAL
-			box(Vector3(-0.36+col*0.335,4.26+row*0.335,2.466),Vector3(0.327,0.327,0.045),tile,"",backing)
-	box(Vector3(0.81,5.1,2.425),Vector3(2.68,0.047,0.045),GOLD,"",backing)
-	box(Vector3(0.81,6.05,2.415),Vector3(0.58,0.30,0.055),DARK,"",backing)
+			var tile := Color("#d5d4ba") if (col + row) % 3 > 0 else Color("#c5c9ae")
+			if row < 2: tile = TEAL
+			box(Vector3(-1.05 + col * 0.30, -0.18 + row * 0.31, 1.155),
+				Vector3(0.289, 0.30, 0.045), tile, "", stall_backdrop)
+	box(Vector3(0, -0.395, 0.34), Vector3(2.4, 0.13, 2.80), GROUT, "start_stall", stall)
+	box(Vector3(0, 0.75, 1.23), Vector3(2.4, 2.22, 0.12), TEAL, "start_stall", stall).hide()
+	for side in [-1, 1]:
+		box(Vector3(side * 1.19, 0.80, 0.59), Vector3(0.12, 2.05, 1.32), TEAL, "start_stall", stall)
+		box(Vector3(side * 1.19, 0.80, -0.07), Vector3(0.13, 2.07, 0.08), METAL, "", stall)
+	box(RACK_OFFSET - Vector3(0, 0.06, 0), Vector3(0.52, 0.10, 0.37), Color("#b78356"), "start_stall", stall)
+	box(Vector3(-0.92, 0.52, -0.13), Vector3(0.23, 0.12, 0.28), METAL, "start_stall", stall)
+	var core := CylinderMesh.new()
+	core.top_radius = 0.065
+	core.bottom_radius = 0.065
+	core.height = 0.20
+	paper_spool = part(stall, Vector3(-0.79, 0.52, -0.13), core, Color("#ae885e"))
+	paper_spool.rotation.z = PI / 2.0
+	box(Vector3(0, 1.46, 1.13), Vector3(0.64, 0.24, 0.04), DARK, "", stall_backdrop)
 	var plaque := Label3D.new()
-	backing.add_child(plaque)
-	plaque.text = "BATHS   /   01"
+	stall_backdrop.add_child(plaque)
+	plaque.text = course_label
 	plaque.font_size = 40
-	plaque.pixel_size = 0.0016
+	plaque.pixel_size = 0.0014
 	plaque.outline_size = 0
-	plaque.position = Vector3(0.81,6.05,2.37)
+	plaque.position = Vector3(0, 1.46, 1.102)
 	plaque.rotation.y = PI
-	for z in [0.80,1.18]:
-		box(Vector3(1.69,4.81,z),Vector3(0.1,0.25,0.08),DARK)
-	for z in [0.75,2.4]:
-		box(Vector3(-0.49,5.35,z),Vector3(0.17,2.59,0.06),METAL)
-	conduit(Vector3(-0.42,5.42,0.92),Vector3(-0.15,5.42,0.92),0.031,METAL)
-	conduit(Vector3(-0.15,5.22,0.92),Vector3(-0.15,5.42,0.92),0.031,METAL)
-	conduit(Vector3(-0.38,5.22,0.92),Vector3(-0.12,5.22,0.92),0.053,Color("#ac8559"))
+
+func pool_surface(center: Vector3, size: Vector2, depth: float):
+	var water := box(center - Vector3.UP * 0.04, Vector3(size.x, 0.08, size.y), TEAL, "water")
+	var shader := ShaderMaterial.new()
+	shader.shader = preload("res://BathWater.gdshader")
+	water.material_override = shader
+	var bounds := AABB(center - Vector3(size.x / 2.0, depth, size.y / 2.0),
+		Vector3(size.x, depth, size.y))
+	water.get_child(0).set_meta("pool_bounds", bounds)
+
+func register_plunge_surfaces():
+	for node in find_children("*", "MeshInstance3D", true, false):
+		var model := node as MeshInstance3D
+		if model.mesh == null or not model.visible or stall_backdrop.is_ancestor_of(model):
+			continue
+		# Solid geometry already has a collider. Decorative meshes get aim-only shapes.
+		if model.find_children("*", "StaticBody3D", false, false).size() > 0:
+			continue
+		var shape: Shape3D
+		if model.mesh is BoxMesh:
+			var bounds := BoxShape3D.new()
+			bounds.size = model.mesh.size
+			shape = bounds
+		else:
+			shape = model.mesh.create_trimesh_shape()
+		if shape == null:
+			continue
+		var target := StaticBody3D.new()
+		target.collision_layer = PLUNGE_SURFACE_LAYER
+		target.collision_mask = 0
+		var collider := CollisionShape3D.new()
+		collider.shape = shape
+		target.add_child(collider)
+		model.add_child(target)
 
 func bathing_hall():
 	# Raised coping, water and access steps make the cut-outs read as plunge baths.
 	for edges in [[-41,-121]]:
 		var mid: float = (edges[0]+edges[1])*0.5
 		var span: float = edges[0]-edges[1]
-		var water := box(Vector3(0,-1.35,mid),Vector3(32,0.15,span-0.5),Color("#368d95"),"floor")
-		var water_material := ShaderMaterial.new()
-		water_material.shader = preload("res://BathWater.gdshader")
-		water.material_override = water_material
+		pool_surface(Vector3(0, -1.275, mid), Vector2(32, span - 0.5), 3.5)
 		for side in [-1,1]:
 			box(Vector3(side*19,0,mid),Vector3(6,0.42,span),IVORY,"fixture")
 			box(Vector3(side*16,0.18,mid),Vector3(0.3,0.32,span),TEAL,"fixture")
@@ -495,10 +604,6 @@ func bathing_hall():
 		box(Vector3(13.4,0.52,z+1.75),Vector3(3.9,0.18,0.6),Color("#b78356"),"fixture")
 		for x in [12,15]:
 			box(Vector3(x,0.24,z+1.75),Vector3(0.2,0.5,0.45),DARK)
-	# Opening cubicle: privacy screen, paper bracket and opposite equipment shelf.
-	box(Vector3(-0.49,5.35,1.6),Vector3(0.13,2.55,2.0),TEAL,"stall")
-	box(Vector3(1.72,4.94,1),Vector3(0.84,0.10,0.50),Color("#b78356"),"fixture")
-
 func build_room():
 	# Two service trenches break up the tiled concourse.
 	for ends in [[12,-41],[-121,-172]]:
@@ -515,8 +620,6 @@ func build_room():
 			box(Vector3(0,0.04,edge),Vector3(44,0.08,0.55),GOLD,"fixture")
 		for x in [-6,-2,2,6]:
 			box(Vector3(x,-3.8,mid),Vector3(0.65,0.65,edges[0]-edges[1]),METAL,"fixture")
-	box(Vector3(0.8,2.03,2.5),Vector3(4.8,4.06,4.8),TEAL,"fixture")
-	stall_finish()
 	box(Vector3(3.5,1.85,-168.1),Vector3(2.65,0.18,0.95),Color("#c18a55"))
 	for side in [-1,1]:
 		var x: float = side*22.0
@@ -536,7 +639,10 @@ func build_room():
 	dispatch()
 	# Give the first launch a forgiving low target. Beyond it the nave is
 	# uninterrupted; intermediate anchors sit off-axis in the galleries.
-	box(Vector3(0,11,-2),Vector3(9,0.25,20),Color("#716756"),"wall")
+	var launch_beam := box(Vector3(0.8, 5.6, -5), Vector3(5.6, 0.38, 2.6), GOLD, "fixture")
+	for side in [-1, 1]:
+		box(Vector3(side * 2.35, -0.20, 0), Vector3(0.20, 0.05, 2.3), IVORY, "", launch_beam)
+		conduit(Vector3(0.8 + side * 2.45, 5.6, -5), Vector3(0.8 + side * 2.45, 13.5, -5), 0.08, METAL)
 	for side in [-1,1]:
 		var x: float = side*12.5
 		for z in range(-160,9,16):
@@ -620,8 +726,11 @@ func _ready():
 	light.light_energy = sunlight_energy
 	light.shadow_enabled = true
 	build_room()
+	build_start_stall()
 	build_finish()
+	register_plunge_surfaces()
 	add_child(player)
+	player.collision_mask |= START_STALL_LAYER | WATER_LAYER
 	var cs := CollisionShape3D.new()
 	var ball := SphereShape3D.new()
 	ball.radius = 0.34
@@ -643,48 +752,75 @@ func _ready():
 	make_tool()
 	build_ui()
 	reset()
-	if not opening_cutscene or FileAccess.file_exists(INTRO_RECORD):
-		ready_to_swing()
-	else:
-		mode = "search"
-		panel.hide()
-		plunger.position = RACK
-		plunger.rotation = Vector3(PI,0,0)
-		coil.position = RACK+Vector3(0.25,0.0,0)
+	mode = "search"
+	panel.hide()
+	stall_backdrop.show()
+	plunger.position = spawn_point + RACK_OFFSET
+	plunger.rotation = Vector3(PI, 0, 0)
+	coil.position = plunger.position + Vector3(0.25, 0, 0)
 
 func build_ui():
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	layer.add_child(hud)
-	hud.position = Vector2(18,20)
-	hud.add_theme_constant_override("outline_size",5)
+	hud.position = Vector2(26, 28)
+	hud.add_theme_font_size_override("font_size", 15)
+	hud.add_theme_constant_override("outline_size", 5)
 	hud.text = course_label
 	layer.add_child(panel)
-	panel.anchor_left = 0.06
-	panel.anchor_right = 0.94
-	panel.anchor_top = 0.55
-	panel.anchor_bottom = 0.55
-	var style := StyleBoxFlat.new()
-	style.bg_color = DARK
-	style.set_corner_radius_all(14)
+	panel.anchor_left = 0.055
+	panel.anchor_right = 0.945
+	panel.anchor_top = 0.57
+	panel.anchor_bottom = 0.57
+	var style := menu_surface(Color("#14282cf5"), 22)
+	style.border_color = Color("#91b5ae42")
+	style.set_border_width_all(1)
+	style.shadow_color = Color("#0a171b66")
+	style.shadow_size = 10
+	style.shadow_offset = Vector2(0, 5)
 	for side in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]:
-		style.set_content_margin(side,18)
+		style.set_content_margin(side, 22)
 	panel.add_theme_stylebox_override("panel",style)
 	var stack := VBoxContainer.new()
 	panel.add_child(stack)
-	stack.add_theme_constant_override("separation",10)
+	stack.add_theme_constant_override("separation", 10)
 	stack.add_child(title)
-	title.add_theme_font_size_override("font_size",30)
-	title.modulate = GOLD
+	title.add_theme_font_size_override("font_size", 36)
+	title.add_theme_color_override("font_color", IVORY)
 	stack.add_child(detail)
+	detail.add_theme_font_size_override("font_size", 17)
+	detail.add_theme_color_override("font_color", Color("#c9dfda"))
+	detail.add_theme_constant_override("line_spacing", 4)
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	stack.add_spacer(false).custom_minimum_size.y = 2
 	stack.add_child(button)
 	button.pressed.connect(begin)
 	stack.add_child(course_link)
 	course_link.text = next_course_label
 	course_link.pressed.connect(func(): get_tree().change_scene_to_file(next_course))
+	style_menu_button(button, Color("#ffd077"), Color("#ffe0a1"), Color("#ebb45c"), Color("#242217"))
+	style_menu_button(course_link, Color("#254047"), Color("#30535a"), Color("#21383e"), Color("#e7f4ef"))
 	for control in [button, course_link]:
 		control.gui_input.connect(handle_menu_touch.bind(control))
+
+func menu_surface(color: Color, radius: int) -> StyleBoxFlat:
+	var surface := StyleBoxFlat.new()
+	surface.bg_color = color
+	surface.set_corner_radius_all(radius)
+	return surface
+
+func style_menu_button(control: Button, background: Color, hover: Color, pressed: Color, foreground: Color):
+	control.custom_minimum_size.y = 48
+	control.add_theme_font_size_override("font_size", 18)
+	control.add_theme_stylebox_override("normal", menu_surface(background, 12))
+	control.add_theme_stylebox_override("hover", menu_surface(hover, 12))
+	control.add_theme_stylebox_override("pressed", menu_surface(pressed, 12))
+	var focus := menu_surface(Color.TRANSPARENT, 12)
+	focus.border_color = IVORY
+	focus.set_border_width_all(2)
+	control.add_theme_stylebox_override("focus", focus)
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		control.add_theme_color_override(state, foreground)
 
 func handle_menu_touch(event: InputEvent, control: Button):
 	if event is InputEventScreenTouch and not event.pressed and not event.canceled:
@@ -706,6 +842,7 @@ func reset():
 		pivot.rotation.y = 0
 		pivot.set_meta("omega",0.0)
 	if is_instance_valid(wreck): wreck.queue_free()
+	wreck_water = AABB()
 	rider.show()
 	player.collision_layer = 1
 	roll.position = goal
@@ -715,6 +852,7 @@ func reset():
 	player.velocity = spawn_velocity
 	attached = false
 	waiting_for_first_shot = true
+	tutorial_step = 0
 	aim_message_time = 0.0
 	held = -2
 	grinding = false
@@ -729,7 +867,7 @@ func begin():
 		panel.hide()
 		mode = "play"
 		player.velocity = Vector3.ZERO
-		hud.text = "HOLD A SURFACE TO SHOOT"
+		hud.text = first_shot_prompt()
 		clock = 0
 	else:
 		reset()
@@ -737,28 +875,41 @@ func begin():
 
 func ready_to_swing():
 	for key in rest_pose: silhouette[key].transform = rest_pose[key]
-	get_tree().call_group("opening_backdrop","hide")
+	stall_backdrop.hide()
 	carry_tool()
 	mode = "ready"
 	update_camera(1)
 	hud.text = course_label
-	show_card("THE LAST ROLL","Tap and hold a wall, arch, or fixture to shoot the plunger. Drag to steer and shorten the rope. Release to fly.","Start")
+	var instruction := "Hold a surface to swing. Drag sideways to steer or down to reel in. Release to fly."
+	if launch_tutorial:
+		instruction = "Help Shitter find the last roll. Start by holding the gold beam ahead."
+	show_card("Toilet Swing", instruction, "Start")
+
+func first_shot_prompt() -> String:
+	return "HOLD THE GOLD BEAM AHEAD" if launch_tutorial else "HOLD A SURFACE TO SHOOT"
 
 func update_camera(weight: float):
 	var back := player.position+Vector3(1.55,1.1,5.3)
 	back.x = clampf(back.x,-21.6,21.6)
 	back.y = minf(back.y,25.3)
 	camera.position = camera.position.lerp(back,weight)
-	camera.look_at(player.position+Vector3(0,2.65,-4.1))
+	camera.look_at(player.position + Vector3(0,2.65,-4.1) + swing_camera_lead())
+
+func swing_camera_lead() -> Vector3:
+	if mode != "play" or waiting_for_first_shot:
+		return Vector3.ZERO
+	var velocity := player.velocity
+	return Vector3(velocity.x * 0.075, velocity.y * 0.055, minf(0.0, velocity.z) * 0.035)
 
 func grip(point: Vector2, id: int):
 	if mode != "play" or held != -2: return
 	var origin := camera.project_ray_origin(point)
 	var query := PhysicsRayQueryParameters3D.create(origin,origin+camera.project_ray_normal(point)*65)
 	query.exclude = [player.get_rid()]
+	query.collision_mask = 1 | START_STALL_LAYER | WATER_LAYER | PLUNGE_SURFACE_LAYER
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	if hit.is_empty() or hit.collider.is_in_group("floor"):
-		show_aim_message("AIM AT A WALL, ARCH, OR FIXTURE")
+	if hit.is_empty():
+		show_aim_message("AIM AT A NEARBY SURFACE")
 		return
 	contact_normal = hit.normal
 	anchor = hit.position
@@ -773,6 +924,8 @@ func grip(point: Vector2, id: int):
 	tension = 0
 	attached = true
 	waiting_for_first_shot = false
+	if tutorial_step == 0: tutorial_step = 1
+	elif tutorial_step == 2: tutorial_step = 3
 	aim_message_time = 0.0
 	held = id
 	touch_start = point.x
@@ -796,16 +949,29 @@ func release():
 	steer = 0
 	rope.hide()
 
+func let_go():
+	if tutorial_step == 1: tutorial_step = 2
+	if shot_time >= flight and tension > 0.0 and player.velocity.y > 0.0:
+		var carry := smoothstep(1.0, 6.0, player.velocity.y)
+		player.velocity += player.velocity.normalized() * carry * 2.5
+	release()
+
 func _unhandled_input(e: InputEvent):
 	if e is InputEventKey and e.pressed and e.keycode == KEY_R and mode != "intro":
 		reset()
 		ready_to_swing()
+	if mode in ["search", "pickup", "reveal"]:
+		if (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT):
+			ready_to_swing()
+		return
 	if e is InputEventScreenTouch:
 		if e.pressed: grip(e.position,e.index)
-		elif held == e.index: release()
+		elif held == e.index:
+			if e.canceled: release()
+			else: let_go()
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed: grip(e.position,-1)
-		elif held == -1: release()
+		elif held == -1: let_go()
 	elif (e is InputEventScreenDrag and e.index == held) or (e is InputEventMouseMotion and held == -1):
 		reel = clampf((e.position.y-touch_height)/100,-1,1)
 		steer = clampf((e.position.x-touch_start)/70,-1,1)
@@ -818,6 +984,7 @@ func end_run(won: bool, reason: String):
 func _physics_process(dt: float):
 	advance_swivels(dt)
 	roll.rotation.y += dt*1.4
+	float_wreck()
 	if mode == "crash":
 		plunger.hide()
 		coil.hide()
@@ -840,7 +1007,7 @@ func _physics_process(dt: float):
 		reach(-1,hand)
 		camera.position = player.position+Vector3(-0.12,1.00,-1.83).lerp(Vector3(0.02,0.77,-1.57),look)
 		camera.look_at(player.position+Vector3(-0.16-0.20*look,0.68,0))
-		if clock>2.1:
+		if clock > 1.9:
 			mode = "pickup"
 			clock = 0
 		return
@@ -854,29 +1021,27 @@ func _physics_process(dt: float):
 		rider.rotation.z = -0.12*extend*(1-lift)
 		var side_pose := Quaternion(Vector3.FORWARD,1.92)
 		plunger.quaternion = Quaternion(Vector3.RIGHT,PI).slerp(side_pose,lift)
-		var grip_pos := (RACK+Vector3.UP*0.5).lerp(player.position+Vector3(0.38,0.74,-0.22),lift)
+		var rack := spawn_point + RACK_OFFSET
+		var grip_pos := (rack + Vector3.UP * PLUNGER_GRIP).lerp(player.position + Vector3(0.38, 0.74, -0.22), lift)
 		reach(1,(player.position+Vector3(0.28,0.53,-0.39)).lerp(grip_pos,extend))
-		plunger.position = RACK.lerp(palm()+plunger.basis.y*0.5,smoothstep(1.04,1.19,clock))
+		plunger.position = rack.lerp(palm() + plunger.basis.y * PLUNGER_GRIP, smoothstep(1.04,1.19,clock))
 		var lag := smoothstep(1.28,2.1,clock)
-		coil.position = (RACK+Vector3(0.25,0,0)).lerp(rider.to_global(Vector3(0.31,0.26,0.24)),lag)+Vector3.UP*sin(PI*lag)*0.10
+		coil.position = (rack+Vector3(0.25,0,0)).lerp(rider.to_global(Vector3(0.31,0.26,0.24)),lag)+Vector3.UP*sin(PI*lag)*0.10
 		camera.position = player.position+Vector3(0.34+0.46*anticipate,0.94+0.10*lift,-1.84+0.15*extend)
 		camera.look_at(player.position+Vector3(0.30+0.15*extend,0.69,0))
-		hud.text = ""
-		if clock>2.35:
+		hud.text = "THE PLUNGER" if clock > 1.1 else ""
+		if clock > 2.12:
 			clock = 0
 			mode = "reveal"
+			stall_backdrop.hide()
+			camera.position = player.position + Vector3(0.5, 2.4, 2.7)
+			camera.look_at(player.position + Vector3(0, 2.2, -4.0))
 		return
 	if mode == "reveal":
 		clock += dt
-		hud.text = "THERE IT IS."
-		var t := smoothstep(0,2.2,clock)
-		camera.position = (player.position+Vector3(0,3,-3)).lerp(landing_mark+Vector3(-3,5,8),t)
-		camera.look_at(goal.lerp(landing_mark,smoothstep(2.05,2.95,clock)*0.7))
-		if clock>3.2:
-			var record := ConfigFile.new()
-			record.set_value("intro","seen",true)
-			record.save(INTRO_RECORD)
-			ready_to_swing()
+		hud.text = "FIND THE LAST ROLL"
+		update_camera(1.0 - exp(-4.0 * dt))
+		if clock > 1.0: ready_to_swing()
 		return
 	if mode == "landing":
 		carry_tool()
@@ -892,7 +1057,7 @@ func _physics_process(dt: float):
 	if mode != "play": return
 	aim_message_time = maxf(0.0, aim_message_time-dt)
 	if waiting_for_first_shot:
-		if aim_message_time == 0.0: hud.text = "HOLD A SURFACE TO SHOOT"
+		if aim_message_time == 0.0: hud.text = first_shot_prompt()
 		return
 	var axis := clampf(Input.get_axis("ui_left","ui_right")+steer,-1,1)
 	var steering := Vector3.RIGHT
@@ -917,13 +1082,17 @@ func _physics_process(dt: float):
 		var stretch := line.length()-length_now
 		tension = clampf(95*stretch-12*(player.velocity-anchor_velocity).dot(radial),0,90) if stretch>0 else 0.0
 		player.velocity += radial*tension*dt
-	player.velocity = player.velocity.limit_length(24)
-	rider.rotation.z = lerp_angle(rider.rotation.z,-player.velocity.x*0.045,dt*5)
-	rider.rotation.x = lerp_angle(rider.rotation.x,-player.velocity.y*0.038,dt*5)
-	camera.fov = lerpf(camera.fov,70+player.velocity.length()*0.7,dt*2)
+	player.velocity = player.velocity.limit_length(26 if not attached else 24)
+	var rope_lean := clampf((anchor.x - player.position.x) * 0.012, -0.16, 0.16) if attached else 0.0
+	rider.rotation.z = lerp_angle(rider.rotation.z, -player.velocity.x * 0.045 + rope_lean, dt * 6.0)
+	rider.rotation.x = lerp_angle(rider.rotation.x, -player.velocity.y * 0.038, dt * 6.0)
+	camera.fov = lerpf(camera.fov, 70.0 + player.velocity.length() * 0.8, dt * 3.0)
 	var impact := player.move_and_collide(player.velocity*dt)
 	if impact:
 		var body := impact.get_collider() as Node3D
+		if body.is_in_group("water"):
+			crash(impact.get_normal(), body.get_meta("pool_bounds"))
+			return
 		var floor_distance := Vector2(player.position.x-landing_mark.x,player.position.z-landing_mark.z).length()
 		if body.is_in_group("floor") and impact.get_normal().y>0.65 and floor_distance<=landing_radius:
 			release()
@@ -933,15 +1102,26 @@ func _physics_process(dt: float):
 			mode = "landing"
 			hud.text = "PAPER SECURED"
 			return
-		if body.is_in_group("slide") and impact.get_normal().y>0.65:
+		if body.is_in_group("start_stall"):
+			var normal := impact.get_normal()
+			player.velocity = player.velocity.slide(normal)
+			player.move_and_collide(impact.get_remainder().slide(normal))
+		elif body.is_in_group("slide") and impact.get_normal().y>0.65:
 			var normal := impact.get_normal()
 			player.velocity = player.velocity.slide(normal)
 			var flow: Vector3 = body.get_meta("flow")
 			player.velocity += flow * maxf(0,22-player.velocity.dot(flow))*dt*4.0
 			var followup := player.move_and_collide(impact.get_remainder().slide(normal))
-			if followup and followup.get_normal().y<0.65:
-				crash(followup.get_normal())
-				return
+			if followup:
+				var surface := followup.get_collider() as Node3D
+				if surface.is_in_group("water"):
+					crash(followup.get_normal(), surface.get_meta("pool_bounds"))
+					return
+				if surface.is_in_group("start_stall"):
+					player.velocity = player.velocity.slide(followup.get_normal())
+				elif followup.get_normal().y < 0.65:
+					crash(followup.get_normal())
+					return
 		elif body.is_in_group("rail") and impact.get_normal().y>0.65:
 			release()
 			grinding = true
@@ -953,6 +1133,10 @@ func _physics_process(dt: float):
 			crash(impact.get_normal())
 			return
 	stall_time = stall_time+dt if player.velocity.length()<1.2 else 0.0
+	if stall_time > 1.6 and player.position.distance_to(spawn_point) < 3.0:
+		reset()
+		ready_to_swing()
+		return
 	if stall_time>1.6 or player.position.z>5:
 		end_run(false,"Out of momentum. Try a fresh anchor just before the top of your arc.")
 		return
@@ -960,5 +1144,12 @@ func _physics_process(dt: float):
 		shot_pose(minf(1,shot_time/flight))
 	else:
 		carry_tool()
-	hud.text = aim_message if aim_message_time>0 else ("DIVIDER GRIND" if grinding else course_label) + "    /    %d m" % ceili(player.position.distance_to(landing_mark))
+	if aim_message_time > 0:
+		hud.text = aim_message
+	elif launch_tutorial and tutorial_step == 1:
+		hud.text = "DRAG SIDEWAYS TO STEER · DOWN TO REEL IN" if shot_time < 0.65 else "RELEASE ON THE UPSWING"
+	elif launch_tutorial and tutorial_step == 2 and player.position.z > -18.0:
+		hud.text = "HOLD A NEW SURFACE TO SWING AGAIN"
+	else:
+		hud.text = ("DIVIDER GRIND" if grinding else course_label) + "    /    %d m" % ceili(player.position.distance_to(landing_mark))
 	update_camera(1-exp(-12*dt))

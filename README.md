@@ -6,32 +6,18 @@ Toilet Swing is an original Godot game where a rider swings a toilet from a plun
 
 Import the root `project.godot` in Godot 4.7.2 and press F5. The bathhouse opens first. Choose **Try the water park** to open the second course.
 
-Press **Start** to get ready. The rider stays still until your first shot attaches. Click or touch and hold a surface to fire, drag sideways to steer, drag down to shorten the rope, and release to fly. On a keyboard, press **R** to restart.
+Each course opens in Shitter's stall. Tap or click during the intro to skip it. Press **Start** and hold any nearby surface to fire. Drag sideways to steer or down to shorten the rope, then release to fly. The bathhouse tutorial points you toward a gold beam for your first shot. On a keyboard, press **R** to restart.
 
 ## Courses
 
 - **Bathhouse**. A sheltered cubicle introduces the plunger and the missing roll. Swing across an open pool under the barrel vault and touch down inside the painted circle by the linen hatch.
-- **Water park**. An early blockout with offset flumes and a side launch deck. Use it to explore how speed carries across the open space between slides.
+- **Water park**. A 250 m course through wave pools, slide towers, and a splashdown apron. Follow the gold overhead beams, use the lower teal line for recovery, or take the higher orange line on the right.
 
 `Bathroom.gd` contains shared swing, collision, rider, and camera logic alongside the bathhouse setup. `Waterpark.gd` extends it and builds the water park. The project includes the rider material and the tile and water shaders.
 
 ## Level design notes
 
-Give each course a distinct footprint, a route players can read from the chase camera, and room to change direction or recover a missed release. Use height and optional paths to reward exploration. Start in places where a toilet is ordinary, then make the premise increasingly absurd.
-
-| Course idea | Layout and traversal hook |
-| --- | --- |
-| Shopping centre | Wrap balconies around a multilevel atrium and catch a moving glass lift. The cinema lobby offers another approach. |
-| Festival square | Loop above the stalls around the square and use the lighting rigs to reach the stage. |
-| Construction site | Swing across an excavation from a rotating crane. Scaffolding along the edge offers a series of shorter swings. |
-| Cruise ship | Use both sides of the superstructure and time releases as the deck rolls. |
-| Car wash | Follow a horseshoe around moving brushes or use a maintenance passage to approach the dryer. |
-| Museum | Explore galleries off a central foyer and swing through a whale skeleton or around it. |
-| Haunted house | Connect the ballroom and conservatory by a window and upper corridor. Rope tension moves the chandelier anchor. |
-| Space station | Explore modules above and below a central hub and change direction in low gravity. |
-| Rocket launch | Build speed around the launch tower, catch the rising rocket, then release toward a service platform. |
-
-The future courses are layout concepts. A Safari playtest package was exported separately.
+See the [swing-course layout briefs](docs/swing-level-design.md) for research, route designs for the nine planned courses, and blockout checks. A Safari playtest package was exported separately.
 
 ## iPhone playtest through TestFlight
 
