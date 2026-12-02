@@ -5,7 +5,7 @@ func _initialize(): call_deferred("run")
 func run():
 	var args:=OS.get_cmdline_user_args()
 	var side := -1 if "--left" in args else 1
-	var lead := 24.0 if side<0 else 26.0
+	var lead := 24.0 if side<0 else 28.0
 	root.size=Vector2i(390,844)
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 	await scene_changed
@@ -46,7 +46,7 @@ func run():
 		else:
 			g.pointer_up(0,false)
 			var point:Vector2=g.camera.unproject_position(target)
-			if not g.camera.is_position_in_frustum(target):
+			if not g.camera.is_position_in_frustum(target) or not g.reachable_hit(g.aim_hit(point)):
 				# From a low landing, use a visible forward catch to regain height.
 				var best_progress := 0.0
 				for u in [0.15, 0.35, 0.5, 0.65, 0.85]:
@@ -54,7 +54,7 @@ func run():
 						var sample: Vector2 = g.get_viewport().get_visible_rect().size * Vector2(u,v)
 						var hit: Dictionary = g.aim_hit(sample)
 						if not g.reachable_hit(hit) or hit.position.y < p.y + 1: continue
-						var progress: float = p.z - hit.position.z
+						var progress: float = p.z - hit.position.z + 0.6 * (absf(p.x) - absf(hit.position.x))
 						if progress > best_progress:
 							best_progress = progress
 							point = sample
