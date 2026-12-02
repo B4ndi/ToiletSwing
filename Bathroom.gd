@@ -1222,14 +1222,21 @@ func _physics_process(dt: float):
 		player.velocity.y -= 14.5*dt
 	if attached: shot_time += dt
 	if attached and shot_time >= flight:
-		# A slack line applies no force. A taut line pulls only along its axis,
-		# leaving tangential velocity intact through the bottom of the arc.
-		length_now = reeled_length(length_now, dt)
+		# A slack line exerts no tension.
+		var next_length := reeled_length(length_now, dt)
+		var reeled_in := maxf(0.0, length_now - next_length)
+		length_now = next_length
 		var line := anchor-player.position
 		var radial := line.normalized()
 		var stretch := line.length()-length_now
 		tension = clampf(95*stretch-12*(player.velocity-anchor_velocity).dot(radial),0,90) if stretch>0 else 0.0
 		player.velocity += radial*tension*dt
+		# Convert a loaded reel-in into carry along the swing. Paying out stays passive.
+		var tangent := (player.velocity - anchor_velocity).slide(radial)
+		var load_weight := smoothstep(0.0, 12.0, tension)
+		var speed_weight := 1.0 - smoothstep(16.0, 26.0, tangent.length())
+		var added_speed := minf(1.25 * reeled_in, 8.0 * dt)
+		player.velocity += tangent.limit_length(1.0) * added_speed * load_weight * speed_weight
 	player.velocity = player.velocity.limit_length(31.0)
 	var pose := Quaternion.from_euler(Vector3(-player.velocity.y * 0.038, 0, -player.velocity.x * 0.045))
 	if attached:
@@ -1266,7 +1273,8 @@ func _physics_process(dt: float):
 		elif free_swing and body.is_in_group("floor") and impact.get_normal().y > 0.65:
 			on_dry_contact(body)
 			var normal := impact.get_normal()
-			player.velocity = player.velocity.slide(normal).move_toward(Vector3.ZERO, dt * 9.0)
+			var friction := 3.0 if attached else 9.0
+			player.velocity = player.velocity.slide(normal).move_toward(Vector3.ZERO, dt * friction)
 			player.move_and_collide(impact.get_remainder().slide(normal))
 			if not dry_landing:
 				floor_contacts += 1
