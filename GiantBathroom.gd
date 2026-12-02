@@ -4,6 +4,8 @@ const LENGTH := 3960.0
 const PROGRESS := "user://level1_controls.cfg"
 const ATTACH := "Touch the spot you want to attach to."
 const DRAG := "Drag in different directions to influence your swing path."
+const WALL_TILE := Color("#53938d")
+const ROOF := Color("#465674")
 const GREY := Color("#949a9c")
 var learned := 0
 var lesson := ""
@@ -37,11 +39,11 @@ func configure_environment(env: Environment):
 func build_room():
 	var center := -LENGTH/2+12
 	box(Vector3(0,-0.5,center),Vector3(112,1,LENGTH),Color("#688c89"),"floor")
-	box(Vector3(0,43,center),Vector3(112,1,LENGTH),GREY,"fixture")
+	box(Vector3(0,43,center),Vector3(112,1,LENGTH),ROOF,"fixture")
 	for x in [-56,56]:
-		box(Vector3(x,21,center),Vector3(1,43,LENGTH),GREY,"fixture")
+		box(Vector3(x,21,center),Vector3(1,43,LENGTH),WALL_TILE,"fixture")
 	for z in [12.0,12-LENGTH]:
-		box(Vector3(0,21,z),Vector3(112,43,1),GREY,"fixture")
+		box(Vector3(0,21,z),Vector3(112,43,1),WALL_TILE,"fixture")
 	var first_beam := box(Vector3(0,6,-9),Vector3(12,0.6,4),Color("#e6ad50"),"floor")
 	var mark := Label3D.new()
 	first_beam.add_child(mark)
