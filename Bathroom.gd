@@ -16,7 +16,8 @@ var landing_radius := 4.0
 var spawn_point := Vector3(0.8,0.38,1)
 var spawn_velocity := Vector3.ZERO
 var sunlight_energy := 1.0
-const REEL_SPEED := 4.0
+const MAX_REEL_SPEED := 16.0
+const NEUTRAL_REEL_SPEED := 2.0
 var course_label := "PUBLIC BATHS"
 var launch_tutorial := true
 var free_swing := false
@@ -990,8 +991,9 @@ func show_aim_message(message: String):
 	hud.text = message
 
 func reeled_length(current: float, dt: float) -> float:
-	if reel == 0.0: return current
-	return clampf(current - reel * REEL_SPEED * dt, minf(1.4, current), MAX_ROPE_REACH)
+	var limit := MAX_REEL_SPEED if reel >= 0.0 else -MAX_REEL_SPEED
+	var speed := lerpf(NEUTRAL_REEL_SPEED, limit, absf(reel))
+	return clampf(current - speed * dt, minf(1.4, current), MAX_ROPE_REACH)
 
 func release():
 	attached = false

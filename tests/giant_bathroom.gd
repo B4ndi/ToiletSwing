@@ -36,7 +36,8 @@ func run():
 		if g.lesson==g.DRAG:
 			g.pointer_move(Vector2(g.touch_start+side*13,g.touch_height+13),0)
 		elif g.attached:
-			g.pointer_move(Vector2(g.touch_start,g.touch_height+100),0)
+			# A shallow drag keeps the route pilot near its usual 4 m/s pull.
+			g.pointer_move(Vector2(g.touch_start,g.touch_height+15),0)
 			if g.player.position.z<g.anchor.z+2 or g.shot_time>3.4:
 				g.pointer_up(0,false)
 				wait=5 if side<0 else 12

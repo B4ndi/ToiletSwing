@@ -3,7 +3,7 @@ extends "res://Bathroom.gd"
 const LENGTH := 3960.0
 const PROGRESS := "user://level1_controls.cfg"
 const ATTACH := "Touch the spot you want to attach to."
-const DRAG := "Drag down to shorten the rope or up to lengthen it. Return to your starting height to stop."
+const DRAG := "Hold to reel in slowly. Drag down to reel faster or up to let rope out."
 const WALL_TILE := Color("#53938d")
 const ROOF := Color("#465674")
 const GREY := Color("#949a9c")
