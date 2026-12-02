@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   ios:
-    runs-on: macos-26
+    runs-on: ${{ endsWith(github.ref_name, '-intel') && 'macos-15-intel' || 'macos-26' }}
     timeout-minutes: 35
     env:
       TEAM_ID: R5D4WU86F7
@@ -25,6 +25,10 @@ jobs:
       GODOT_TEMPLATE_VERSION: 4.7.2.stable
     steps:
       - uses: actions/checkout@v4
+
+      - name: Select Xcode 26 on Intel
+        if: runner.arch == 'X64'
+        run: echo 'DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer' >> "$GITHUB_ENV"
 
       - name: Install Godot and the iOS export template
         shell: bash
