@@ -18,7 +18,6 @@ var sweep_start := Vector3.ZERO
 var sweep_end := Vector3.ZERO
 var distance := 5.2
 var release_time := 0.0
-var release_heading := 0.0
 var ball := SphereShape3D.new()
 var sweep := PhysicsShapeQueryParameters3D.new()
 
@@ -60,7 +59,6 @@ func reset():
 
 func released():
 	release_time = 0.42
-	release_heading = yaw
 
 func predict(game, dt: float):
 	var pos: Vector3 = game.player.position
@@ -102,9 +100,7 @@ func follow(game, weight: float):
 	var speed := pace.length() if active else 0.0
 	var heading := yaw
 	if active and flat.length() > 3.0:
-		heading = atan2(-pace.x, -pace.z) - game.steer * 0.17
-		if release_time > 0:
-			heading = lerp_angle(heading, release_heading, release_time / 0.42)
+		heading = atan2(-pace.x, -pace.z)
 	var corner := angle_difference(yaw, heading)
 	var target: Vector3 = game.spectacle_target()
 	state = "Grounded"
@@ -147,10 +143,9 @@ func follow(game, weight: float):
 	clear_foreground(game, dt)
 	var look := origin + Vector3.UP * 2.6 + forward * 4.8
 	if active:
-		look += (predicted - origin).limit_length(12) * 0.34 + pace * 0.065
-		if game.attached: look += (game.anchor - origin).limit_length(12) * 0.12
+		look += (predicted - origin).limit_length(12) * 0.16 + pace.limit_length(28) * 0.24
+		if game.attached: look += (game.anchor - origin).limit_length(12) * 0.06
 		if state == "Spectacle": look += (target - origin).limit_length(16) * 0.16
-		if state == "Dive": look.y -= 1.5
 	focus = look if snap else focus.lerp(look, 1 - exp(-9 * dt))
 	if cam.position.distance_squared_to(focus) > 0.01: cam.look_at(focus)
 	if state == "Cornering": cam.rotate_object_local(Vector3.BACK, clampf(-corner * 0.018, -0.035, 0.035))

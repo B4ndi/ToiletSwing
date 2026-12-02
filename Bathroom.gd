@@ -978,9 +978,12 @@ func release():
 func let_go():
 	chase.released()
 	if tutorial_step == 1: tutorial_step = 2
-	if shot_time >= flight and tension > 0.0 and player.velocity.y > 0.0:
+	if shot_time >= flight and tension > 0.0:
+		var radial := player.position.direction_to(anchor)
+		var tangent := (player.velocity - anchor_velocity).slide(radial)
+		var push := tangent * 0.18 * smoothstep(2.0, 8.0, tangent.length())
+		player.velocity += push.limit_length(3.8)
 		var carry := smoothstep(1.0, 6.0, player.velocity.y)
-		player.velocity += player.velocity.normalized() * carry * 2.5
 		if carry > 0.36 and player.velocity.length() > 8.0:
 			trick_window = 0.85
 	release()
@@ -1207,7 +1210,7 @@ func _physics_process(dt: float):
 		var stretch := line.length()-length_now
 		tension = clampf(95*stretch-12*(player.velocity-anchor_velocity).dot(radial),0,90) if stretch>0 else 0.0
 		player.velocity += radial*tension*dt
-	player.velocity = player.velocity.limit_length(26 if not attached else 24)
+	player.velocity = player.velocity.limit_length(28 if not attached else 24)
 	var pose := Quaternion.from_euler(Vector3(-player.velocity.y * 0.038, 0, -player.velocity.x * 0.045))
 	if attached:
 		# The seat plane is perpendicular to the line, with both models tilting together.
