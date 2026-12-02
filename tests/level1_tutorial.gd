@@ -29,7 +29,7 @@ func run():
 	var fixed_anchor: Vector3 = g.anchor
 	var midpoint: Vector3 = (g.player.position + fixed_anchor) * 0.5
 	g.box(midpoint, Vector3(3, 2, 1), Color.WHITE, "fixture")
-	for sample in [[0, 2], [50, 9], [100, 16], [0, 2], [-50, -7], [-100, -16], [0, 2]]:
+	for sample in [[0, 4], [50, 10], [100, 16], [0, 4], [-50, -6], [-100, -16], [0, 4]]:
 		g.pointer_move(point + Vector2.DOWN * float(sample[0]), 0)
 		var before: float = g.length_now
 		for i in 10: await physics_frame
