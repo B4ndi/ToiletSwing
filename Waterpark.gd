@@ -4,10 +4,10 @@ const FLUME := Color("#16b9b7")
 const RETURN := Color("#ffcd62")
 const FRAME := Color("#287f89")
 const ROCK := Color("#d3ac83")
-const ANCHOR := Color("#ffca62")
+const ANCHOR := Color("#a59b86")
 const SPEED_LINE := Color("#ff9260")
 const RECOVERY := Color("#72d7cf")
-const RETURN_ROUTE := Color("#8bdbea")
+const RETURN_ROUTE := Color("#668b90")
 
 # Center, height, depth, and width of each overhead target on the main route.
 const MAIN_SPANS := [
@@ -38,6 +38,8 @@ func _ready():
 	goal = Vector3(-4, 3.15, -271)
 	course_label = "WATER PARK"
 	reel_speed = 24.0
+	chase.add_guide(AABB(Vector3(17,5,-115),Vector3(19,21,24)), 0.55)
+	chase.add_guide(AABB(Vector3(-40,2,-205),Vector3(19,19,23)), 0.45)
 	sunlight_energy = 0.85
 	next_course = "res://Bathroom.tscn"
 	launch_tutorial = false
@@ -89,13 +91,15 @@ func build_room():
 
 	for i in range(MAIN_SPANS.size()):
 		var span: Vector4 = MAIN_SPANS[i]
-		anchor_span(Vector3(span.x, span.y, span.z), span.w, 2.6, ANCHOR)
+		lanes.add(anchor_span(Vector3(span.x, span.y, span.z), span.w, 2.6, ANCHOR),Vector3.RIGHT,span.w)
 		if i > 1 and i < 17:
 			var bank := -1.0 if span.x < 0.0 else 1.0
-			box(Vector3(bank * 38.5, span.y - 5.0, span.z - 2.5),
+			var rescue := box(Vector3(bank * 38.5, span.y - 5.0, span.z - 2.5),
 				Vector3(8, 0.65, 3.2), RECOVERY, "park_anchor")
-	for target in SHORTCUT_SPANS:
-		box(target, Vector3(5.0, 0.7, 2.25), SPEED_LINE, "park_anchor")
+			lanes.add(rescue,Vector3.RIGHT,8,0,"recovery",-1,i+1)
+	for i in range(SHORTCUT_SPANS.size()):
+		var beam := box(SHORTCUT_SPANS[i], Vector3(5.0,0.7,2.25),SPEED_LINE,"park_anchor")
+		lanes.add(beam,Vector3.RIGHT,5,0,"advanced",3+2*i,5+2*i)
 
 	# Side loops put long faces over open deck so a return swing is as easy to
 	# read as a forward shot. The crossovers point back toward the centre.
@@ -185,18 +189,14 @@ func build_turning_court():
 		box(Vector3(64, 0.014, depth), Vector3(15.0, 0.026, 0.22), IVORY)
 	sign_text("TURNING COURT", Vector3(66, 5.5, -154.0), 0.013)
 
-func anchor_span(center: Vector3, width: float, support_height: float, color: Color):
+func anchor_span(center: Vector3, width: float, support_height: float, color: Color) -> MeshInstance3D:
 	var target := box(center, Vector3(width, 0.7, 3.4), color, "park_anchor")
-	var surface := material(color).duplicate() as StandardMaterial3D
-	surface.emission_enabled = true
-	surface.emission = color
-	surface.emission_energy_multiplier = 0.32
-	target.material_override = surface
 	for side in [-1, 1]:
 		var x: float = center.x + side * (width * 0.5 - 0.55)
 		box(Vector3(x, center.y + support_height * 0.5, center.z),
 			Vector3(0.24, support_height, 0.24), FRAME)
 		box(Vector3(x, center.y - 0.36, center.z), Vector3(0.45, 0.03, 3.1), IVORY)
+	return target
 
 func _physics_process(dt: float):
 	super._physics_process(dt)
@@ -210,7 +210,7 @@ func reset():
 
 func ready_to_swing():
 	super.ready_to_swing()
-	detail.text = "Bank around the wave pools on the gold beams. Teal decks let you launch again, and the blue beams lead back around the park."
+	detail.text = "Bank around the wave pools on the gold beams. Teal decks let you launch again, and low sea-green beams catch short swings."
 
 func on_dry_contact(surface: Node3D):
 	if surface.has_meta("park_checkpoint"):
@@ -227,6 +227,7 @@ func begin():
 		reset()
 		checkpoint = saved
 		player.position = CHECKPOINTS[saved]
+		lanes.restart_near(player.position)
 		player.velocity = Vector3.ZERO
 		ready_to_swing()
 		super.begin()

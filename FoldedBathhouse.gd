@@ -14,17 +14,16 @@ const STALL := Vector3(-32, 8.38, 18)
 const TOWER := Vector3(0, 32, 0)
 const CARGO_HOME := Vector3(15, 26, -5)
 const PUMPS := [Vector3(-19, 1, 5), Vector3(21, 1, 10)]
-const PIERS := [Vector3(-21, 1.36, 8), Vector3(24, 1.36, 10), Vector3(38, 16.36, 2)]
+const PIERS := [Vector3(-21, 1.36, 8), Vector3(24, 1.36, 10), Vector3(42, 16.36, 2)]
 # The centre and span of each exposed pipe between roof hangers.
 const HEADERS := [
 	Vector4(-32, 16, 7, 10), Vector4(-30, 23, -7, 14), Vector4(-24, 24, -20, 16),
-	Vector4(-9, 27, -25, 14), Vector4(7, 28, -27, 16), Vector4(10, 23, -15, 12), Vector4(25, 23, -5, 10), Vector4(24, 29, -29, 12),
+	Vector4(-9, 27, -25, 14), Vector4(5, 28, -18, 16), Vector4(10, 23, -15, 12), Vector4(25, 23, -5, 10), Vector4(24, 29, -29, 12),
 	Vector4(35, 26, -16, 13), Vector4(34, 24, 1, 15), Vector4(28, 22, 18, 15),
 	Vector4(15, 24, 26, 18), Vector4(-3, 21, 22, 16), Vector4(-19, 19, 20, 10),
 	Vector4(-16, 14, 6, 12), Vector4(7, 17, 9, 12), Vector4(20, 25, -12, 14)
 ]
 
-var target_meshes: Array[Node3D] = []
 var cargo := Node3D.new()
 var suite := Node3D.new()
 var ceiling_leaf: Node3D
@@ -55,6 +54,8 @@ func _ready():
 	free_swing = true
 	sunlight_energy = 0.66
 	reel_speed = 23
+	chase.add_guide(AABB(Vector3(-47,3,-28),Vector3(10,19,27)), -0.65)
+	chase.add_guide(AABB(Vector3(24,9,14),Vector3(17,17,16)), 0.55)
 	super._ready()
 	make_burst(splinters,34,Vector3.FORWARD,Color("#cbdfdf"),0.15)
 	make_burst(eruption,48,Vector3.UP,Color("#b8e1dc"),0.16)
@@ -104,6 +105,7 @@ func configure_environment(env: Environment):
 func box(pos: Vector3, size: Vector3, color: Color, kind := "", parent: Node3D = null) -> Node3D:
 	var mesh := super.box(pos, size, Color("#989da0") if shell_only else color, kind, parent) as MeshInstance3D
 	if not shell_only and color in [CERAMIC, SAGE, PLUM] and kind in ["floor","wall","start_stall"] and size.length() > 5:
+		if color == CERAMIC and kind == "wall" and pos.z < -30: color = color.darkened(0.29)
 		if not tile_finishes.has(color):
 			var glaze := ShaderMaterial.new()
 			glaze.shader = preload("res://EnamelTile.gdshader")
@@ -162,12 +164,13 @@ func build_room():
 	build_vent()
 	build_balcony()
 	build_archive()
+	var headers: Array[MeshInstance3D] = []
 	for h in HEADERS:
 		var center := Vector3(h.x, h.y, h.z)
 		var half: Vector3 = Vector3.RIGHT * h.w * 0.5
-		var header := pipe(center - half, center + half, 0.53, BRASS)
+		var header := pipe(center - half, center + half, 0.53, STEEL)
 		header.get_child(0).add_to_group("supply_pipe")
-		target_meshes.append(header)
+		headers.append(header)
 		for side in [-1, 1]:
 			var end: Vector3 = center + half * side * 0.86
 			pipe(end, Vector3(end.x, 36.6, end.z), 0.105, STEEL)
@@ -176,6 +179,14 @@ func build_room():
 				if absf(end.z-chord) < absf(end.z-nearest_z): nearest_z = chord
 			if absf(end.z - nearest_z) > 0.1:
 				box(Vector3(end.x, 36.6, (nearest_z+end.z)*0.5), Vector3(0.48, 0.54, absf(nearest_z-end.z)), STEEL, "fixture")
+	# Each guide centres its first view on the incoming pipe, then banks toward the
+	# next opening. Biases place the catch on the outside of a bend for a wider arc.
+	for pair in [[0,0],[1,0],[2,4],[3,5],[5,2],[6,2],[9,0],[10,0],[11,6],[15,5],[16,3]]:
+		var index: int = pair[0]
+		lanes.add(headers[index],Vector3.UP,HEADERS[index].w,pair[1])
+	var lintel := box(Vector3(22,25.2,-16.6),Vector3(10.8,0.55,0.68),BRASS,"fixture")
+	lanes.add(lintel,Vector3.RIGHT,10.8)
+	lanes.add(headers[4],Vector3.UP,16,2,"advanced",4,5)
 	if not shell_only: dress_bathhouse()
 
 func build_stalls():
@@ -212,8 +223,10 @@ func build_pumps():
 		var indicator := box(p+Vector3(1.9,0.26,0), Vector3(0.38,0.5,0.38), ALARM)
 		signal_lights.append(indicator)
 	for x in [-29, -11, 9, 30]:
-		target_meshes.append(pipe(Vector3(x, 9, -5), Vector3(x, 9, 7), 0.34, SAGE))
-		pipe(Vector3(x,-4,-5), Vector3(x,9,-5), 0.48, SAGE)
+		var z := 10.0 if x == 9 else -5.0
+		var rescue := pipe(Vector3(x,9,z),Vector3(x,9,z+12),0.5,SAGE)
+		lanes.add(rescue,Vector3.UP,12,0,"recovery",-1,1 if x < -15 else (9 if x < 17 else 6))
+		pipe(Vector3(x,-4,z),Vector3(x,9,z),0.48,SAGE)
 
 func build_tower():
 	pipe(Vector3(0,-4,0), TOWER + Vector3.UP*8, 3.8, STEEL)
@@ -226,7 +239,7 @@ func build_tower():
 		pipe(base, crest, 0.28, CERAMIC)
 	pipe(Vector3(0,39,0),Vector3(0,40,0),5.2,STEEL)
 	for side in [-1,1]:
-		target_meshes.append(pipe(Vector3(0,21,0),Vector3(side*12,21,side*3),0.64,LAGOON))
+		pipe(Vector3(0,21,0),Vector3(side*12,21,side*3),0.64,LAGOON)
 
 func build_service():
 	box(Vector3(-46,16,-18), Vector3(2,32,34), OXIDE, "wall")
@@ -234,7 +247,7 @@ func build_service():
 		var z := 1.0 - 8 * i
 		var y := 10.0 + i * 4.3
 		deck(-41, y-5, z, 8, 5, STEEL)
-		target_meshes.append(pipe(Vector3(-46,y,z), Vector3(-34,y,z), 0.28, OXIDE))
+		pipe(Vector3(-46,y,z), Vector3(-34,y,z), 0.28, OXIDE)
 		pipe(Vector3(-44,y,z), Vector3(-44,y+6,z), 0.65, OXIDE)
 	deck(-16, 13, -34, 53, 6, CERAMIC)
 	deck(20, 4, -33, 54, 6.5, SAGE)
@@ -256,26 +269,26 @@ func build_vent():
 		vane.get_child(0).set_meta("pivot", fan)
 
 func build_balcony():
-	deck(43, 16, 0, 14, 40, PLUM)
+	# The last bay steps back to open the sightline into the fan turn.
+	deck(45, 16, -6, 10, 28, PLUM)
+	deck(46, 16, 14, 8, 12, PLUM)
 	box(Vector3(48,21,0),Vector3(1,10,39),PLUM,"wall")
 	add_child(suite)
-	suite.position = Vector3(40, 22, 5)
+	suite.position = Vector3(45.5, 22, 5)
 	var slab := box(Vector3(-3,0,0), Vector3(10,0.8,7), PLUM,"floor",suite)
 	slab.get_child(0).set_meta("pivot",suite)
-	target_meshes.append(slab)
 	for z in [2, 8]:
-		pipe(Vector3(44,22,z),Vector3(44,37,z),0.17,BRASS)
+		pipe(Vector3(48,22,z),Vector3(48,37,z),0.17,BRASS)
 
 func build_archive():
 	# Dispatch updraft carries the low crossover into the archive sill. Its two jaws
-	# sit outside the flight path so the player can steer or release through the centre.
+	# sit below the arc so the rope can pass freely through the updraft.
 	for x in [14,25]:
-		var housing := pipe(Vector3(x,-4,-5),Vector3(x,6.4,-5),1.4,LAGOON)
+		var housing := pipe(Vector3(x,-4,-5),Vector3(x,-1.6,-5),1.4,LAGOON)
 		housing.get_child(0).add_to_group("supply_pipe")
-		target_meshes.append(housing)
-		pipe(Vector3(x,6.4,-5),Vector3(x,6.8,-5),1.65,STEEL)
+		pipe(Vector3(x,-1.6,-5),Vector3(x,-1.2,-5),1.65,STEEL)
 	deck(22, 16.3, -23, 14, 12, CERAMIC)
-	deck(22, 9, -17, 18, 8, SAGE)
+	deck(24, 9, -19, 13, 6, SAGE)
 	for x in [15,29]:
 		box(Vector3(x,21,-23),Vector3(0.6,9.4,12),CERAMIC,"wall")
 	box(Vector3(22,21,-29),Vector3(14,9.4,0.65),CERAMIC,"wall")
@@ -283,13 +296,12 @@ func build_archive():
 	for x in [15.75,28.25]:
 		box(Vector3(x,21,-17),Vector3(1.5,9.4,0.5),STEEL,"wall")
 	pane = box(Vector3(22,21,-17),Vector3(11,9.4,0.24),Color("#a2c9cb"),"archive_glass")
-	var rail := pipe(Vector3(15,28,-17),Vector3(15,28,9),0.54,BRASS)
-	target_meshes.append(rail)
+	pipe(Vector3(15,28,-17),Vector3(15,28,9),0.54,BRASS)
 	add_child(cargo)
 	cargo.position = CARGO_HOME
 	var carrier := box(Vector3.ZERO, Vector3(5.4,0.95,2.2),BRASS,"fixture",cargo)
 	carrier.get_child(0).set_meta("pivot",cargo)
-	target_meshes.append(carrier)
+	lanes.add(carrier,Vector3.RIGHT,5.4,0,"advanced",10,11)
 	var shoe := box(Vector3(0,1.3,0),Vector3(0.55,2.6,0.6),STEEL,"fixture",cargo)
 	shoe.get_child(0).set_meta("pivot",cargo)
 	archive_light = OmniLight3D.new()
@@ -310,30 +322,19 @@ func in_tight_space() -> bool:
 	var p := player.position
 	return p.x < -35 and p.z < 2 or p.y < 6
 
-func spectacle_target() -> Vector3:
-	if burst > 0 and burst < 1.6: return TOWER
-	if collapse > 0 and collapse < 1.4: return suite.global_position
-	if rail_open and player.position.distance_to(goal) < 15: return goal
-	return Vector3.INF
-
 func ready_to_swing():
 	super.ready_to_swing()
 	title.text = "Folded Bathhouse"
-	detail.text = "Hold the brass pipe beyond the stall. Follow the guest balconies, cut through the service wall, or drop to the pumps. The last roll is behind archive glass."
+	detail.text = "Swing through the guest galleries and break the archive glass. Hold to swing. Lift to fly."
 
-func first_shot_prompt() -> String:
-	return "HOLD THE BRASS HEADER" if checkpoint < 0 and not roll_secured else "HOLD A PIPE TO LAUNCH"
-
-func grip(point: Vector2, id: int):
-	var was_attached := attached
-	super.grip(point,id)
-	if attached and not was_attached:
-		shots += 1
-		if burst < 0 and player.position.distance_to(STALL) < 2:
-			burst = 0
-			eruption.position = STALL + Vector3.DOWN*0.1
-			eruption.restart()
-			player.velocity += Vector3(0,17,-7)
+func attach_to_region(hit: Dictionary):
+	super.attach_to_region(hit)
+	shots += 1
+	if burst < 0 and player.position.distance_to(STALL) < 2:
+		burst = 0
+		eruption.position = STALL + Vector3.DOWN*0.1
+		eruption.restart()
+		player.velocity += Vector3(0,17,-7)
 
 func reset():
 	if telemetry:
@@ -365,6 +366,7 @@ func begin():
 		player.position = Vector3(22,16.66,-21)
 		player.velocity = Vector3.ZERO
 		waiting_for_first_shot = true
+		lanes.restart_near(player.position + Vector3.BACK*16)
 		chase.yaw = PI
 		update_camera(1)
 		return
@@ -373,6 +375,7 @@ func begin():
 		reset()
 		checkpoint = saved
 		player.position = PIERS[saved]
+		lanes.restart_near(player.position)
 		ready_to_swing()
 		super.begin()
 		return
@@ -394,7 +397,7 @@ func zone_at(p: Vector3) -> String:
 
 func ride_contact(body: Node3D, normal: Vector3) -> bool:
 	if not body.is_in_group("archive_glass"):
-		if body.is_in_group("start_stall") or normal.y > 0.65: return false
+		if body.is_in_group("start_stall") or (normal.y > 0.65 and not body.is_in_group("supply_pipe")): return false
 		var impact := -player.velocity.dot(normal)
 		var resilient := body.is_in_group("floor") or body.is_in_group("supply_pipe")
 		if impact >= 12.0 and not resilient: return false
@@ -419,7 +422,7 @@ func _physics_process(dt: float):
 	if mode == "play" and not waiting_for_first_shot:
 		var p := player.position
 		if attached and reel > 0.25 and shot_time >= flight:
-			# Pull hand over hand for a sustained climb while holding the drag.
+			# Pull hand over hand for a sustained climb during a sustained low swing.
 			pull_limit = maxf(4.2, pull_limit - 5.0 * reel * dt)
 		if burst >= 0:
 			burst += dt
@@ -545,14 +548,9 @@ func dress_bathhouse():
 			box(Vector3(x,-1.6,z),Vector3(1.3,4.8,2),BASALT,"fixture")
 	for z in [-21,-10,4,16]:
 		box(Vector3(48.4,7,z),Vector3(1.4,2.8,7),OXIDE,"wall")
-	lettering("AIR DISPATCH",Vector3(19,6.8,-5.2),0.55,CERAMIC)
+	lettering("AIR DISPATCH",Vector3(19,-0.5,-5.2),0.55,CERAMIC)
 	lettering("B A T H S",Vector3(0,25,4.3),0.78,IVORY)
 
-	# Architectural detailing follows the load paths. Bright collars mark grip surfaces.
-	for h in HEADERS:
-		for side in [-1,1]:
-			var rim: Vector3 = Vector3(h.x + h.w * side * 0.43,h.y,h.z)
-			pipe(rim-Vector3.RIGHT*0.10,rim+Vector3.RIGHT*0.10,0.65,STEEL)
 	for y in [8, 18, 28, 37]:
 		for i in range(14):
 			var angle := TAU * i / 14
@@ -575,7 +573,7 @@ func dress_bathhouse():
 			box(Vector3(x-side*0.35,25,z+5.8),Vector3(0.62,0.42,8.5),STEEL)
 	for x in [-39,-20,0,19,38]:
 		box(Vector3(x,28,-37.2),Vector3(13,8,0.5),CERAMIC,"wall")
-		strip(Vector3(x,31,-36.88),Vector3(11,0.24,0.15),IVORY)
+		box(Vector3(x,31,-36.88),Vector3(11,0.18,0.15),STEEL)
 	# Guest entrance. A missing cubicle door lines up with the broken ceiling.
 	for z in [12.8,16.0,21.5]:
 		box(Vector3(-43.0,9.3,z),Vector3(5.3,2.6,0.22),SAGE,"start_stall")

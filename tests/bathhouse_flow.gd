@@ -1,91 +1,183 @@
 extends SceneTree
 
-# Run with --headless --fixed-fps 60 --script tests/bathhouse_flow.gd -- --traversal-debug
-# Add --shortcut or --recovery to exercise other timings through the same scene.
-const MAIN := [
-	Vector3(-32,16,7), Vector3(-30,23,-7), Vector3(-20,24,-20), Vector3(-4,27,-25),
-	Vector3(12,23,-15), Vector3(27,23,-5), Vector3(34,24,1), Vector3(28,22,18),
-	Vector3(21,24,26), Vector3(12.5,17,9), Vector3(23,25,-12), Vector3(22,24.9,-17)
-]
-const SHORTCUT := [
-	Vector3(-32,16,7), Vector3(-30,23,-7), Vector3(-10,21,-2.5), Vector3(-5,21,22),
-	Vector3(14,24,26), Vector3(13,17,9), Vector3(20,25,-12), Vector3(22,24.9,-17)
-]
+# --fixed-fps 60 --script tests/bathhouse_flow.gd -- --baths|--park [--right-thumb]
+# The pilot reads the same release cue that drives the rope and wind. All presses
+# land at one fixed thumb position. Drags and another finger must have no effect.
+var thumb := Vector2.ZERO
+var sections: Array[Dictionary] = []
 
 func _initialize(): call_deferred("run")
+
+func touch(down: bool, index := 0):
+	var event := InputEventScreenTouch.new()
+	event.index = index
+	event.pressed = down
+	event.position = thumb if index==0 else Vector2(132,167)
+	root.push_input(event,true)
+
+func drag():
+	var event := InputEventScreenDrag.new()
+	event.index = 0
+	event.position = thumb+Vector2(80,-60)
+	event.relative = Vector2(80,-60)
+	root.push_input(event,true)
+
+func on_screen(course, region) -> bool:
+	var aims: Array[Vector3] = []
+	if region:
+		for fraction in [0.0,-0.65,0.65]: aims.append(region.point(region.half_span*fraction))
+	else: aims.append(course.lanes.guide(course))
+	for point in aims:
+		if not course.camera.is_position_in_frustum(point): continue
+		# At least one visible part must clear a thumb-sized disc.
+		var projected: Vector2 = course.camera.unproject_position(point)
+		if projected.distance_to(thumb) < root.get_visible_rect().size.x*0.075: continue
+		var hit: Dictionary = course.surface_hit(course.camera.position,point,1)
+		if hit.is_empty() or (region and hit.collider.get_parent()==region.mesh): return true
+		if not region and hit.collider.is_in_group("archive_glass"): return true
+	return false
 
 func fail(message: String):
 	push_error(message)
 	quit(1)
 
+func resume_free_play(course) -> bool:
+	for tick in 180:
+		if course.mode == "end": break
+		await physics_frame
+	if course.mode != "end": return false
+	await process_frame
+	thumb = course.button.get_global_rect().get_center()
+	touch(true)
+	touch(false)
+	thumb = root.get_visible_rect().size*Vector2(0.20,0.84)
+	touch(true)
+	for tick in 15:
+		await physics_frame
+		if course.attached:
+			touch(false)
+			return course.mode == "play"
+	return false
+
 func run():
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
-	await scene_changed
-	current_scene.ready_to_swing()
-	current_scene.course_link.pressed.emit()
+	var args := OS.get_cmdline_user_args()
+	var size := Vector2i(390,844)
+	if "--393" in args: size = Vector2i(393,852)
+	if "--412" in args: size = Vector2i(412,915)
+	root.size = size
+	var scene := "FoldedBathhouse"
+	if "--baths" in args: scene = "Bathroom"
+	if "--park" in args: scene = "Waterpark"
+	change_scene_to_file("res://"+scene+".tscn")
 	await scene_changed
 	await physics_frame
 	var course = current_scene
-	if course.scene_file_path != "res://FoldedBathhouse.tscn":
-		fail("Featured course link opened the wrong scene.")
+	thumb = Vector2(18,30)
+	touch(true)
+	touch(false)
+	await process_frame
+	thumb = course.button.get_global_rect().get_center()
+	touch(true)
+	touch(false)
+	if course.mode != "play":
+		fail("Start did not respond to a thumb tap.")
 		return
-	course.ready_to_swing()
-	course.button.pressed.emit()
-	var args := OS.get_cmdline_user_args()
-	var shortcut := "--shortcut" in args
-	var recovery := "--recovery" in args
-	var targets := SHORTCUT if shortcut else MAIN
-	var release_radius := 6.5 if recovery else (6.0 if shortcut else 3.5)
-	var hold_ticks := 66 if recovery or shortcut else 60
-	var shots := 0
-	var held_ticks := 0
-	var previous := Vector3.ZERO
-	for tick in range(1300):
+	thumb = root.get_visible_rect().size * Vector2(0.78 if "--right-thumb" in args else 0.20,0.84)
+	var release_at := 0.72
+	var down := false
+	var delay := 0
+	var expected
+	var last_region
+	var first_seen := -1
+	var last_seen := -100
+	var unexpected := 0
+	var explicit_catches := 0
+	var safety_transfers := 0
+	var pending_press := false
+	var releases := 0
+	var visible_exits := 0
+	var exact_visible := 0
+	var advanced := 0
+	var recovery := 0
+	for tick in range(2400):
 		await physics_frame
-		var p: Vector3 = course.player.position
-		var v: Vector3 = course.player.velocity
-		if course.mode != "play":
-			if not course.roll_secured or not course.rail_open or shots != targets.size():
-				fail("Run ended at %s after %d catches: %s" % [p,shots,course.mode])
+		if course.roll_secured:
+			print(scene," ",size," grips=",sections.size()," release_visibility=",visible_exits,"/",releases,
+				" explicit_catches=",explicit_catches," safety_transfers=",safety_transfers," visible_at_release=",exact_visible," unexpected=",unexpected," missed_presses=",course.missed_shots," advanced=",advanced," recovery=",recovery)
+			print(JSON.stringify(sections))
+			for section in sections:
+				if section.release_frame >= 0 and (section.first_exit_visible_s < 0 or section.first_exit_visible_s > 0.5):
+					fail("Late first view of exit on lane "+str(section.lane))
+					return
+			if sections.size()<6 or unexpected>explicit_catches*0.10 or releases==0:
+				fail("Unreliable selection on the timed route.")
 				return
-			if not shortcut and (course.collapse < 0 or course.burst < 0):
-				fail("Guest route missed an authored event.")
+			if "--branch" in args and advanced==0:
+				fail("Late release did not take the optional line.")
 				return
-			if not shortcut and not recovery and course.floor_contacts != 0:
-				fail("Primary flow required an unexpected landing.")
+			if not "--branch" in args and not "--recovery" in args and (course.missed_shots>0 or exact_visible!=releases):
+				fail("A standard release lost its next target or input.")
 				return
-			course.button.pressed.emit()
-			if course.mode != "play" or not course.waiting_for_first_shot:
-				fail("Free play did not resume inside the archive.")
+			if "--recovery" in args and recovery==0:
+				fail("Missed timing did not reconnect through the recovery network.")
 				return
-			print("PASS: archive glass, roll pickup and free play after ",shots," catches in ",tick," ticks.")
+			if course.free_swing and not await resume_free_play(course):
+				fail("The first catch after Keep swinging did not attach.")
+				return
 			quit()
 			return
-		if shots == targets.size():
-			if course.attached and p.z < -12: course.let_go()
+		if course.mode!="play":
+			fail("Run ended in "+course.mode+" at "+str(course.player.position))
+			return
+		if course.attached:
+			if course.lanes.current != last_region:
+				last_region = course.lanes.current
+				if last_region.role=="advanced": advanced+=1
+				if last_region.role=="recovery": recovery+=1
+				var chosen_as_expected: bool = pending_press and last_region==expected
+				if pending_press:
+					explicit_catches += 1
+					if last_region != expected: unexpected+=1
+				else: safety_transfers += 1
+				pending_press = false
+				sections.append({"lane":course.lanes.main.find(last_region),"role":last_region.role,
+					"intended_catch":chosen_as_expected,"catch_frame":tick,"release_frame":-1,"first_exit_visible_s":-1.0})
+				first_seen = -1
+				last_seen = -100
+			if on_screen(course,course.lanes.preview):
+				last_seen = tick
+				if first_seen<0:
+					first_seen = tick
+					sections.back().first_exit_visible_s = (tick-int(sections.back().catch_frame))/60.0
+			var threshold := release_at
+			if "--branch" in args and course.lanes.next_index==4: threshold = 0.91
+			if course.lanes.window(course)>threshold and down:
+				releases += 1
+				if tick-last_seen<=12: visible_exits+=1
+				if tick==last_seen: exact_visible+=1
+				sections.back().release_frame = tick
+				sections.back().exit_visible = tick==last_seen
+				touch(false)
+				down = false
+				delay = 3
+				if "--recovery" in args and course.lanes.next_index==8 and recovery==0:
+					delay = 72
+			elif "--right-thumb" in args and tick%10==0:
+				drag()
+				touch(true,1)
+				touch(false,1)
 			continue
-		var target: Vector3 = targets[shots]
-		var heading := Vector2(target.x-p.x,target.z-p.z)
-		var to_previous := Vector2(previous.x-p.x,previous.z-p.z)
-		if course.attached and held_ticks > 16 and (to_previous.length()<release_radius or held_ticks>hold_ticks):
-			course.let_go()
-		if not course.attached:
-			var desired := atan2(-heading.x,-heading.y)
-			var turn := angle_difference(course.chase.yaw,desired)
-			if absf(turn)>0.03: course.turn_view(-clampf(turn,-0.35,0.35)/0.010)
-			var screen: Vector2 = course.camera.unproject_position(target)
-			if not course.camera.is_position_behind(target) and root.get_visible_rect().has_point(screen):
-				course.grip(screen,0)
-				if course.attached:
-					if course.anchor.distance_to(target)>4.5:
-						course.release()
-					else:
-						previous = target
-						held_ticks = 0
-						shots += 1
-		else:
-			course.reel = 0.8 if p.y < 12 else 0.2
-			var wanted := Vector3(heading.x,0,heading.y).normalized()*14
-			course.steer = clampf((wanted-v).dot(course.steering_right())*0.12,-1,1)
-		held_ticks += 1
-	fail("Traversal timed out at %s after %d catches." % [course.player.position,shots])
+		last_region = null
+		if down and course.press_time<=0:
+			touch(false)
+			down = false
+			delay = 2
+		elif not down and delay<=0 and not course.lanes.final_pass:
+			expected = course.lanes.main[course.lanes.next_index]
+			if ("--recovery" in args or "--branch" in args) and course.lanes.preview:
+				expected = course.lanes.preview
+			pending_press = true
+			touch(true)
+			down = true
+		else: delay-=1
+	fail("Run timed out at "+str(course.player.position))

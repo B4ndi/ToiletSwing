@@ -106,16 +106,14 @@ func record(dt: float):
 	for plane in [Vector3.RIGHT,Vector3.UP]:
 		segment(chase.sweep_start+plane*chase.RADIUS,chase.sweep_end+plane*chase.RADIUS,Color.PINK)
 		segment(chase.sweep_start-plane*chase.RADIUS,chase.sweep_end-plane*chase.RADIUS,Color.PINK)
-	for item in game.target_meshes:
-		var point: Vector3 = item.global_position
-		if p.distance_to(point)>game.MAX_ROPE_REACH or not game.camera.is_position_in_frustum(point): continue
-		var hit: Dictionary = game.surface_hit(game.camera.position,point,1|8|16|32)
-		if hit.is_empty() or hit.collider.get_parent() != item or not game.clear_line(hit.position): continue
+	for region in game.lanes.main + game.lanes.branches:
+		var hit: Dictionary = game.lanes.best_hit(game,region)
+		if hit.is_empty(): continue
 		visible_count += 1
-		var delta := point-p
+		var delta: Vector3 = hit.position-p
 		sectors[roundi(atan2(delta.x,delta.z)/(PI/5))] = true
-		segment(hit.position+Vector3.LEFT*0.5,hit.position+Vector3.RIGHT*0.5,Color.GREEN)
-		segment(hit.position+Vector3.UP*0.5,hit.position+Vector3.DOWN*0.5,Color.GREEN)
+		var tint := Color.GREEN if region == game.lanes.preview else Color.SLATE_GRAY
+		segment(region.point(-region.half_span),region.point(region.half_span),tint)
 	lines.surface_end()
 	samples += 1
 	seen += visible_count
