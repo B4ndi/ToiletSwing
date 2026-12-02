@@ -7,6 +7,9 @@ const ATTACH := "Touch the spot you want to attach to."
 const DRAG := "Hold to reel in slowly. Drag down to reel faster or up to let rope out."
 const WALL_TILE := Color("#53938d")
 const ROOF := Color("#465674")
+const HONEY := Color("#e6ad50")
+const CORAL := Color("#dc856f")
+const CREAM := Color("#e8dfbd")
 const GREY := Color("#949a9c")
 var learned := 0
 var lesson := ""
@@ -44,7 +47,7 @@ func build_room():
 		box(Vector3(x,21,center),Vector3(1,43,LENGTH),WALL_TILE,"fixture")
 	for z in [12.0,12-LENGTH]:
 		box(Vector3(0,21,z),Vector3(112,43,1),WALL_TILE,"fixture")
-	var first_beam := box(Vector3(0, START_DECK_HEIGHT + 6.0, -9),Vector3(12,0.6,4),Color("#e6ad50"),"floor")
+	var first_beam := box(Vector3(0, START_DECK_HEIGHT + 6.0, -9),Vector3(12,0.6,4),HONEY,"floor")
 	var mark := Label3D.new()
 	first_beam.add_child(mark)
 	mark.position = Vector3(0, -0.31, 1.95)
@@ -59,9 +62,32 @@ func build_room():
 		for side in [-1,1]:
 			var x: float = side*(8+3*sin(i*0.75))
 			var y: float = 16+side*3+2*sin(i*0.48)
-			box(Vector3(x,y,z),Vector3(6,0.8,89),GREY,"floor")
-			box(Vector3(side*30,8+2*cos(i),z-16),Vector3(12,1,55),GREY,"floor")
-		if i%3!=1: box(Vector3(0,25,z-32),Vector3(82,1,5),GREY,"floor")
+			box(Vector3(x,y,z),Vector3(6,0.8,89),CREAM,"floor")
+			build_pad(Vector3(side*30,8+2*cos(i),z-16), 3 if (i + int(side > 0)) % 2 else 8)
+		if i%3!=1: box(Vector3(0,25,z-32),Vector3(82,1,5),HONEY,"floor")
+
+func build_pad(pos: Vector3, sides: int):
+	var mesh := CylinderMesh.new()
+	mesh.radial_segments = sides
+	mesh.rings = 0
+	mesh.height = 1
+	mesh.top_radius = 1
+	mesh.bottom_radius = 1
+	var pad := part(self, pos, mesh, CORAL)
+	# Bake the elongated footprint into the collider to keep physics at unit scale.
+	pad.scale = Vector3(7, 1, 29)
+	var points := mesh.get_mesh_arrays()[Mesh.ARRAY_VERTEX] as PackedVector3Array
+	for i in points.size():
+		points[i] *= pad.scale
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = points
+	var body := StaticBody3D.new()
+	add_child(body)
+	body.position = pos
+	body.add_to_group("floor")
+	var collider := CollisionShape3D.new()
+	collider.shape = shape
+	body.add_child(collider)
 
 func build_finish():
 	build_roll()

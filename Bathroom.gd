@@ -22,6 +22,7 @@ var course_label := "PUBLIC BATHS"
 var launch_tutorial := true
 var free_swing := false
 var roll_secured := false
+var chained_swings := 0
 var dry_landing := false
 var tutorial_step: int
 var stall_backdrop: Node3D
@@ -1002,6 +1003,7 @@ func release():
 	rope.hide()
 
 func let_go():
+	var completed_swing := shot_time >= flight and not dry_landing
 	chase.released()
 	if tutorial_step == 1: tutorial_step = 2
 	if shot_time >= flight and tension > 0.0:
@@ -1013,6 +1015,11 @@ func let_go():
 		if carry > 0.36 and player.velocity.length() > 8.0:
 			trick_window = 0.85
 	release()
+	if completed_swing:
+		chained_swings += 1
+		if chained_swings >= 2:
+			trick_window = TRICK_DURATION
+			start_trick(Vector2.UP)
 
 func _unhandled_input(e: InputEvent):
 	if e is InputEventKey and e.pressed and e.keycode == KEY_R and mode == "play":
@@ -1048,7 +1055,9 @@ func pointer_down(point: Vector2, pointer: int):
 func pointer_up(pointer: int, canceled: bool):
 	if gesture_pointer == pointer: gesture_pointer = -2
 	if held == pointer:
-		if canceled: release()
+		if canceled:
+			chained_swings = 0
+			release()
 		else: let_go()
 
 func pointer_move(point: Vector2, pointer: int):
@@ -1099,6 +1108,7 @@ func advance_trick(dt: float):
 		if trick_feedback == 0.0: trick_name = ""
 
 func clear_trick():
+	chained_swings = 0
 	trick_window = 0.0
 	trick_remaining = 0.0
 	trick_feedback = 0.0
