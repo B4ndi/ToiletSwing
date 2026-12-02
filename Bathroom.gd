@@ -25,7 +25,6 @@ var dry_landing := false
 var tutorial_step: int
 var stall_backdrop: Node3D
 var paper_spool: MeshInstance3D
-var look_pad := Label.new()
 var wind := AudioStreamPlayer.new()
 var player := CharacterBody3D.new()
 var rider_heading := Node3D.new()
@@ -41,8 +40,6 @@ var gesture_origin := Vector2.ZERO
 var gesture_last := Vector2.ZERO
 var gesture_time := 0.0
 var chase = preload("res://TraversalCamera.gd").new()
-var view_pointer := -2
-var view_last := Vector2.ZERO
 var missed_shots := 0
 var floor_contacts := 0
 var camera := Camera3D.new()
@@ -775,30 +772,7 @@ func build_ui():
 	stack.add_child(button)
 	button.pressed.connect(begin)
 	style_menu_button(button, Color("#ffbf4a"), Color("#ffda82"), Color("#eb9a31"), Color("#243b3a"))
-	layer.add_child(look_pad)
-	look_pad.text = "Look"
-	look_pad.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	look_pad.offset_left = -83
-	look_pad.offset_top = 12
-	look_pad.offset_right = -12
-	look_pad.offset_bottom = 60
-	look_pad.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	look_pad.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	look_pad.add_theme_stylebox_override("normal",menu_surface(Color("#162a30aa"),18))
-	look_pad.mouse_filter = Control.MOUSE_FILTER_STOP
-	look_pad.gui_input.connect(look_input)
-	look_pad.hide()
 	button.gui_input.connect(handle_menu_touch.bind(button))
-
-func look_input(event: InputEvent):
-	if mode != "play": return
-	var motion := Vector2.ZERO
-	if event is InputEventScreenDrag: motion = event.relative
-	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT: motion = event.relative
-	if motion != Vector2.ZERO:
-		chase.tilt(motion.y)
-		turn_view(motion.x)
-	look_pad.accept_event()
 
 func menu_surface(color: Color, radius: int) -> StyleBoxFlat:
 	var surface := StyleBoxFlat.new()
@@ -833,7 +807,6 @@ func show_card(head: String, body: String, action: String):
 
 func reset():
 	chase.reset()
-	view_pointer = -2
 	missed_shots = 0
 	floor_contacts = 0
 	camera.fov = 79
@@ -885,6 +858,11 @@ func begin():
 	else:
 		reset()
 		ready_to_swing()
+
+func restart():
+	reset()
+	ready_to_swing()
+	begin()
 
 func ready_to_swing():
 	for key in rest_pose: silhouette[key].transform = rest_pose[key]
@@ -996,9 +974,9 @@ func let_go():
 	release()
 
 func _unhandled_input(e: InputEvent):
-	if e is InputEventKey and e.pressed and e.keycode == KEY_R and mode != "intro":
-		reset()
-		ready_to_swing()
+	if e is InputEventKey and e.pressed and e.keycode == KEY_R and mode == "play":
+		restart()
+		return
 	if mode in ["search", "pickup", "reveal"]:
 		if (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT):
 			ready_to_swing()
@@ -1017,10 +995,6 @@ func _unhandled_input(e: InputEvent):
 		pointer_move(e.position, -1)
 
 func pointer_down(point: Vector2, pointer: int):
-	if mode == "play" and pointer >= 0 and held != -2 and pointer != held and view_pointer == -2:
-		view_pointer = pointer
-		view_last = point
-		return
 	if mode != "play" or held != -2 or gesture_pointer != -2:
 		return
 	grip(point, pointer)
@@ -1031,18 +1005,12 @@ func pointer_down(point: Vector2, pointer: int):
 		gesture_time = 0.0
 
 func pointer_up(pointer: int, canceled: bool):
-	if pointer == view_pointer: view_pointer = -2
 	if gesture_pointer == pointer: gesture_pointer = -2
 	if held == pointer:
 		if canceled: release()
 		else: let_go()
 
 func pointer_move(point: Vector2, pointer: int):
-	if pointer == view_pointer and view_pointer != -2:
-		chase.tilt(point.y - view_last.y)
-		turn_view(point.x - view_last.x)
-		view_last = point
-		return
 	if held == pointer:
 		reel = clampf((point.y - touch_height) / 100.0, -1.0, 1.0)
 		steer = clampf((point.x - touch_start) / 70.0, -1.0, 1.0)
@@ -1050,17 +1018,9 @@ func pointer_move(point: Vector2, pointer: int):
 		var flick := point - gesture_origin
 		if gesture_time <= 0.28 and flick.length() >= FLICK_DISTANCE and start_trick(flick):
 			gesture_pointer = -2
-		elif trick_window <= 0.0 or gesture_time > 0.28:
-			chase.tilt(point.y - gesture_last.y)
-			turn_view(point.x - gesture_last.x)
-		gesture_last = point
 
 func on_dry_contact(_surface: Node3D):
 	pass
-
-func turn_view(motion: float):
-	chase.turn(motion)
-	if waiting_for_first_shot: update_camera(1.0)
 
 func steering_right() -> Vector3:
 	return Vector3.RIGHT.rotated(Vector3.UP, chase.yaw)
@@ -1125,15 +1085,13 @@ func end_run(won: bool, reason: String):
 	mode = "end"
 	gesture_pointer = -2
 	release()
-	show_card("ROLL SECURED!" if won else "WIPEOUT", reason, "Keep swinging" if won and free_swing else "Run it again")
+	show_card("ROLL SECURED!" if won else "WIPEOUT", reason, "Play again")
 
 func _physics_process(dt: float):
-	look_pad.visible = mode == "play"
 	var wind_speed := smoothstep(4,24,player.velocity.length()) if mode == "play" else 0.0
 	wind.volume_db = lerpf(wind.volume_db, linear_to_db(maxf(0.0001, wind_speed*0.26)), 1-exp(-5*dt))
 	wind.pitch_scale = 0.85+wind_speed*0.24
 	advance_swivels(dt)
-	roll.rotation.y += dt*1.4
 	float_wreck()
 	if mode == "crash":
 		plunger.hide()
@@ -1198,7 +1156,6 @@ func _physics_process(dt: float):
 		var bounce := sin(PI*clampf(clock/0.38,0,1))
 		rider.scale = Vector3(1+bounce*0.14,1-bounce*0.25,1+bounce*0.14)
 		rider.rotation = rider.rotation.lerp(Vector3(0,0.6,0),dt*6)
-		roll.position = goal.lerp(player.position+Vector3(-0.38,0.65,-0.25),smoothstep(0,0.48,clock))
 		camera.position = camera_from.lerp(player.position+Vector3(-2.35,2.1,-3.4),smoothstep(0,1.2,clock))
 		camera.look_at(player.position+Vector3.UP*0.55)
 		if clock>1.65: end_run(true,"Special delivery. Paper at last.")

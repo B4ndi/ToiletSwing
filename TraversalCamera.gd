@@ -4,8 +4,6 @@ const GRAVITY := 14.5
 const RADIUS := 0.26
 var state := "Grounded"
 var yaw := 0.0
-var pitch := 0.0
-var manual_time := 0.0
 var dive_time := 0.0
 var focus := Vector3.ZERO
 var predicted := Vector3.ZERO
@@ -55,20 +53,10 @@ func clear_foreground(game, dt: float):
 func reset():
 	restore_foreground()
 	yaw = 0.0
-	pitch = 0.0
-	manual_time = 0.0
 	dive_time = 0.0
 	release_time = 0.0
 	obstruction_events = 0
 	blocked = false
-
-func tilt(motion: float):
-	pitch = clampf(pitch + motion*0.008, -0.48, 0.95)
-	manual_time = 1.4
-
-func turn(motion: float):
-	yaw = wrapf(yaw - motion * 0.010, -PI, PI)
-	manual_time = 1.4
 
 func released():
 	release_time = 0.42
@@ -108,13 +96,12 @@ func follow(game, weight: float):
 	var dt: float = game.get_physics_process_delta_time()
 	var snap := weight >= 0.999
 	var active: bool = game.mode == "play" and not game.waiting_for_first_shot
-	manual_time = maxf(0.0, manual_time - dt)
 	release_time = maxf(0.0, release_time - dt)
 	predict(game, dt)
 	var flat := Vector2(pace.x, pace.z)
 	var speed := pace.length() if active else 0.0
 	var heading := yaw
-	if active and manual_time == 0 and flat.length() > 3.0:
+	if active and flat.length() > 3.0:
 		heading = atan2(-pace.x, -pace.z) - game.steer * 0.17
 		if release_time > 0:
 			heading = lerp_angle(heading, release_heading, release_time / 0.42)
@@ -162,8 +149,6 @@ func follow(game, weight: float):
 		if game.attached: look += (game.anchor - origin).limit_length(12) * 0.12
 		if state == "Spectacle": look += (target - origin).limit_length(16) * 0.16
 		if state == "Dive": look.y -= 1.5
-	if manual_time == 0: pitch = move_toward(pitch, 0, dt*0.75)
-	look.y += tan(pitch)*8.0
 	focus = look if snap else focus.lerp(look, 1 - exp(-13 * dt))
 	if cam.position.distance_squared_to(focus) > 0.01: cam.look_at(focus)
 	if state == "Cornering": cam.rotate_object_local(Vector3.BACK, clampf(-corner * 0.045, -0.07, 0.07))

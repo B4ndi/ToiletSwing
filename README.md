@@ -2,9 +2,9 @@
 
 Toilet Swing is an original Godot game where a rider swings a toilet from a plunger and rope to reach the last roll of paper. The game runs in portrait on iPhone.
 
-## Swimming Hall playtest
+## Giant Public Bathroom playtest
 
-Open `project.godot` in Godot 4.7.2 and press F5. The indoor greybox opens directly. Touch a visible surface to attach, drag sideways to steer or down to reel in, and release to fly. Reach the paper at the deep-end diving platform or stay in the hall to practise. Landing on the dry deck at the deep end unlocks a retry there.
+Open the project in Godot 4.7.2 and press F5. Touch the desired grip, hold to swing, drag sideways to steer, drag down to shorten the rope or up to lengthen it, and release to fly. The camera follows automatically. Reach the spherical zone around the roll at the far end. Restart returns to the stall. Each completed tutorial step is saved on the device.
 
 ## iPhone playtest through TestFlight
 
