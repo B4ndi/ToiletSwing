@@ -147,6 +147,8 @@ func _physics_process(dt: float):
 	if mode=="play" and learned==1 and attached and shot_time>=flight: lesson=DRAG
 	instruction.text=lesson
 	if mode=="play" and lesson!="": return
+	if mode == "play" and attached and shot_time >= flight and reel > 0.25 and pull_limit > 4.2:
+		pull_limit = maxf(4.2, pull_limit - 5.0 * reel * dt)
 	var before:=player.position
 	super._physics_process(dt)
 	if mode=="play" and not roll_secured and not before.is_equal_approx(player.position):
