@@ -18,7 +18,6 @@ var spawn_velocity := Vector3.ZERO
 var sunlight_energy := 1.0
 var reel_speed := 36.0
 var course_label := "PUBLIC BATHS"
-var next_course := "res://FoldedBathhouse.tscn"
 var launch_tutorial := true
 var free_swing := false
 var roll_secured := false
@@ -26,10 +25,10 @@ var dry_landing := false
 var tutorial_step: int
 var stall_backdrop: Node3D
 var paper_spool: MeshInstance3D
-var course_link := Button.new()
-var courses := HBoxContainer.new()
 var lanes = preload("res://SwingLanes.gd").new()
 var press_time := 0.0
+var drag_origin := Vector2.ZERO
+var grip_drag := Vector2.ZERO
 var wind := AudioStreamPlayer.new()
 var player := CharacterBody3D.new()
 var rider_heading := Node3D.new()
@@ -629,83 +628,7 @@ func bathing_hall():
 		for x in [12,15]:
 			box(Vector3(x,0.24,z+1.75),Vector3(0.2,0.5,0.45),DARK)
 func build_room():
-	# Two service trenches break up the tiled concourse.
-	for ends in [[12,-41],[-121,-172]]:
-		var mid: float = (ends[0]+ends[1])*0.5
-		var pavement := box(Vector3(0,-0.15,mid),Vector3(44,0.30,ends[0]-ends[1]),TILE,"floor")
-		var glaze := ShaderMaterial.new()
-		glaze.shader = preload("res://Mosaic.gdshader")
-		pavement.material_override = glaze
-	for edges in [[-41,-121]]:
-		var mid: float = (edges[0]+edges[1])*0.5
-		box(Vector3(0,-5,mid),Vector3(44,0.5,edges[0]-edges[1]),DARK,"floor")
-		for edge in edges:
-			box(Vector3(0,-2.46,edge),Vector3(22,4.9,0.28),TEAL,"wall")
-			box(Vector3(0,0.04,edge),Vector3(44,0.08,0.55),GOLD,"fixture")
-		for x in [-6,-2,2,6]:
-			box(Vector3(x,-3.8,mid),Vector3(0.65,0.65,edges[0]-edges[1]),METAL,"fixture")
-	box(Vector3(3.5,1.85,-168.1),Vector3(2.65,0.18,0.95),Color("#c18a55"))
-	for side in [-1,1]:
-		var x: float = side*22.0
-		box(Vector3(x,4.225,-80),Vector3(0.23,8.45,184),Color("#e3d7b9"),"wall")
-		box(Vector3(x-side*0.14,1.65,-80),Vector3(0.1,3.3,184),TEAL)
-		box(Vector3(x-side*0.21,3.25,-80),Vector3(0.1,0.13,184),GOLD)
-		for z in range(-168,9,4):
-			box(Vector3(x-side*0.23,1.6,z),Vector3(0.04,3.16,0.036),DARK)
-		for h in [0.8,1.6,2.4]:
-			box(Vector3(x-side*0.23,h,-80),Vector3(0.04,0.035,184),DARK)
-	barrel_vault()
-	bathing_hall()
-	arcade()
-	swivel(12,-31)
-	swivel(-18,-76)
-	swivel(18,-120)
-	dispatch()
-	# Give the first launch a forgiving low target. Beyond it the nave is
-	# uninterrupted; intermediate anchors sit off-axis in the galleries.
-	var launch_beam := box(Vector3(0.8, 5.6, -5), Vector3(5.6, 0.38, 2.6), GOLD, "fixture")
-	lanes.add(launch_beam,Vector3.RIGHT,5.6)
-	for i in range(11):
-		var z := -18.0 - 13*i + (3.5 if i == 10 else 0.0)
-		var height := 11.4 + 2.6*sin(i*0.6)
-		var crossbar := box(Vector3(2.0,height,z),Vector3(10,0.65,1.45),GOLD,"fixture")
-		lanes.add(crossbar,Vector3.RIGHT,10)
-		for side in [-1,1]:
-			var x: float = 2+side*4.2
-			conduit(Vector3(x,height,z),Vector3(x,16,z),0.10,DARK)
-			box(Vector3(x,height,z),Vector3(0.32,0.72,1.52),Color("#b47849"),"fixture")
-	for side in [-1, 1]:
-		box(Vector3(side * 2.35, -0.20, 0), Vector3(0.20, 0.05, 2.3), IVORY, "", launch_beam)
-		conduit(Vector3(0.8 + side * 2.45, 5.6, -5), Vector3(0.8 + side * 2.45, 13.5, -5), 0.08, METAL)
-	for side in [-1,1]:
-		var x: float = side*12.5
-		for z in range(-160,9,16):
-			conduit(Vector3(side*20.9,13.6,z),Vector3(x,13.6,z),0.24,DARK,true)
-			conduit(Vector3(x,13.6,z),Vector3(x,12.1,z),0.12,GOLD,true)
-			var shade := turned(self,Vector3(x,11.4,z),[[0.16,0],[0.64,0.13],[0.82,0.46],[0.45,0.69],[0.16,0.78]],Vector2.ONE,Color("#efbe75"),10)
-			shade.create_trimesh_collision()
-		for z in range(-160,10,20):
-			box(Vector3(side*21.80,6.1,z),Vector3(0.2,3.6,8),DARK)
-			for dz in [-2.7,0,2.7]:
-				box(Vector3(side*21.64,6.1,z+dz),Vector3(0.12,3.25,2.42),Color("#a9d6ce"))
-	for z in range(-164,9,16):
-		lamp(Vector3(-4,7.8,z),Color("#ffe5ae"))
-		lamp(Vector3(6,7.0,z-7),Color("#bce7ff"))
-	for x in [-8.5,-8.0]:
-		box(Vector3(x,8.7,-80),Vector3(0.19,0.19,182),Color("#ad6746"),"fixture")
-	stall_bank(-1.8,-9,-1)
-	stall_bank(-9,-9,-1)
-	stall_bank(-9,-24,-1)
-	# Linen sorting and washing share a service wall at the far end.
-	box(Vector3(21.6,2.05,-159),Vector3(0.5,4.1,22),TEAL,"fixture")
-	for z in [-152,-157,-162,-167]:
-		box(Vector3(19.1,1.5,z),Vector3(5.6,0.40,2.4),IVORY,"fixture")
-		oval(self,Vector3(18.2,1.7,z),Vector3(2.5,0.18,1.55),GROUT)
-		box(Vector3(19.3,2.05,z),Vector3(0.18,0.68,0.18),METAL)
-		box(Vector3(19.0,2.35,z),Vector3(0.7,0.13,0.15),METAL)
-		box(Vector3(21.32,3.8,z),Vector3(0.12,3.4,3.6),GOLD)
-		box(Vector3(21.22,3.8,z),Vector3(0.09,3.18,3.38),Color("#95becb"))
-	sign_text("B A T H S    •    1 9 3 2",Vector3(1.4,6.3,-171.8),0.005)
+	pass
 
 func build_roll():
 	add_child(roll)
@@ -765,7 +688,6 @@ func _ready():
 	light.rotation_degrees = Vector3(-62,-34,0)
 	light.light_energy = sunlight_energy
 	light.shadow_enabled = true
-	lanes.setup(self)
 	build_room()
 	build_start_stall()
 	build_finish()
@@ -847,37 +769,11 @@ func build_ui():
 	stack.add_spacer(false).custom_minimum_size.y = 2
 	stack.add_child(button)
 	button.pressed.connect(begin)
-	stack.add_child(courses)
-	courses.add_child(course_link)
-	course_link.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	course_link.text = course_name(next_course)
-	course_link.pressed.connect(func(): get_tree().change_scene_to_file(next_course))
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	get_viewport().size_changed.connect(fit_safe_area)
 	fit_safe_area()
 	style_menu_button(button, Color("#ffbf4a"), Color("#ffda82"), Color("#eb9a31"), Color("#243b3a"))
-	style_menu_button(course_link, Color("#254047"), Color("#30535a"), Color("#21383e"), Color("#e7f4ef"))
-	var links := [course_link]
-	for path in ["res://Bathroom.tscn", "res://FoldedBathhouse.tscn", "res://Waterpark.tscn", "res://Lido.tscn"]:
-		if path == scene_file_path or path == next_course: continue
-		var link := Button.new()
-		courses.add_child(link)
-		link.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		link.text = course_name(path)
-		link.pressed.connect(get_tree().change_scene_to_file.bind(path))
-		style_menu_button(link, Color("#254047"), Color("#30535a"), Color("#21383e"), Color("#e7f4ef"))
-		links.append(link)
-	for link in links:
-		link.add_theme_font_size_override("font_size",15)
-		link.gui_input.connect(handle_menu_touch.bind(link))
 	button.gui_input.connect(handle_menu_touch.bind(button))
-
-func course_name(path: String) -> String:
-	match path:
-		"res://Lido.tscn": return "The Lido"
-		"res://FoldedBathhouse.tscn": return "Folded Bathhouse"
-		"res://Waterpark.tscn": return "Plunge Park"
-	return "Public Baths"
 
 func fit_safe_area():
 	if DisplayServer.get_name() == "headless": return
@@ -920,7 +816,6 @@ func show_card(head: String, body: String, action: String):
 	title.text = head
 	detail.text = body
 	button.text = action
-	courses.visible = mode == "ready" or head == "ROLL SECURED!"
 	panel.show()
 
 func reset():
@@ -961,8 +856,6 @@ func reset():
 
 func begin():
 	if free_swing and mode == "end" and roll_secured:
-		lanes.restart_near(player.position)
-		lanes.reverse_lap = true
 		panel.hide()
 		mode = "play"
 		dry_landing = true
@@ -988,13 +881,13 @@ func ready_to_swing():
 	mode = "ready"
 	update_camera(1)
 	hud.text = course_label
-	var instruction := "Hold anywhere to swing. Lift to fly, then hold again to catch the next beam."
+	var instruction := "Drag briefly toward a beam and hold to swing. Lift to fly. The paper is on the deep-end platform."
 	if launch_tutorial:
-		instruction = "Hold anywhere to catch the brass beam. Lift your finger to fly."
-	show_card("Toilet Swing", instruction, "Start")
+		instruction = "Drag briefly toward a beam and hold to swing. Lift to fly. Reach the paper at the deep end."
+	show_card("Swimming Hall", instruction, "Start")
 
 func first_shot_prompt() -> String:
-	return "HOLD ANYWHERE TO SWING"
+	return "DRAG TO CHOOSE A GRIP  ·  HOLD TO SWING"
 
 func update_camera(weight: float):
 	chase.follow(self, weight)
@@ -1015,7 +908,7 @@ func clear_line(point: Vector3) -> bool:
 
 func attach_to_region(hit: Dictionary):
 	if launch_tutorial and waiting_for_first_shot: player.velocity = Vector3(0,4,-4)
-	lanes.caught(self, hit.region)
+	lanes.caught(self,hit)
 	var distance := player.position.distance_to(hit.position)
 	contact_normal = hit.normal
 	anchor = hit.position
@@ -1063,7 +956,6 @@ func release():
 	rope.hide()
 
 func let_go():
-	lanes.release_along = lanes.window(self)
 	if tutorial_step == 1: tutorial_step = 2
 	var stylish_release := false
 	if shot_time >= flight and tension > 0.0 and player.velocity.y > 0.0:
@@ -1082,15 +974,21 @@ func _unhandled_input(e: InputEvent):
 			ready_to_swing()
 		return
 	if e is InputEventScreenTouch:
-		if e.pressed and not e.canceled: pointer_down(e.index)
+		if e.pressed and not e.canceled: pointer_down(e.index,e.position)
 		else: pointer_up(e.index, e.canceled)
+	elif e is InputEventScreenDrag and e.index == held and not attached:
+		grip_drag = e.position-drag_origin
+	elif e is InputEventMouseMotion and held == -1 and not attached:
+		grip_drag = e.position-drag_origin
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
-		if e.pressed: pointer_down(-1)
+		if e.pressed: pointer_down(-1,e.position)
 		else: pointer_up(-1, false)
 
-func pointer_down(pointer: int):
+func pointer_down(pointer: int, pos: Vector2):
 	if mode != "play" or held != -2: return
 	held = pointer
+	drag_origin = pos
+	grip_drag = Vector2.ZERO
 	press_time = PRESS_BUFFER
 
 func pointer_up(pointer: int, canceled: bool):
@@ -1232,17 +1130,15 @@ func _physics_process(dt: float):
 		if clock>1.65: end_run(true,"Special delivery. Paper at last.")
 		return
 	if mode != "play": return
-	lanes.update(self,dt)
-	var hit: Dictionary = lanes.refresh(self,press_time > 0)
 	if press_time > 0 and held != -2 and not attached:
-		if not hit.is_empty():
-			press_time = 0
-			attach_to_region(hit)
-		else:
-			press_time = maxf(0,press_time-dt)
-			if press_time == 0:
-				lanes.misses += 1
-				missed_shots += 1
+		press_time = maxf(0,press_time-dt)
+		if grip_drag.length() >= 12 or press_time == 0:
+			var hit: Dictionary = lanes.select(self,grip_drag)
+			if not hit.is_empty():
+				press_time = 0
+				attach_to_region(hit)
+			elif press_time == 0:
+				show_aim_message("LIFT AND TRY ANOTHER SURFACE")
 	advance_trick(dt)
 	aim_message_time = maxf(0.0, aim_message_time-dt)
 	if waiting_for_first_shot:
@@ -1252,14 +1148,8 @@ func _physics_process(dt: float):
 	# Bank toward the next opening without replacing radial rope forces or release velocity.
 	bank_acceleration = Vector3.ZERO
 	if attached:
-		var next_guide: Vector3 = lanes.guide(self)
-		var exit: Vector3 = next_guide - player.position
-		var travel := Vector3(exit.x,0,exit.z).normalized()
-		var flat := Vector3(player.velocity.x,0,player.velocity.z)
-		var lateral := flat - travel*flat.dot(travel)
-		var bend := 1.0 - clampf(lanes.entry.dot(travel),0,1)
-		bank_acceleration = (-lateral*(1.8+2.0*bend) + travel*3.5).limit_length(16.0+18*bend)
-		bank_acceleration = bank_acceleration.slide(player.position.direction_to(anchor))
+		var pull := player.position.direction_to(anchor)
+		bank_acceleration = Vector3(pull.x,0,pull.z).slide(pull)*4.0
 		player.velocity += bank_acceleration*dt
 		reel = clampf((anchor.y-player.position.y-6)*0.085,0.15,0.95)
 	if grinding:
@@ -1275,16 +1165,10 @@ func _physics_process(dt: float):
 		if attached and not clear_line(anchor):
 			# A sweeping rope can meet the near face of its own broad pipe.
 			var near := surface_hit(player.position+Vector3.UP*0.35,anchor,1|START_STALL_LAYER)
-			if not near.is_empty() and near.collider.get_parent() == lanes.current.mesh:
-				anchor = near.position
-				contact_normal = near.normal
-				if moving_anchor: anchor_local = moving_anchor.to_local(anchor)
+			if not near.is_empty() and near.collider.get_parent() == lanes.current:
+				pass
 			else:
-				if "--trace-lanes" in OS.get_cmdline_user_args(): print("LOS ",lanes.next_index," from ",player.position," to ",anchor," impediment ",near.collider.get_parent().global_position if not near.is_empty() else Vector3.INF)
-				var owner_pointer := held
 				release()
-				held = owner_pointer
-				press_time = PRESS_BUFFER
 				carry_tool()
 	if attached: shot_time += dt
 	if attached and shot_time >= flight:

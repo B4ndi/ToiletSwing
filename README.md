@@ -2,26 +2,9 @@
 
 Toilet Swing is an original Godot game where a rider swings a toilet from a plunger and rope to reach the last roll of paper. The game runs in portrait on iPhone.
 
-## Open the project
+## Swimming Hall playtest
 
-Import the root `project.godot` in Godot 4.7.2 and press F5. Public Baths opens first. Its start card also opens **Folded Bathhouse**, **Plunge Park**, and **The Lido**.
-
-Each course opens in Shitter’s stall. Tap once to skip the intro, then tap **Start**. Hold anywhere to catch the highlighted beam. Lift to fly and hold again for the next catch. You can keep your thumb in the same spot. On a keyboard, **R** restarts the course.
-
-The camera turns into the next opening as the rope tightens. A rising wind tone and the thickening rope mark the release window. A fast upswing can send Shitter into a spin or flip. In the Folded Bathhouse, holding longer at the northern crossing opens the high line. A low sea-green pipe can catch a short swing. Both larger courses let you keep swinging after collecting the roll.
-
-## Courses
-
-- **Bathhouse**. A sheltered cubicle introduces the plunger and the missing roll. Swing across an open pool under the barrel vault and touch down inside the painted circle by the linen hatch.
-- **Folded Bathhouse**. Burst through the stall roof, bank around the ventilation tower and break the archive glass at speed. A high pipe cuts across the northern bend. The pump galleries reconnect below the balconies.
-- **The Lido**. The water park greybox has two connected basins, a continuous dry deck, a covered wave deck, an open rescue bridge and a high dive. Enter beside the changing rooms.
-- **Water park**. An S-curve through wave pools, a slide tower, and a raised linen deck. Bank between the gold beams, cut down the middle on smaller orange targets, or use shore anchors and dry checkpoints to recover.
-
-`Bathroom.gd` contains shared swing, collision, rider, and camera logic alongside the bathhouse setup. `Waterpark.gd` extends it and builds the water park. The project includes the rider material and the tile and water shaders.
-
-## Level design notes
-
-Use the [level design framework](docs/level-design-framework.md) and plan each course before building. [Plunge Park’s seven-beat plan](docs/plunge-park-plan.md) is the first application. See the [swing-course layout briefs](docs/swing-level-design.md) for research, route designs for the nine planned courses, and blockout checks. A Safari playtest package was exported separately.
+Open `project.godot` in Godot 4.7.2 and press F5. The indoor greybox opens directly. From the starting stall, make a short drag toward a visible overhead surface and hold. Lift to fly. Holding still briefly catches a nearby surface ahead. Reach the paper at the deep-end diving platform or stay in the hall to practise. Landing on the dry deck at the deep end unlocks a retry there.
 
 ## iPhone playtest through TestFlight
 
