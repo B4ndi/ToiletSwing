@@ -16,7 +16,7 @@ var landing_radius := 4.0
 var spawn_point := Vector3(0.8,0.38,1)
 var spawn_velocity := Vector3.ZERO
 var sunlight_energy := 1.0
-var reel_speed := 3.5
+const REEL_SPEED := 4.0
 var course_label := "PUBLIC BATHS"
 var launch_tutorial := true
 var free_swing := false
@@ -57,8 +57,6 @@ var aim_message := ""
 var aim_message_time := 0.0
 var anchor := Vector3.ZERO
 var length_now := 0.0
-var pull_limit := 0.0
-var clearance_clock := 0.0
 var held := -2
 var steer := 0.0
 var touch_start := 0.0
@@ -852,7 +850,6 @@ func begin():
 		panel.hide()
 		mode = "play"
 		player.velocity = Vector3.ZERO
-		clearance_clock = 2.0/60.0
 		hud.text = first_shot_prompt()
 		clock = 0
 	else:
@@ -966,7 +963,6 @@ func grip(point: Vector2, id: int):
 	elif trick_feedback > 0.0 and not trick_name.ends_with(" · CLEAN CATCH"):
 		trick_name += " · CLEAN CATCH"
 		trick_feedback = 1.5
-	pull_limit = maxf(1.4,length_now*0.72)
 	moving_anchor = hit.collider.get_meta("pivot") if hit.collider.has_meta("pivot") else null
 	if moving_anchor: anchor_local = moving_anchor.to_local(anchor)
 	anchor_velocity = Vector3.ZERO
@@ -992,6 +988,10 @@ func show_aim_message(message: String):
 	aim_message = message
 	aim_message_time = 1.5
 	hud.text = message
+
+func reeled_length(current: float, dt: float) -> float:
+	if reel == 0.0: return current
+	return clampf(current - reel * REEL_SPEED * dt, minf(1.4, current), MAX_ROPE_REACH)
 
 func release():
 	attached = false
@@ -1218,17 +1218,11 @@ func _physics_process(dt: float):
 			player.velocity.y = 2.0
 	else:
 		player.velocity.y -= 14.5*dt
-	clearance_clock += dt
-	if clearance_clock >= 1.0/15.0:
-		clearance_clock = fmod(clearance_clock,1.0/15.0)
-		if attached and not clear_line(anchor):
-			release()
-			carry_tool()
 	if attached: shot_time += dt
 	if attached and shot_time >= flight:
 		# A slack line applies no force. A taut line pulls only along its axis,
 		# leaving tangential velocity intact through the bottom of the arc.
-		length_now = move_toward(length_now,clampf(pull_limit-reel*3.8,1.4,MAX_ROPE_REACH), (reel_speed+absf(reel)*3.0)*dt)
+		length_now = reeled_length(length_now, dt)
 		var line := anchor-player.position
 		var radial := line.normalized()
 		var stretch := line.length()-length_now

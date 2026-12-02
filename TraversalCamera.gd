@@ -74,7 +74,7 @@ func predict(game, dt: float):
 		pos += velocity * step
 		if game.attached:
 			var target: Vector3 = game.anchor + game.anchor_velocity * step * i
-			rope_length = move_toward(rope_length, maxf(1.4, game.pull_limit - game.reel * 3.8), game.reel_speed * step)
+			rope_length = game.reeled_length(rope_length, step)
 			var radial := pos - target
 			if radial.length() > rope_length:
 				radial = radial.normalized()

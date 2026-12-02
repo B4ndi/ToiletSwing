@@ -3,7 +3,7 @@ extends "res://Bathroom.gd"
 const LENGTH := 3960.0
 const PROGRESS := "user://level1_controls.cfg"
 const ATTACH := "Touch the spot you want to attach to."
-const DRAG := "Drag in different directions to influence your swing path."
+const DRAG := "Drag down to shorten the rope or up to lengthen it. Return to your starting height to stop."
 const WALL_TILE := Color("#53938d")
 const ROOF := Color("#465674")
 const GREY := Color("#949a9c")
@@ -21,7 +21,6 @@ func _ready():
 	course_label = "GIANT PUBLIC BATHROOM"
 	free_swing = true
 	launch_tutorial = false
-	reel_speed = 23
 	super._ready()
 	camera.far = 7000
 
@@ -137,6 +136,10 @@ func pointer_up(id: int,canceled: bool):
 func uses_landing_goal() -> bool: return false
 
 func ride_contact(body: Node3D, normal: Vector3) -> bool:
+	if attached:
+		if normal.y > 0.65 and body.is_in_group("floor"): return false
+		player.velocity = player.velocity.slide(normal)
+		return true
 	if normal.y>0.65 or -player.velocity.dot(normal)>12: return false
 	player.velocity=player.velocity.slide(normal)
 	return true
@@ -149,8 +152,6 @@ func _physics_process(dt: float):
 	if mode=="play" and learned==1 and attached and shot_time>=flight: lesson=DRAG
 	instruction.text=lesson
 	if mode=="play" and lesson!="": return
-	if mode == "play" and attached and shot_time >= flight and reel > 0.25 and pull_limit > 4.2:
-		pull_limit = maxf(4.2, pull_limit - 5.0 * reel * dt)
 	var before:=player.position
 	super._physics_process(dt)
 	if mode=="play" and not roll_secured and not before.is_equal_approx(player.position):

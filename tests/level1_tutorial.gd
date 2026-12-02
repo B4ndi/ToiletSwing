@@ -25,12 +25,18 @@ func run():
 		ok=ok and g.lesson==g.DRAG and g.player.position==frozen
 		g.pointer_move(point+Vector2(30,-30),0)
 		ok=ok and g.learned==2 and g.steer>0 and g.reel<0
-	var initial_limit: float = g.pull_limit
+	g.pointer_move(point, 0)
 	var initial_length: float = g.length_now
-	g.pointer_move(point + Vector2.DOWN * 100, 0)
-	for i in 10: await physics_frame
-	print("Downward reel: rope ", initial_length, " -> ", g.length_now, ", pull limit ", initial_limit, " -> ", g.pull_limit)
-	ok = ok and g.attached and g.length_now < initial_length and g.pull_limit < initial_limit - 0.5
+	var fixed_anchor: Vector3 = g.anchor
+	var midpoint: Vector3 = (g.player.position + fixed_anchor) * 0.5
+	g.box(midpoint, Vector3(3, 2, 1), Color.WHITE, "fixture")
+	for drag in [0, 50, 100, 0, -50, -100, 0]:
+		g.pointer_move(point + Vector2.DOWN * drag, 0)
+		var before: float = g.length_now
+		for i in 10: await physics_frame
+		var expected: float = before - drag / 100.0 * 4.0 / 6.0
+		ok = ok and absf(g.length_now - expected) < 0.002 and g.attached and g.anchor == fixed_anchor
+	ok = ok and is_equal_approx(initial_length, g.length_now)
 	g.pointer_up(0,false)
 	g.player.position=Vector3(55,7,-200)
 	g.player.velocity=Vector3(20,0,0)
