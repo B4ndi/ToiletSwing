@@ -24,18 +24,33 @@ func _ready():
 	camera.far = 7000
 
 func configure_environment(env: Environment):
-	env.ambient_light_energy = 0.85
+	env.ambient_light_color = Color("#c9deeb")
+	env.ambient_light_energy = 0.37
+	# Broad window light gives faces inside the closed hall distinct values.
+	var window_light := DirectionalLight3D.new()
+	window_light.rotation_degrees = Vector3(-36, -55, 0)
+	window_light.light_color = Color("#fff0dc")
+	window_light.light_energy = 0.64
+	add_child(window_light)
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 
 func build_room():
 	var center := -LENGTH/2+12
-	box(Vector3(0,-0.5,center),Vector3(112,1,LENGTH),GREY,"floor")
+	box(Vector3(0,-0.5,center),Vector3(112,1,LENGTH),Color("#688c89"),"floor")
 	box(Vector3(0,43,center),Vector3(112,1,LENGTH),GREY,"fixture")
 	for x in [-56,56]:
 		box(Vector3(x,21,center),Vector3(1,43,LENGTH),GREY,"fixture")
 	for z in [12.0,12-LENGTH]:
 		box(Vector3(0,21,z),Vector3(112,43,1),GREY,"fixture")
-	box(Vector3(0,6,-9),Vector3(12,0.6,4),GREY,"floor")
+	var first_beam := box(Vector3(0,6,-9),Vector3(12,0.6,4),Color("#e6ad50"),"floor")
+	var mark := Label3D.new()
+	first_beam.add_child(mark)
+	mark.position = Vector3(0, -0.31, 1.95)
+	mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	mark.text = "◎"
+	mark.font_size = 64
+	mark.outline_size = 10
+	mark.pixel_size = 0.014
 	# Overlapping broad faces leave freedom to cross between bays or fly past them.
 	for i in ceili((LENGTH-16)/96):
 		var z := -50.0-i*96
