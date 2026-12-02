@@ -9,14 +9,14 @@ const METAL := Color("#a6bfbd")
 const GOLD := Color("#ffb83e")
 const MAX_ROPE_REACH := 40.0
 const TRICK_DURATION := 0.58
-const PRESS_BUFFER := 0.18
+const FLICK_DISTANCE := 52.0
 var goal := Vector3(3.5, 2.25, -167.6)
-var landing_mark := Vector3(3.5, 0, -163.2)
-var landing_radius := 6.4
+var landing_mark := Vector3(3.5, 0, -160.5)
+var landing_radius := 4.0
 var spawn_point := Vector3(0.8,0.38,1)
 var spawn_velocity := Vector3.ZERO
 var sunlight_energy := 1.0
-var reel_speed := 36.0
+var reel_speed := 3.5
 var course_label := "PUBLIC BATHS"
 var launch_tutorial := true
 var free_swing := false
@@ -25,20 +25,24 @@ var dry_landing := false
 var tutorial_step: int
 var stall_backdrop: Node3D
 var paper_spool: MeshInstance3D
-var lanes = preload("res://SwingLanes.gd").new()
-var press_time := 0.0
-var drag_origin := Vector2.ZERO
-var grip_drag := Vector2.ZERO
+var look_pad := Label.new()
 var wind := AudioStreamPlayer.new()
 var player := CharacterBody3D.new()
 var rider_heading := Node3D.new()
 var rider_pivot := Node3D.new()
+var trick_window := 0.0
 var trick_remaining := 0.0
 var trick_axis := Vector3.UP
 var trick_sign := 1.0
 var trick_name := ""
 var trick_feedback := 0.0
+var gesture_pointer := -2
+var gesture_origin := Vector2.ZERO
+var gesture_last := Vector2.ZERO
+var gesture_time := 0.0
 var chase = preload("res://TraversalCamera.gd").new()
+var view_pointer := -2
+var view_last := Vector2.ZERO
 var missed_shots := 0
 var floor_contacts := 0
 var camera := Camera3D.new()
@@ -59,13 +63,15 @@ var length_now := 0.0
 var pull_limit := 0.0
 var clearance_clock := 0.0
 var held := -2
-var bank_acceleration := Vector3.ZERO
+var steer := 0.0
+var touch_start := 0.0
 var stall_time := 0.0
 var clock := 0.0
 var grinding := false
 var materials := {}
 var finishes = preload("res://BathSurfaces.gd").new()
 var camera_from := Vector3.ZERO
+var touch_height := 0.0
 var reel := 0.0
 var rider: Node3D
 var rail_x := 0.0
@@ -365,6 +371,7 @@ func spill_bowl(speed: Vector3):
 func crash(normal: Vector3, pool := AABB()):
 	release()
 	mode = "crash"
+	gesture_pointer = -2
 	clock = 0
 	wreck = Node3D.new()
 	add_child(wreck)
@@ -409,10 +416,6 @@ func crash(normal: Vector3, pool := AABB()):
 	impact_view = Vector3(-2.4,1.4,-3.4)
 	hud.text = "WIPEOUT"
 
-func water_contains(point: Vector3) -> bool:
-	return (point.x >= wreck_water.position.x and point.x <= wreck_water.end.x
-		and point.z >= wreck_water.position.z and point.z <= wreck_water.end.z)
-
 func float_wreck():
 	if not wreck_water.has_volume():
 		return
@@ -422,7 +425,9 @@ func float_wreck():
 		if body == null:
 			continue
 		var position := body.global_position
-		if not water_contains(position):
+		if position.x < wreck_water.position.x or position.x > wreck_water.end.x:
+			continue
+		if position.z < wreck_water.position.z or position.z > wreck_water.end.z:
 			continue
 		var submerged := clampf((surface + 0.08 - position.y) / 0.22, 0.0, 1.0)
 		if submerged > 0.0:
@@ -709,7 +714,7 @@ func _ready():
 	add_child(wind)
 	wind.stream = preload("res://assets/swing-wind.ogg")
 	wind.volume_db = -80
-	if DisplayServer.get_name() != "headless" and AudioServer.get_driver_name() != "Dummy": wind.play()
+	if DisplayServer.get_name() != "headless": wind.play()
 	var cable := CylinderMesh.new()
 	cable.top_radius = 0.044
 	cable.bottom_radius = 0.044
@@ -769,23 +774,31 @@ func build_ui():
 	stack.add_spacer(false).custom_minimum_size.y = 2
 	stack.add_child(button)
 	button.pressed.connect(begin)
-	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	get_viewport().size_changed.connect(fit_safe_area)
-	fit_safe_area()
 	style_menu_button(button, Color("#ffbf4a"), Color("#ffda82"), Color("#eb9a31"), Color("#243b3a"))
+	layer.add_child(look_pad)
+	look_pad.text = "Look"
+	look_pad.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	look_pad.offset_left = -83
+	look_pad.offset_top = 12
+	look_pad.offset_right = -12
+	look_pad.offset_bottom = 60
+	look_pad.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	look_pad.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	look_pad.add_theme_stylebox_override("normal",menu_surface(Color("#162a30aa"),18))
+	look_pad.mouse_filter = Control.MOUSE_FILTER_STOP
+	look_pad.gui_input.connect(look_input)
+	look_pad.hide()
 	button.gui_input.connect(handle_menu_touch.bind(button))
 
-func fit_safe_area():
-	if DisplayServer.get_name() == "headless": return
-	var screen := Rect2(DisplayServer.get_display_safe_area())
-	var window := get_window()
-	var pixels := Vector2(window.size)
-	if screen.size.x <= 0 or pixels.x <= 0: return
-	var margin := screen.position - Vector2(window.position)
-	var bottom := maxf(0,pixels.y - margin.y - screen.size.y)
-	var scale_factor := get_viewport().get_visible_rect().size / pixels
-	hud.position = Vector2(24,18) + Vector2(maxf(margin.x,0),maxf(margin.y,0)) * scale_factor
-	panel.offset_top = -bottom*scale_factor.y
+func look_input(event: InputEvent):
+	if mode != "play": return
+	var motion := Vector2.ZERO
+	if event is InputEventScreenDrag: motion = event.relative
+	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT: motion = event.relative
+	if motion != Vector2.ZERO:
+		chase.tilt(motion.y)
+		turn_view(motion.x)
+	look_pad.accept_event()
 
 func menu_surface(color: Color, radius: int) -> StyleBoxFlat:
 	var surface := StyleBoxFlat.new()
@@ -820,8 +833,7 @@ func show_card(head: String, body: String, action: String):
 
 func reset():
 	chase.reset()
-	lanes.reset()
-	press_time = 0
+	view_pointer = -2
 	missed_shots = 0
 	floor_contacts = 0
 	camera.fov = 79
@@ -849,7 +861,7 @@ func reset():
 	held = -2
 	grinding = false
 	stall_time = 0
-	bank_acceleration = Vector3.ZERO
+	steer = 0
 	clock = 0
 	rope.hide()
 	update_camera(1)
@@ -881,19 +893,22 @@ func ready_to_swing():
 	mode = "ready"
 	update_camera(1)
 	hud.text = course_label
-	var instruction := "Drag briefly toward a beam and hold to swing. Lift to fly. The paper is on the deep-end platform."
+	var instruction := "Hold a surface to swing. Drag sideways to steer or down to reel in. Release to fly."
 	if launch_tutorial:
-		instruction = "Drag briefly toward a beam and hold to swing. Lift to fly. Reach the paper at the deep end."
-	show_card("Swimming Hall", instruction, "Start")
+		instruction = "Help Shitter find the last roll. Start by holding the gold beam ahead."
+	show_card("Toilet Swing", instruction, "Start")
 
 func first_shot_prompt() -> String:
-	return "DRAG TO CHOOSE A GRIP  ·  HOLD TO SWING"
+	return "HOLD THE GOLD BEAM AHEAD" if launch_tutorial else "HOLD A SURFACE TO SHOOT"
 
 func update_camera(weight: float):
 	chase.follow(self, weight)
 
 func in_tight_space() -> bool:
 	return false
+
+func spectacle_target() -> Vector3:
+	return Vector3.INF
 
 func surface_hit(start: Vector3, finish: Vector3, mask: int) -> Dictionary:
 	if start.distance_squared_to(finish) < 0.0001: return {}
@@ -906,14 +921,31 @@ func clear_line(point: Vector3) -> bool:
 	if ray.length() < 0.7: return true
 	return surface_hit(start, point - ray.normalized() * 0.16, 1 | START_STALL_LAYER).is_empty()
 
-func attach_to_region(hit: Dictionary):
-	if launch_tutorial and waiting_for_first_shot: player.velocity = Vector3(0,4,-4)
-	lanes.caught(self,hit)
+func grip(point: Vector2, id: int):
+	if mode != "play" or held != -2: return
+	var origin := camera.project_ray_origin(point)
+	var query := PhysicsRayQueryParameters3D.create(origin,origin+camera.project_ray_normal(point)*65)
+	query.exclude = [player.get_rid()]
+	query.collision_mask = 1 | START_STALL_LAYER | WATER_LAYER | PLUNGE_SURFACE_LAYER
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		show_aim_message("AIM AT A NEARBY SURFACE")
+		return
 	var distance := player.position.distance_to(hit.position)
+	if distance > MAX_ROPE_REACH:
+		show_aim_message("OUT OF REACH · AIM WITHIN %d M" % int(MAX_ROPE_REACH))
+		return
+	if distance < 0.6:
+		show_aim_message("POINT THE PLUNGER A LITTLE FARTHER AWAY")
+		return
+	if not clear_line(hit.position):
+		show_aim_message("AIM AROUND THE OBSTRUCTION")
+		return
 	contact_normal = hit.normal
 	anchor = hit.position
 	length_now = distance
 	dry_landing = false
+	trick_window = 0.0
 	if trick_remaining > 0.0:
 		trick_remaining = 0.0
 		rider_pivot.basis = Basis.IDENTITY
@@ -921,9 +953,6 @@ func attach_to_region(hit: Dictionary):
 		trick_name += " · CLEAN CATCH"
 		trick_feedback = 1.5
 	pull_limit = maxf(1.4,length_now*0.72)
-	if uses_landing_goal():
-		# Low fixtures and the broad pool crossings need a shorter line at the trough.
-		pull_limit = minf(pull_limit,maxf(2.4,anchor.y-4.2))
 	moving_anchor = hit.collider.get_meta("pivot") if hit.collider.has_meta("pivot") else null
 	if moving_anchor: anchor_local = moving_anchor.to_local(anchor)
 	anchor_velocity = Vector3.ZERO
@@ -933,6 +962,9 @@ func attach_to_region(hit: Dictionary):
 	if tutorial_step == 0: tutorial_step = 1
 	elif tutorial_step == 2: tutorial_step = 3
 	aim_message_time = 0.0
+	held = id
+	touch_start = point.x
+	touch_height = point.y
 	reel = 0
 	if grinding: player.velocity.y = 3
 	grinding = false
@@ -948,22 +980,20 @@ func show_aim_message(message: String):
 	hud.text = message
 
 func release():
-	lanes.dropped()
-	press_time = 0
 	attached = false
 	held = -2
-	bank_acceleration = Vector3.ZERO
+	steer = 0
 	rope.hide()
 
 func let_go():
+	chase.released()
 	if tutorial_step == 1: tutorial_step = 2
-	var stylish_release := false
 	if shot_time >= flight and tension > 0.0 and player.velocity.y > 0.0:
 		var carry := smoothstep(1.0, 6.0, player.velocity.y)
 		player.velocity += player.velocity.normalized() * carry * 2.5
-		stylish_release = carry > 0.36 and player.velocity.length() > 8.0
+		if carry > 0.36 and player.velocity.length() > 8.0:
+			trick_window = 0.85
 	release()
-	if stylish_release: start_trick()
 
 func _unhandled_input(e: InputEvent):
 	if e is InputEventKey and e.pressed and e.keycode == KEY_R and mode != "intro":
@@ -973,49 +1003,89 @@ func _unhandled_input(e: InputEvent):
 		if (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT):
 			ready_to_swing()
 		return
-	if e is InputEventScreenTouch:
-		if e.pressed and not e.canceled: pointer_down(e.index,e.position)
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_SPACE:
+		start_trick(Vector2.RIGHT)
+	elif e is InputEventScreenTouch:
+		if e.pressed: pointer_down(e.position, e.index)
 		else: pointer_up(e.index, e.canceled)
-	elif e is InputEventScreenDrag and e.index == held and not attached:
-		grip_drag = e.position-drag_origin
-	elif e is InputEventMouseMotion and held == -1 and not attached:
-		grip_drag = e.position-drag_origin
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
-		if e.pressed: pointer_down(-1,e.position)
+		if e.pressed: pointer_down(e.position, -1)
 		else: pointer_up(-1, false)
+	elif e is InputEventScreenDrag:
+		pointer_move(e.position, e.index)
+	elif e is InputEventMouseMotion:
+		pointer_move(e.position, -1)
 
-func pointer_down(pointer: int, pos: Vector2):
-	if mode != "play" or held != -2: return
-	held = pointer
-	drag_origin = pos
-	grip_drag = Vector2.ZERO
-	press_time = PRESS_BUFFER
+func pointer_down(point: Vector2, pointer: int):
+	if mode == "play" and pointer >= 0 and held != -2 and pointer != held and view_pointer == -2:
+		view_pointer = pointer
+		view_last = point
+		return
+	if mode != "play" or held != -2 or gesture_pointer != -2:
+		return
+	grip(point, pointer)
+	if not attached:
+		gesture_pointer = pointer
+		gesture_origin = point
+		gesture_last = point
+		gesture_time = 0.0
 
 func pointer_up(pointer: int, canceled: bool):
-	if pointer != held: return
-	if attached and not canceled: let_go()
-	else: release()
+	if pointer == view_pointer: view_pointer = -2
+	if gesture_pointer == pointer: gesture_pointer = -2
+	if held == pointer:
+		if canceled: release()
+		else: let_go()
 
-func _notification(what: int):
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and held != -2: release()
+func pointer_move(point: Vector2, pointer: int):
+	if pointer == view_pointer and view_pointer != -2:
+		chase.tilt(point.y - view_last.y)
+		turn_view(point.x - view_last.x)
+		view_last = point
+		return
+	if held == pointer:
+		reel = clampf((point.y - touch_height) / 100.0, -1.0, 1.0)
+		steer = clampf((point.x - touch_start) / 70.0, -1.0, 1.0)
+	elif gesture_pointer == pointer:
+		var flick := point - gesture_origin
+		if gesture_time <= 0.28 and flick.length() >= FLICK_DISTANCE and start_trick(flick):
+			gesture_pointer = -2
+		elif trick_window <= 0.0 or gesture_time > 0.28:
+			chase.tilt(point.y - gesture_last.y)
+			turn_view(point.x - gesture_last.x)
+		gesture_last = point
 
 func on_dry_contact(_surface: Node3D):
 	pass
 
-func start_trick():
+func turn_view(motion: float):
+	chase.turn(motion)
+	if waiting_for_first_shot: update_camera(1.0)
+
+func steering_right() -> Vector3:
+	return Vector3.RIGHT.rotated(Vector3.UP, chase.yaw)
+
+func start_trick(flick: Vector2) -> bool:
+	if mode != "play" or attached or trick_window <= 0.0:
+		return false
+	trick_window = 0.0
 	trick_remaining = TRICK_DURATION
 	trick_feedback = 0.0
 	aim_message_time = 0.0
-	if player.velocity.y > 7:
-		trick_axis = Vector3.RIGHT
-		trick_sign = -1
-		trick_name = "PORCELAIN FLIP"
-	else:
+	if absf(flick.x) >= absf(flick.y):
 		trick_axis = Vector3.UP
-		trick_sign = 1
+		trick_sign = signf(flick.x)
 		trick_name = "360 SPIN"
+	else:
+		trick_axis = Vector3.RIGHT
+		trick_sign = signf(flick.y)
+		trick_name = "PORCELAIN FLIP"
+	return true
 
 func advance_trick(dt: float):
+	trick_window = maxf(0.0, trick_window - dt)
+	if gesture_pointer != -2:
+		gesture_time += dt
 	if trick_remaining > 0.0:
 		trick_remaining = maxf(0.0, trick_remaining - dt)
 		var progress := 1.0 - trick_remaining / TRICK_DURATION
@@ -1028,9 +1098,11 @@ func advance_trick(dt: float):
 		if trick_feedback == 0.0: trick_name = ""
 
 func clear_trick():
+	trick_window = 0.0
 	trick_remaining = 0.0
 	trick_feedback = 0.0
 	trick_name = ""
+	gesture_pointer = -2
 	rider_pivot.basis = Basis.IDENTITY
 
 func ride_contact(_surface: Node3D, _normal: Vector3) -> bool:
@@ -1051,10 +1123,12 @@ func collect_roll():
 
 func end_run(won: bool, reason: String):
 	mode = "end"
+	gesture_pointer = -2
 	release()
 	show_card("ROLL SECURED!" if won else "WIPEOUT", reason, "Keep swinging" if won and free_swing else "Run it again")
 
 func _physics_process(dt: float):
+	look_pad.visible = mode == "play"
 	var wind_speed := smoothstep(4,24,player.velocity.length()) if mode == "play" else 0.0
 	wind.volume_db = lerpf(wind.volume_db, linear_to_db(maxf(0.0001, wind_speed*0.26)), 1-exp(-5*dt))
 	wind.pitch_scale = 0.85+wind_speed*0.24
@@ -1130,30 +1204,19 @@ func _physics_process(dt: float):
 		if clock>1.65: end_run(true,"Special delivery. Paper at last.")
 		return
 	if mode != "play": return
-	if press_time > 0 and held != -2 and not attached:
-		press_time = maxf(0,press_time-dt)
-		if grip_drag.length() >= 12 or press_time == 0:
-			var hit: Dictionary = lanes.select(self,grip_drag)
-			if not hit.is_empty():
-				press_time = 0
-				attach_to_region(hit)
-			elif press_time == 0:
-				show_aim_message("LIFT AND TRY ANOTHER SURFACE")
 	advance_trick(dt)
 	aim_message_time = maxf(0.0, aim_message_time-dt)
 	if waiting_for_first_shot:
-		update_camera(1-exp(-12*dt))
 		if aim_message_time == 0.0: hud.text = first_shot_prompt()
 		return
-	# Bank toward the next opening without replacing radial rope forces or release velocity.
-	bank_acceleration = Vector3.ZERO
+	var axis := clampf(Input.get_axis("ui_left","ui_right")+steer,-1,1)
+	var steering := steering_right()
 	if attached:
-		var pull := player.position.direction_to(anchor)
-		bank_acceleration = Vector3(pull.x,0,pull.z).slide(pull)*4.0
-		player.velocity += bank_acceleration*dt
-		reel = clampf((anchor.y-player.position.y-6)*0.085,0.15,0.95)
+		var normal := (anchor-player.position).normalized()
+		steering = steering.slide(normal)
+	player.velocity += steering*axis*13*dt
 	if grinding:
-		player.velocity = Vector3(0,0,-maxf(8,-player.velocity.z))
+		player.velocity = Vector3(axis*3,0,-maxf(8,-player.velocity.z))
 		if player.position.z < rail_end or absf(player.position.x-rail_x)>0.35:
 			grinding = false
 			player.velocity.y = 2.0
@@ -1163,13 +1226,8 @@ func _physics_process(dt: float):
 	if clearance_clock >= 1.0/15.0:
 		clearance_clock = fmod(clearance_clock,1.0/15.0)
 		if attached and not clear_line(anchor):
-			# A sweeping rope can meet the near face of its own broad pipe.
-			var near := surface_hit(player.position+Vector3.UP*0.35,anchor,1|START_STALL_LAYER)
-			if not near.is_empty() and near.collider.get_parent() == lanes.current:
-				pass
-			else:
-				release()
-				carry_tool()
+			release()
+			carry_tool()
 	if attached: shot_time += dt
 	if attached and shot_time >= flight:
 		# A slack line applies no force. A taut line pulls only along its axis,
@@ -1193,7 +1251,14 @@ func _physics_process(dt: float):
 		var floor_distance := Vector2(player.position.x-landing_mark.x,player.position.z-landing_mark.z).length()
 		var at_goal_height := absf(player.position.y - landing_mark.y - 0.34) < 0.45
 		if uses_landing_goal() and body.is_in_group("floor") and impact.get_normal().y>0.65 and floor_distance <= landing_radius and at_goal_height and not roll_secured:
-			collect_roll()
+			release()
+			player.velocity = Vector3.ZERO
+			camera_from = camera.position
+			clock = 0
+			clear_trick()
+			roll_secured = true
+			mode = "landing"
+			hud.text = "PAPER SECURED"
 			return
 		if ride_contact(body, impact.get_normal()):
 			pass
@@ -1201,7 +1266,7 @@ func _physics_process(dt: float):
 			var normal := impact.get_normal()
 			player.velocity = player.velocity.slide(normal)
 			player.move_and_collide(impact.get_remainder().slide(normal))
-		elif body.is_in_group("floor") and impact.get_normal().y > 0.65:
+		elif free_swing and body.is_in_group("floor") and impact.get_normal().y > 0.65:
 			on_dry_contact(body)
 			var normal := impact.get_normal()
 			player.velocity = player.velocity.slide(normal).move_toward(Vector3.ZERO, dt * 9.0)
@@ -1237,27 +1302,29 @@ func _physics_process(dt: float):
 			crash(impact.get_normal())
 			return
 	stall_time = stall_time+dt if player.velocity.length()<1.2 else 0.0
-	if player.position.y < -12.0:
+	if not free_swing and stall_time > 1.6 and player.position.distance_to(spawn_point) < 3.0:
+		reset()
+		ready_to_swing()
+		return
+	if (not free_swing and (stall_time > 1.6 or player.position.z > 5.0)) or player.position.y < -12.0:
 		end_run(false,"Out of momentum. Try a fresh anchor just before the top of your arc.")
 		return
 	if attached:
 		shot_pose(minf(1,shot_time/flight))
-		var cue: float = lanes.window(self)
-		rope.scale.x *= 1.0 + 0.38*cue
-		rope.scale.z *= 1.0 + 0.38*cue
-		wind.pitch_scale += 0.14*cue
 	else:
 		carry_tool()
 	if trick_remaining > 0.0 or trick_feedback > 0.0:
 		hud.text = trick_name
+	elif trick_window > 0.0:
+		hud.text = "FLICK THROUGH OPEN AIR TO TRICK"
 	elif aim_message_time > 0:
 		hud.text = aim_message
 	elif launch_tutorial and tutorial_step == 1:
-		hud.text = "LIFT TO FLY"
+		hud.text = "DRAG SIDEWAYS TO STEER · DOWN TO REEL IN" if shot_time < 0.65 else "RELEASE ON THE UPSWING"
 	elif launch_tutorial and tutorial_step == 2 and player.position.z > -18.0:
-		hud.text = "HOLD AGAIN TO CATCH"
+		hud.text = "HOLD A NEW SURFACE TO SWING AGAIN"
 	elif free_swing and dry_landing and not attached:
-		hud.text = "HOLD TO LAUNCH AGAIN"
+		hud.text = "HOLD A BEAM TO LAUNCH AGAIN"
 	else:
 		hud.text = "DIVIDER GRIND" if grinding else course_label
 		if not free_swing:

@@ -4,7 +4,7 @@ Toilet Swing is an original Godot game where a rider swings a toilet from a plun
 
 ## Swimming Hall playtest
 
-Open `project.godot` in Godot 4.7.2 and press F5. The indoor greybox opens directly. From the starting stall, make a short drag toward a visible overhead surface and hold. Lift to fly. Holding still briefly catches a nearby surface ahead. Reach the paper at the deep-end diving platform or stay in the hall to practise. Landing on the dry deck at the deep end unlocks a retry there.
+Open `project.godot` in Godot 4.7.2 and press F5. The indoor greybox opens directly. Touch a visible surface to attach, drag sideways to steer or down to reel in, and release to fly. Reach the paper at the deep-end diving platform or stay in the hall to practise. Landing on the dry deck at the deep end unlocks a retry there.
 
 ## iPhone playtest through TestFlight
 
