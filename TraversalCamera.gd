@@ -7,6 +7,7 @@ var yaw := 0.0
 var focus := Vector3.ZERO
 var predicted := Vector3.ZERO
 var arc := PackedVector3Array()
+var stall_clearance_height := 0.0
 var blocked := false
 var obstruction_events := 0
 var sight_obstructed := false
@@ -134,14 +135,21 @@ func follow(game, weight: float):
 	arm += framing
 	fov += framing*1.5
 	var eye_height := lerpf(1.5, 2.6, ratio) + (0.65 if state == "Recovery" else 0.0)
-	sweep_start = origin + Vector3.UP * 0.72
-	var offset := -forward * arm + Vector3.UP * (eye_height - 0.72)
+	var spawn_blend := 1.0-smoothstep(0.0,7.0,origin.distance_to(game.spawn_point))
+	var clearance := stall_clearance_height*spawn_blend
+	eye_height += clearance
+	arm += clearance*0.85
+	fov += clearance
+	var pivot_height := 0.72+clearance*0.12
+	sweep_start = origin + Vector3.UP*pivot_height
+	var offset := -forward * arm + Vector3.UP*(eye_height-pivot_height)
 	sweep_end = sweep_start + offset
 	sweep.transform = Transform3D(Basis.IDENTITY, sweep_start)
 	sweep.motion = offset
 	sweep.exclude = [game.player.get_rid()]
 	sweep.collision_mask = 1 | game.WATER_LAYER
-	if origin.distance_to(game.spawn_point) > 4: sweep.collision_mask |= game.START_STALL_LAYER
+	if stall_clearance_height > 0 or origin.distance_to(game.spawn_point) > 4:
+		sweep.collision_mask |= game.START_STALL_LAYER
 	var travel := game.get_world_3d().direct_space_state.cast_motion(sweep) as PackedFloat32Array
 	var safe := maxf(0.05, offset.length() * travel[0] - 0.08)
 	var obstructed := travel[0] < 0.99
@@ -156,6 +164,8 @@ func follow(game, weight: float):
 	look += near_target*0.33 + (predicted-origin).limit_length(8)*0.12
 	if game.attached: look += (game.anchor-origin).limit_length(10)*0.10
 	if state == "Recovery": look.y -= 0.8
+	if stall_clearance_height > 0:
+		look = look.lerp(origin+forward*1.4+Vector3.UP,0.28*spawn_blend)
 	focus = look if snap else focus.lerp(look, 1 - exp(-13 * dt))
 	if cam.position.distance_squared_to(focus) > 0.01: cam.look_at(focus)
 	cam.fov = fov if snap else lerpf(cam.fov, fov, 1 - exp(-3.8 * dt))

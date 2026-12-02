@@ -410,6 +410,10 @@ func crash(normal: Vector3, pool := AABB()):
 	impact_view = Vector3(-2.4,1.4,-3.4)
 	hud.text = "WIPEOUT"
 
+func water_contains(point: Vector3) -> bool:
+	return (point.x >= wreck_water.position.x and point.x <= wreck_water.end.x
+		and point.z >= wreck_water.position.z and point.z <= wreck_water.end.z)
+
 func float_wreck():
 	if not wreck_water.has_volume():
 		return
@@ -419,9 +423,7 @@ func float_wreck():
 		if body == null:
 			continue
 		var position := body.global_position
-		if position.x < wreck_water.position.x or position.x > wreck_water.end.x:
-			continue
-		if position.z < wreck_water.position.z or position.z > wreck_water.end.z:
+		if not water_contains(position):
 			continue
 		var submerged := clampf((surface + 0.08 - position.y) / 0.22, 0.0, 1.0)
 		if submerged > 0.0:
@@ -855,21 +857,24 @@ func build_ui():
 	fit_safe_area()
 	style_menu_button(button, Color("#ffbf4a"), Color("#ffda82"), Color("#eb9a31"), Color("#243b3a"))
 	style_menu_button(course_link, Color("#254047"), Color("#30535a"), Color("#21383e"), Color("#e7f4ef"))
-	var alternate := Button.new()
-	courses.add_child(alternate)
-	alternate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for path in ["res://Bathroom.tscn", "res://FoldedBathhouse.tscn", "res://Waterpark.tscn"]:
-		if path != scene_file_path and path != next_course:
-			alternate.text = course_name(path)
-			alternate.pressed.connect(func(): get_tree().change_scene_to_file(path))
-			break
-	style_menu_button(alternate, Color("#254047"), Color("#30535a"), Color("#21383e"), Color("#e7f4ef"))
-	for link in [course_link,alternate]: link.add_theme_font_size_override("font_size",15)
-	for control in [button, course_link, alternate]:
-		control.gui_input.connect(handle_menu_touch.bind(control))
+	var links := [course_link]
+	for path in ["res://Bathroom.tscn", "res://FoldedBathhouse.tscn", "res://Waterpark.tscn", "res://Lido.tscn"]:
+		if path == scene_file_path or path == next_course: continue
+		var link := Button.new()
+		courses.add_child(link)
+		link.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		link.text = course_name(path)
+		link.pressed.connect(get_tree().change_scene_to_file.bind(path))
+		style_menu_button(link, Color("#254047"), Color("#30535a"), Color("#21383e"), Color("#e7f4ef"))
+		links.append(link)
+	for link in links:
+		link.add_theme_font_size_override("font_size",15)
+		link.gui_input.connect(handle_menu_touch.bind(link))
+	button.gui_input.connect(handle_menu_touch.bind(button))
 
 func course_name(path: String) -> String:
 	match path:
+		"res://Lido.tscn": return "The Lido"
 		"res://FoldedBathhouse.tscn": return "Folded Bathhouse"
 		"res://Waterpark.tscn": return "Plunge Park"
 	return "Public Baths"
@@ -1136,6 +1141,16 @@ func ride_contact(_surface: Node3D, _normal: Vector3) -> bool:
 func uses_landing_goal() -> bool:
 	return true
 
+func collect_roll():
+	release()
+	player.velocity = Vector3.ZERO
+	camera_from = camera.position
+	clock = 0
+	clear_trick()
+	roll_secured = true
+	mode = "landing"
+	hud.text = "PAPER SECURED"
+
 func end_run(won: bool, reason: String):
 	mode = "end"
 	release()
@@ -1294,14 +1309,7 @@ func _physics_process(dt: float):
 		var floor_distance := Vector2(player.position.x-landing_mark.x,player.position.z-landing_mark.z).length()
 		var at_goal_height := absf(player.position.y - landing_mark.y - 0.34) < 0.45
 		if uses_landing_goal() and body.is_in_group("floor") and impact.get_normal().y>0.65 and floor_distance <= landing_radius and at_goal_height and not roll_secured:
-			release()
-			player.velocity = Vector3.ZERO
-			camera_from = camera.position
-			clock = 0
-			clear_trick()
-			roll_secured = true
-			mode = "landing"
-			hud.text = "PAPER SECURED"
+			collect_roll()
 			return
 		if ride_contact(body, impact.get_normal()):
 			pass

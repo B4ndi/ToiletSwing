@@ -68,6 +68,7 @@ func run():
 	var scene := "FoldedBathhouse"
 	if "--baths" in args: scene = "Bathroom"
 	if "--park" in args: scene = "Waterpark"
+	if "--lido" in args: scene = "Lido"
 	change_scene_to_file("res://"+scene+".tscn")
 	await scene_changed
 	await physics_frame
@@ -83,7 +84,7 @@ func run():
 		fail("Start did not respond to a thumb tap.")
 		return
 	thumb = root.get_visible_rect().size * Vector2(0.78 if "--right-thumb" in args else 0.20,0.84)
-	var release_at := 0.72
+	var release_at := 0.88 if scene == "Lido" else 0.72
 	var down := false
 	var delay := 0
 	var expected
@@ -109,7 +110,7 @@ func run():
 				if section.release_frame >= 0 and (section.first_exit_visible_s < 0 or section.first_exit_visible_s > 0.5):
 					fail("Late first view of exit on lane "+str(section.lane))
 					return
-			if sections.size()<6 or unexpected>explicit_catches*0.10 or releases==0:
+			if sections.size()<mini(6,course.lanes.main.size()) or unexpected>explicit_catches*0.10 or releases==0:
 				fail("Unreliable selection on the timed route.")
 				return
 			if "--branch" in args and advanced==0:
