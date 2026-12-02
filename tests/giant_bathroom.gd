@@ -32,7 +32,7 @@ func run():
 		var x:float=side*(8+3*sin(bay*.75))
 		var y:float=16+side*3+2*sin(bay*.48)
 		var target:=Vector3(x,y-.4,clampf(z,-50-bay*96-43,-50-bay*96+43))
-		if g.waiting_for_first_shot: target=Vector3(0,5.7,-9)
+		if g.waiting_for_first_shot: target=g.spawn_point + Vector3(0, 5.32, -9)
 		if g.lesson==g.DRAG:
 			g.pointer_move(Vector2(g.touch_start+side*13,g.touch_height+13),0)
 		elif g.attached:

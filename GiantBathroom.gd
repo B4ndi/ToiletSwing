@@ -1,6 +1,7 @@
 extends "res://Bathroom.gd"
 
 const LENGTH := 3960.0
+const START_DECK_HEIGHT := 21.25
 const PROGRESS := "user://level1_controls.cfg"
 const ATTACH := "Touch the spot you want to attach to."
 const DRAG := "Hold to reel in slowly. Drag down to reel faster or up to let rope out."
@@ -15,7 +16,7 @@ var instruction := Label.new()
 func _ready():
 	var saved := ConfigFile.new()
 	if saved.load(PROGRESS)==OK: learned = clampi(saved.get_value("controls","completed",0),0,2)
-	spawn_point = Vector3(0,0.38,0)
+	spawn_point = Vector3(0, START_DECK_HEIGHT + 0.38, 0)
 	goal = Vector3(0,9,-LENGTH+28)
 	landing_mark = goal
 	course_label = "GIANT PUBLIC BATHROOM"
@@ -43,7 +44,7 @@ func build_room():
 		box(Vector3(x,21,center),Vector3(1,43,LENGTH),WALL_TILE,"fixture")
 	for z in [12.0,12-LENGTH]:
 		box(Vector3(0,21,z),Vector3(112,43,1),WALL_TILE,"fixture")
-	var first_beam := box(Vector3(0,6,-9),Vector3(12,0.6,4),Color("#e6ad50"),"floor")
+	var first_beam := box(Vector3(0, START_DECK_HEIGHT + 6.0, -9),Vector3(12,0.6,4),Color("#e6ad50"),"floor")
 	var mark := Label3D.new()
 	first_beam.add_child(mark)
 	mark.position = Vector3(0, -0.31, 1.95)

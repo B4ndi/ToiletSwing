@@ -11,8 +11,11 @@ func run():
 	var start:Vector3=g.player.position
 	for i in 20: await physics_frame
 	var ok:bool=g.player.position==start and ((initial==2 and g.lesson=="") or g.lesson==g.ATTACH)
-	var point:Vector2=g.camera.unproject_position(Vector3(0,5.7,-9))
+	var first_catch: Vector3 = g.spawn_point + Vector3(0, 5.32, -9)
+	ok = ok and absf(start.y - 21.25) < 0.5 and g.camera.is_position_in_frustum(first_catch)
+	var point:Vector2=g.camera.unproject_position(first_catch)
 	g.pointer_down(point,0)
+	ok = ok and g.attached and g.anchor.distance_to(first_catch) < 3.0
 	for i in 24: await physics_frame
 	if initial==0:
 		ok=ok and g.learned==1 and g.lesson==g.DRAG
