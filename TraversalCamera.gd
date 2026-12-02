@@ -4,6 +4,8 @@ const GRAVITY := 14.5
 const RADIUS := 0.26
 var state := "Grounded"
 var yaw := 0.0
+var view_yaw := 0.0
+var camera_velocity := Vector2.ZERO
 var dive_time := 0.0
 var focus := Vector3.ZERO
 var predicted := Vector3.ZERO
@@ -52,6 +54,8 @@ func clear_foreground(game, dt: float):
 func reset():
 	restore_foreground()
 	yaw = 0.0
+	view_yaw = 0.0
+	camera_velocity = Vector2.ZERO
 	dive_time = 0.0
 	release_time = 0.0
 	obstruction_events = 0
@@ -112,7 +116,16 @@ func follow(game, weight: float):
 		elif target.is_finite() and game.trick_window <= 0 and (not game.attached or game.shot_time < 0.24): state = "Spectacle"
 		elif game.attached or speed > 4: state = "Swing"
 	yaw += clampf(corner * (1.0 - exp(-7.0 * dt)), -dt * 2.6, dt * 2.6)
-	var forward := Vector3.FORWARD.rotated(Vector3.UP, yaw)
+	# Keep steering in the travel frame. Only the view favors the roll.
+	camera_velocity = flat if snap else camera_velocity.lerp(flat, 1.0 - exp(-4.5 * dt))
+	if active and camera_velocity.length() > 3.0:
+		var view_direction := camera_velocity.normalized()
+		var to_goal := Vector2(game.goal.x - origin.x, game.goal.z - origin.z)
+		if not game.roll_secured:
+			view_direction += to_goal.limit_length(1.0) * 0.13
+		var view_turn := angle_difference(view_yaw, atan2(-view_direction.x, -view_direction.y))
+		view_yaw += clampf(view_turn * (1.0 - exp(-7.0 * dt)), -dt * 2.6, dt * 2.6)
+	var forward := Vector3.FORWARD.rotated(Vector3.UP, view_yaw)
 	game.rider_heading.rotation.y = yaw
 	var ratio := smoothstep(2.0, 24.0, speed)
 	var arm := lerpf(5.2, 9.4, ratio)
