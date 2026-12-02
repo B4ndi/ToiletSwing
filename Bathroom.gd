@@ -901,7 +901,7 @@ func clear_line(point: Vector3) -> bool:
 
 func aim_hit(point: Vector2) -> Dictionary:
 	var origin := camera.project_ray_origin(point)
-	var depth := MAX_ROPE_REACH + origin.distance_to(player.position) + 1.0
+	var depth := MAX_ROPE_REACH * 1.5 + origin.distance_to(player.position) + 1.0
 	return surface_hit(origin, origin + camera.project_ray_normal(point) * depth,
 		1 | START_STALL_LAYER | WATER_LAYER | PLUNGE_SURFACE_LAYER)
 
@@ -910,10 +910,34 @@ func reachable_hit(hit: Dictionary) -> bool:
 	var distance := player.position.distance_to(hit.position)
 	return distance >= 0.6 and distance <= MAX_ROPE_REACH and clear_line(hit.position)
 
+# A camera above or behind Shitter can see a different face of a low platform.
+# Catch its rider-facing surface, including a nearer point on a long deck.
+func lower_surface_catch(hit: Dictionary, tap: Vector2) -> Dictionary:
+	if hit.is_empty() or hit.position.y >= player.position.y: return {}
+	var origin := player.position + Vector3.UP * 0.35
+	var target: Vector3 = hit.position
+	if player.position.distance_to(target) > MAX_ROPE_REACH:
+		# Move the aim point along the tapped face, keeping it on that plane.
+		var normal: Vector3 = hit.normal
+		var foot := player.position - normal * normal.dot(player.position - target)
+		var radius_sq := MAX_ROPE_REACH * MAX_ROPE_REACH - player.position.distance_squared_to(foot)
+		if radius_sq <= 0.0: return {}
+		target = foot + (target - foot).limit_length(sqrt(radius_sq) * 0.99)
+	var direction := origin.direction_to(target)
+	var candidate := surface_hit(origin, target + direction * 0.3,
+		1 | START_STALL_LAYER | WATER_LAYER | PLUNGE_SURFACE_LAYER)
+	if candidate.is_empty() or candidate.collider != hit.collider: return {}
+	if not reachable_hit(candidate) or not camera.is_position_in_frustum(candidate.position): return {}
+	var tolerance := get_viewport().get_visible_rect().size.x * 0.12
+	if tap.distance_to(camera.unproject_position(candidate.position)) > tolerance: return {}
+	return candidate
+
 func grip(point: Vector2, id: int):
 	if mode != "play" or held != -2: return
 	var hit := aim_hit(point)
 	if not reachable_hit(hit):
+		hit = lower_surface_catch(hit, point)
+	if hit.is_empty():
 		var viewport_rect := get_viewport().get_visible_rect()
 		var radius := viewport_rect.size.x * 0.025
 		var assisted := false
@@ -981,8 +1005,8 @@ func let_go():
 	if shot_time >= flight and tension > 0.0:
 		var radial := player.position.direction_to(anchor)
 		var tangent := (player.velocity - anchor_velocity).slide(radial)
-		var push := tangent * 0.18 * smoothstep(2.0, 8.0, tangent.length())
-		player.velocity += push.limit_length(3.8)
+		var push := tangent * 0.24 * smoothstep(2.0, 8.0, tangent.length())
+		player.velocity += push.limit_length(5.0)
 		var carry := smoothstep(1.0, 6.0, player.velocity.y)
 		if carry > 0.36 and player.velocity.length() > 8.0:
 			trick_window = 0.85
@@ -1210,7 +1234,7 @@ func _physics_process(dt: float):
 		var stretch := line.length()-length_now
 		tension = clampf(95*stretch-12*(player.velocity-anchor_velocity).dot(radial),0,90) if stretch>0 else 0.0
 		player.velocity += radial*tension*dt
-	player.velocity = player.velocity.limit_length(28 if not attached else 24)
+	player.velocity = player.velocity.limit_length(31.0)
 	var pose := Quaternion.from_euler(Vector3(-player.velocity.y * 0.038, 0, -player.velocity.x * 0.045))
 	if attached:
 		# The seat plane is perpendicular to the line, with both models tilting together.
