@@ -7,7 +7,7 @@ const TEAL := Color("#168c88")
 const DARK := Color("#214f50")
 const METAL := Color("#a6bfbd")
 const GOLD := Color("#ffb83e")
-const MAX_ROPE_REACH := 40.0
+const MAX_ROPE_REACH := 60.0
 const TRICK_DURATION := 0.58
 const FLICK_DISTANCE := 52.0
 var goal := Vector3(3.5, 2.25, -167.6)
@@ -899,26 +899,38 @@ func clear_line(point: Vector3) -> bool:
 	if ray.length() < 0.7: return true
 	return surface_hit(start, point - ray.normalized() * 0.16, 1 | START_STALL_LAYER).is_empty()
 
+func aim_hit(point: Vector2) -> Dictionary:
+	var origin := camera.project_ray_origin(point)
+	var depth := MAX_ROPE_REACH + origin.distance_to(player.position) + 1.0
+	return surface_hit(origin, origin + camera.project_ray_normal(point) * depth,
+		1 | START_STALL_LAYER | WATER_LAYER | PLUNGE_SURFACE_LAYER)
+
+func reachable_hit(hit: Dictionary) -> bool:
+	if hit.is_empty(): return false
+	var distance := player.position.distance_to(hit.position)
+	return distance >= 0.6 and distance <= MAX_ROPE_REACH and clear_line(hit.position)
+
 func grip(point: Vector2, id: int):
 	if mode != "play" or held != -2: return
-	var origin := camera.project_ray_origin(point)
-	var query := PhysicsRayQueryParameters3D.create(origin,origin+camera.project_ray_normal(point)*65)
-	query.exclude = [player.get_rid()]
-	query.collision_mask = 1 | START_STALL_LAYER | WATER_LAYER | PLUNGE_SURFACE_LAYER
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	if hit.is_empty():
-		show_aim_message("AIM AT A NEARBY SURFACE")
-		return
+	var hit := aim_hit(point)
+	if not reachable_hit(hit):
+		var viewport_rect := get_viewport().get_visible_rect()
+		var radius := viewport_rect.size.x * 0.025
+		var assisted := false
+		for ring in [1, 2]:
+			for spoke in 8:
+				var sample := point + Vector2.RIGHT.rotated(spoke * TAU / 8) * radius * float(ring)
+				if not viewport_rect.has_point(sample): continue
+				var nearby := aim_hit(sample)
+				if reachable_hit(nearby):
+					hit = nearby
+					assisted = true
+					break
+			if assisted: break
+		if not assisted:
+			show_aim_message("AIM AT A CLEAR SURFACE WITHIN %d M" % int(MAX_ROPE_REACH))
+			return
 	var distance := player.position.distance_to(hit.position)
-	if distance > MAX_ROPE_REACH:
-		show_aim_message("OUT OF REACH · AIM WITHIN %d M" % int(MAX_ROPE_REACH))
-		return
-	if distance < 0.6:
-		show_aim_message("POINT THE PLUNGER A LITTLE FARTHER AWAY")
-		return
-	if not clear_line(hit.position):
-		show_aim_message("AIM AROUND THE OBSTRUCTION")
-		return
 	contact_normal = hit.normal
 	anchor = hit.position
 	length_now = distance
@@ -1196,9 +1208,14 @@ func _physics_process(dt: float):
 		tension = clampf(95*stretch-12*(player.velocity-anchor_velocity).dot(radial),0,90) if stretch>0 else 0.0
 		player.velocity += radial*tension*dt
 	player.velocity = player.velocity.limit_length(26 if not attached else 24)
-	var rope_lean := clampf((anchor.x - player.position.x) * 0.012, -0.16, 0.16) if attached else 0.0
-	rider.rotation.z = lerp_angle(rider.rotation.z, -player.velocity.x * 0.045 + rope_lean, dt * 6.0)
-	rider.rotation.x = lerp_angle(rider.rotation.x, -player.velocity.y * 0.038, dt * 6.0)
+	var pose := Quaternion.from_euler(Vector3(-player.velocity.y * 0.038, 0, -player.velocity.x * 0.045))
+	if attached:
+		# The seat plane is perpendicular to the line, with both models tilting together.
+		var rope_up := palm().direction_to(anchor)
+		var local_up := rider_pivot.global_basis.inverse() * rope_up
+		if local_up.length_squared() > 0.001:
+			pose = Quaternion(Vector3.UP, local_up.normalized())
+	rider.quaternion = rider.quaternion.slerp(pose, 1.0 - exp(-dt * (19.0 if attached else 6.0)))
 	var impact := player.move_and_collide(player.velocity*dt)
 	if impact:
 		var body := impact.get_collider() as Node3D

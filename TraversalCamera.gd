@@ -115,7 +115,7 @@ func follow(game, weight: float):
 		elif absf(corner) > 0.48 and speed > 6: state = "Cornering"
 		elif target.is_finite() and game.trick_window <= 0 and (not game.attached or game.shot_time < 0.24): state = "Spectacle"
 		elif game.attached or speed > 4: state = "Swing"
-	yaw += clampf(corner, -dt * 2.6, dt * 2.6)
+	yaw += clampf(corner * (1.0 - exp(-7.0 * dt)), -dt * 2.6, dt * 2.6)
 	var forward := Vector3.FORWARD.rotated(Vector3.UP, yaw)
 	game.rider_heading.rotation.y = yaw
 	var ratio := smoothstep(2.0, 24.0, speed)
@@ -127,7 +127,9 @@ func follow(game, weight: float):
 		fov = lerpf(70, 80, ratio)
 	var eye_height := lerpf(1.5, 2.6, ratio) + (0.85 if state == "Dive" else 0.0)
 	sweep_start = origin + Vector3.UP * 0.72
-	var offset := -forward * arm + Vector3.UP * (eye_height - 0.72)
+	var desired_eye := sweep_start - forward * arm + Vector3.UP * (eye_height - 0.72)
+	var filtered_eye := desired_eye if snap else cam.position.lerp(desired_eye, 1.0 - exp(-12.0 * dt))
+	var offset := filtered_eye - sweep_start
 	sweep_end = sweep_start + offset
 	sweep.transform = Transform3D(Basis.IDENTITY, sweep_start)
 	sweep.motion = offset
@@ -149,7 +151,7 @@ func follow(game, weight: float):
 		if game.attached: look += (game.anchor - origin).limit_length(12) * 0.12
 		if state == "Spectacle": look += (target - origin).limit_length(16) * 0.16
 		if state == "Dive": look.y -= 1.5
-	focus = look if snap else focus.lerp(look, 1 - exp(-13 * dt))
+	focus = look if snap else focus.lerp(look, 1 - exp(-9 * dt))
 	if cam.position.distance_squared_to(focus) > 0.01: cam.look_at(focus)
-	if state == "Cornering": cam.rotate_object_local(Vector3.BACK, clampf(-corner * 0.045, -0.07, 0.07))
+	if state == "Cornering": cam.rotate_object_local(Vector3.BACK, clampf(-corner * 0.018, -0.035, 0.035))
 	cam.fov = fov if snap else lerpf(cam.fov, fov, 1 - exp(-3.8 * dt))
