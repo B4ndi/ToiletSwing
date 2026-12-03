@@ -5,7 +5,7 @@ func _initialize(): call_deferred("run")
 func run():
 	var args:=OS.get_cmdline_user_args()
 	var side := -1 if "--left" in args else 1
-	var lead := 24.0 if side<0 else 28.0
+	var lead := 22.0
 	root.size=Vector2i(390,844)
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 	await scene_changed
@@ -27,20 +27,33 @@ func run():
 		if g.mode=="crash": break
 		peak=maxf(peak,g.player.velocity.length())
 		var p:Vector3=g.player.position
+		if (p.z < -90 and p.z > -95 and p.x * side <= 0) or (p.z < -210 and p.z > -215 and p.x * (-side if "--switch" in args else side) <= 0):
+			push_error("Pilot entered the wrong fork")
+			quit(1)
+			return
 		var z:float=p.z-lead
-		var bay:=clampi(roundi((-z-50)/96),0,40)
-		var x:float=side*(8+3*sin(bay*.75))
-		var y:float=16+side*3+2*sin(bay*.48)
-		var target:=Vector3(x,y-.4,clampf(z,-50-bay*96-43,-50-bay*96+43))
+		var target := Vector3.ZERO
+		var best := INF
+		for child in get_nodes_in_group("course_anchors"):
+			var pos: Vector3 = child.position
+			var lane := -side if "--switch" in args and pos.z < -160 else side
+			if pos.x * lane < 0 or pos.z >= p.z - 4: continue
+			var underside := pos + Vector3.DOWN * 0.5
+			if p.distance_to(underside) >= g.MAX_ROPE_REACH: continue
+			var score := absf(pos.z - z)
+			if score < best:
+				best = score
+				target = underside
+		if p.z < -272: target = Vector3(0, 0.01, g.goal.z)
 		if g.waiting_for_first_shot: target=g.spawn_point + Vector3(0, 5.32, -9)
 		if g.lesson==g.DRAG:
 			g.pointer_move(Vector2(g.touch_start+side*13,g.touch_height+13),0)
 		elif g.attached:
 			# Neutral now gives the route pilot its usual 4 m/s pull.
-			g.pointer_move(Vector2(g.touch_start,g.touch_height),0)
+			g.pointer_move(Vector2(g.touch_start + clampf((target.x-p.x)*5,-68,68),g.touch_height),0)
 			if g.player.position.z<g.anchor.z+2 or g.shot_time>3.4:
 				g.pointer_up(0,false)
-				wait=5 if side<0 else 12
+				wait=7
 				if "--recover" in args and grips==8: wait=58
 		elif wait>0: wait-=1
 		else:

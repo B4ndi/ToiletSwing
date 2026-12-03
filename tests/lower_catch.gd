@@ -12,10 +12,10 @@ func run():
 	game.begin()
 	game.learned = 2
 	game.lesson = ""
-	game.player.position = Vector3(19, 15, -300)
+	game.player.position = Vector3(26, 15, -100)
 	game.player.velocity = Vector3.FORWARD * 27
 	game.camera.position = game.player.position + Vector3(0, 4, 6)
-	var target := Vector3(19, 0, -342)
+	var target := Vector3(26, 0, -142)
 	game.camera.look_at(target)
 	var tap: Vector2 = game.camera.unproject_position(target)
 	var direct: Dictionary = game.aim_hit(tap)

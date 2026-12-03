@@ -39,7 +39,7 @@ func run():
 		var expected: float = before - float(sample[1]) / 6.0
 		ok = ok and absf(g.length_now - expected) < 0.002 and g.attached and g.anchor == fixed_anchor
 	g.pointer_up(0,false)
-	g.player.position=Vector3(55,7,-200)
+	g.player.position=Vector3(35,7,-200)
 	g.player.velocity=Vector3(20,0,0)
 	for i in 45: await physics_frame
 	ok=ok and g.mode=="play" and g.player.position==start and g.lesson==""

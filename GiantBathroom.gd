@@ -1,6 +1,6 @@
 extends "res://Bathroom.gd"
 
-const LENGTH := 3960.0
+const LENGTH := 300.0
 const START_DECK_HEIGHT := 21.25
 const PROGRESS := "user://level1_controls.cfg"
 const ATTACH := "Touch the spot you want to attach to."
@@ -20,13 +20,13 @@ func _ready():
 	var saved := ConfigFile.new()
 	if saved.load(PROGRESS)==OK: learned = clampi(saved.get_value("controls","completed",0),0,2)
 	spawn_point = Vector3(0, START_DECK_HEIGHT + 0.38, 0)
-	goal = Vector3(0,9,-LENGTH+28)
+	goal = Vector3(0,6,-LENGTH)
 	landing_mark = goal
 	course_label = "GIANT PUBLIC BATHROOM"
 	free_swing = true
 	launch_tutorial = false
 	super._ready()
-	camera.far = 7000
+	camera.far = 450
 
 func configure_environment(env: Environment):
 	env.ambient_light_color = Color("#c9deeb")
@@ -40,13 +40,14 @@ func configure_environment(env: Environment):
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 
 func build_room():
-	var center := -LENGTH/2+12
-	box(Vector3(0,-0.5,center),Vector3(112,1,LENGTH),Color("#688c89"),"floor")
-	box(Vector3(0,43,center),Vector3(112,1,LENGTH),ROOF,"fixture")
-	for x in [-56,56]:
-		box(Vector3(x,21,center),Vector3(1,43,LENGTH),WALL_TILE,"fixture")
-	for z in [12.0,12-LENGTH]:
-		box(Vector3(0,21,z),Vector3(112,43,1),WALL_TILE,"fixture")
+	var center := -LENGTH / 2
+	var room_length := LENGTH + 24
+	box(Vector3(0,-0.5,center),Vector3(72,1,room_length),Color("#688c89"),"floor")
+	box(Vector3(0,43,center),Vector3(72,1,room_length),ROOF,"fixture")
+	for x in [-36,36]:
+		box(Vector3(x,21,center),Vector3(1,43,room_length),WALL_TILE,"fixture")
+	for z in [12.0,-12-LENGTH]:
+		box(Vector3(0,21,z),Vector3(72,43,1),WALL_TILE,"fixture")
 	var first_beam := box(Vector3(0, START_DECK_HEIGHT + 6.0, -9),Vector3(12,0.6,4),HONEY,"floor")
 	var mark := Label3D.new()
 	first_beam.add_child(mark)
@@ -56,38 +57,21 @@ func build_room():
 	mark.font_size = 64
 	mark.outline_size = 10
 	mark.pixel_size = 0.014
-	# Overlapping broad faces leave freedom to cross between bays or fly past them.
-	for i in ceili((LENGTH-16)/96):
-		var z := -50.0-i*96
-		for side in [-1,1]:
-			var x: float = side*(8+3*sin(i*0.75))
-			var y: float = 16+side*3+2*sin(i*0.48)
-			box(Vector3(x,y,z),Vector3(6,0.8,89),CREAM,"floor")
-			build_pad(Vector3(side*30,8+2*cos(i),z-16), 3 if (i + int(side > 0)) % 2 else 8)
-		if i%3!=1: box(Vector3(0,25,z-32),Vector3(82,1,5),HONEY,"floor")
-
-func build_pad(pos: Vector3, sides: int):
-	var mesh := CylinderMesh.new()
-	mesh.radial_segments = sides
-	mesh.rings = 0
-	mesh.height = 1
-	mesh.top_radius = 1
-	mesh.bottom_radius = 1
-	var pad := part(self, pos, mesh, CORAL)
-	# Bake the elongated footprint into the collider to keep physics at unit scale.
-	pad.scale = Vector3(7, 1, 29)
-	var points := mesh.get_mesh_arrays()[Mesh.ARRAY_VERTEX] as PackedVector3Array
-	for i in points.size():
-		points[i] *= pad.scale
-	var shape := ConvexPolygonShape3D.new()
-	shape.points = points
-	var body := StaticBody3D.new()
-	add_child(body)
-	body.position = pos
-	body.add_to_group("floor")
-	var collider := CollisionShape3D.new()
-	collider.shape = shape
-	body.add_child(collider)
+	# Shared catches before, between and after the divided corridors.
+	for depth in [28, 46, 146, 161, 263, 282, 298]:
+		box(Vector3(0, 20, -depth), Vector3(13, 1, 8), HONEY, "floor").add_to_group("course_anchors")
+	for span in [Vector2(55, 135), Vector2(170, 250)]:
+		box(Vector3(0, 21.25, -(span.x + span.y) / 2),
+			Vector3(5, 42.5, span.y - span.x), ROOF, "fixture")
+		for side in [-1, 1]:
+			var wide_gap: bool = span.x == 170 and side == 1
+			var spacing := 27 if wide_gap else 20
+			for depth in range(int(span.x), int(span.y) + 2, spacing):
+				var width := 7 if wide_gap else 12
+				box(Vector3(side * 14, 19, -depth), Vector3(width, 1, 10),
+					CORAL if wide_gap else CREAM, "floor").add_to_group("course_anchors")
+			for depth in range(int(span.x) + 11, int(span.y), 19):
+				box(Vector3(side * 4, 3, -depth), Vector3(3, 6, 9), GREY, "fixture")
 
 func build_finish():
 	build_roll()
