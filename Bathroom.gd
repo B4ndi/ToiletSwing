@@ -472,6 +472,10 @@ const PLUNGER_GRIP := 0.44
 const PLUNGER_KNOT := -0.61
 var plunger := Node3D.new()
 var coil := Node3D.new()
+var pickup_line := Node3D.new()
+var touchdown_from := Vector3.ZERO
+var touchdown_at := Vector3.ZERO
+var goal_roll_scale := Vector3.ONE
 var shot_time := 0.0
 var flight := 0.16
 var contact_normal := Vector3.DOWN
@@ -499,8 +503,33 @@ func make_tool():
 		loop.rings = 14
 		loop.ring_segments = 5
 		part(coil,Vector3(0,0.029*i,0),loop,Color("#be9865"))
+	add_child(pickup_line)
+	var strand := CylinderMesh.new()
+	strand.top_radius = 0.014
+	strand.bottom_radius = 0.014
+	strand.height = 1
+	strand.radial_segments = 7
+	strand.rings = 0
+	for i in 8:
+		part(pickup_line, Vector3.ZERO, strand, Color("#be9865"))
 	for key in silhouette: rest_pose[key] = silhouette[key].transform
 	arm_rest = silhouette["hand1"].transform
+
+func drape_pickup_line():
+	var start := coil.position + Vector3(-0.14, 0.09, 0)
+	var knot := plunger.to_global(Vector3(0, PLUNGER_KNOT, 0))
+	var previous := start
+	for i in pickup_line.get_child_count():
+		var t := float(i + 1) / pickup_line.get_child_count()
+		var point := start.lerp(knot, t)
+		point.y -= 0.18 * sin(PI * t)
+		if absf(point.x - spawn_point.x - RACK_OFFSET.x) < 0.26:
+			point.y = maxf(point.y, spawn_point.y + RACK_OFFSET.y + 0.005)
+		var segment := point - previous
+		var link := pickup_line.get_child(i) as Node3D
+		link.position = (point + previous) / 2
+		link.basis = Basis(Quaternion(Vector3.UP, segment.normalized())).scaled_local(Vector3(1, segment.length(), 1))
+		previous = point
 
 func palm() -> Vector3:
 	return silhouette["hand1"].to_global(Vector3(0,0.17,0))
@@ -508,9 +537,9 @@ func palm() -> Vector3:
 func carry_tool():
 	plunger.basis = Basis(Vector3.FORWARD,1.92)
 	plunger.position = palm() + plunger.basis.y * PLUNGER_GRIP
-	coil.position = rider.to_global(Vector3(0.31,0.26,0.24))
+
 	plunger.visible = rider.visible
-	coil.visible = rider.visible
+	coil.show()
 
 func shot_pose(t: float):
 	var start := palm()
@@ -522,7 +551,7 @@ func shot_pose(t: float):
 	var line := knot-start
 	rope.position = (start+knot)*0.5
 	rope.basis = Basis(Quaternion(Vector3.UP,line.normalized())).scaled_local(Vector3(1,maxf(0.01,line.length()),1))
-	coil.position = rider.to_global(Vector3(0.31,0.26,0.24))
+
 
 func reach(side: int, point: Vector3):
 	var id := str(side)
@@ -697,6 +726,7 @@ func _ready():
 	build_room()
 	build_start_stall()
 	build_finish()
+	goal_roll_scale = roll.scale
 	register_plunge_surfaces()
 	add_child(player)
 	player.collision_mask |= START_STALL_LAYER | WATER_LAYER
@@ -736,7 +766,8 @@ func _ready():
 	stall_backdrop.show()
 	plunger.position = spawn_point + RACK_OFFSET
 	plunger.rotation = Vector3(PI, 0, 0)
-	coil.position = plunger.position + Vector3(0.25, 0, 0)
+	coil.position = plunger.position + Vector3(0.09, 0.006, 0)
+	drape_pickup_line()
 
 func configure_environment(_environment: Environment):
 	pass
@@ -828,6 +859,8 @@ func reset():
 	player.collision_layer = 1
 	roll.show()
 	roll.position = goal
+	roll.scale = goal_roll_scale
+	roll.rotation = Vector3.ZERO
 	roll_secured = false
 	dry_landing = false
 	clear_trick()
@@ -875,6 +908,8 @@ func ready_to_swing():
 	for key in rest_pose: silhouette[key].transform = rest_pose[key]
 	stall_backdrop.hide()
 	carry_tool()
+	pickup_line.show()
+	drape_pickup_line()
 	mode = "ready"
 	update_camera(1)
 	hud.text = course_label
@@ -978,6 +1013,7 @@ func grip(point: Vector2, id: int):
 	anchor_velocity = Vector3.ZERO
 	tension = 0
 	attached = true
+	pickup_line.hide()
 	waiting_for_first_shot = false
 	if tutorial_step == 0: tutorial_step = 1
 	elif tutorial_step == 2: tutorial_step = 3
@@ -1131,6 +1167,8 @@ func uses_landing_goal() -> bool:
 	return true
 
 func collect_roll():
+	touchdown_from = player.position
+	touchdown_at = Vector3(goal.x, 0.37, goal.z) if not uses_landing_goal() else player.position
 	release()
 	player.velocity = Vector3.ZERO
 	camera_from = camera.position
@@ -1209,8 +1247,7 @@ func _physics_process(dt: float):
 		var grip_pos := (rack + Vector3.UP * PLUNGER_GRIP).lerp(player.position + Vector3(0.38, 0.74, -0.22), lift)
 		reach(1,(player.position+Vector3(0.28,0.53,-0.39)).lerp(grip_pos,extend))
 		plunger.position = rack.lerp(palm() + plunger.basis.y * PLUNGER_GRIP, smoothstep(1.04,1.19,clock))
-		var lag := smoothstep(1.28,2.1,clock)
-		coil.position = (rack+Vector3(0.25,0,0)).lerp(rider.to_global(Vector3(0.31,0.26,0.24)),lag)+Vector3.UP*sin(PI*lag)*0.10
+		drape_pickup_line()
 		camera.position = player.position+Vector3(0.34+0.46*anticipate,0.94+0.10*lift,-1.84+0.15*extend)
 		camera.look_at(player.position+Vector3(0.30+0.15*extend,0.69,0))
 		hud.text = "THE PLUNGER" if clock > 1.1 else ""
@@ -1228,14 +1265,25 @@ func _physics_process(dt: float):
 		if clock > 1.0: ready_to_swing()
 		return
 	if mode == "landing":
-		carry_tool()
 		clock += dt
-		var bounce := sin(PI*clampf(clock/0.38,0,1))
-		rider.scale = Vector3(1+bounce*0.14,1-bounce*0.25,1+bounce*0.14)
-		rider.rotation = rider.rotation.lerp(Vector3(0,0.6,0),dt*6)
-		camera.position = camera_from.lerp(player.position+Vector3(-2.35,2.1,-3.4),smoothstep(0,1.2,clock))
-		camera.look_at(player.position+Vector3.UP*0.55)
-		if clock>1.65: end_run(true,"Special delivery. Paper at last.")
+		var flight_progress := clampf(clock / 0.85, 0, 1)
+		player.position = touchdown_from.lerp(touchdown_at, flight_progress)
+		player.position.y += 2.4 * sin(PI * flight_progress)
+		var squash := sin(PI * clampf((clock - 0.85) / 0.34, 0, 1))
+		rider.scale = Vector3(1 + squash * 0.12, 1 - squash * 0.19, 1 + squash * 0.12)
+		rider.quaternion = rider.quaternion.slerp(Quaternion.IDENTITY, 1 - exp(-7 * dt))
+		rider_heading.rotation.y = lerp_angle(rider_heading.rotation.y, 0.35, 1 - exp(-6 * dt))
+		var catch_weight := smoothstep(0.08, 0.85, clock)
+		var lap := rider.to_global(Vector3(0, 0.52, -0.33))
+		roll.position = goal.lerp(lap, catch_weight) + Vector3.UP * sin(PI * catch_weight)
+		roll.scale = goal_roll_scale.lerp(Vector3.ONE * 0.8, catch_weight)
+		roll.quaternion = Quaternion.IDENTITY.slerp(rider.global_basis.orthonormalized().get_rotation_quaternion(), catch_weight)
+		for side in [-1,1]:
+			reach(side, rider.to_global(Vector3(side * 0.24, 0.53, -0.33)))
+		plunger.hide()
+		camera.position = camera_from.lerp(player.position + Vector3(-1.6,1.55,-2.7), smoothstep(0,1.15,clock))
+		camera.look_at(player.position + Vector3.UP * 0.65)
+		if clock > 2.2: end_run(true,"Special delivery. Paper at last.")
 		return
 	if mode != "play": return
 	advance_trick(dt)
@@ -1294,14 +1342,7 @@ func _physics_process(dt: float):
 		var floor_distance := Vector2(player.position.x-landing_mark.x,player.position.z-landing_mark.z).length()
 		var at_goal_height := absf(player.position.y - landing_mark.y - 0.34) < 0.45
 		if uses_landing_goal() and body.is_in_group("floor") and impact.get_normal().y>0.65 and floor_distance <= landing_radius and at_goal_height and not roll_secured:
-			release()
-			player.velocity = Vector3.ZERO
-			camera_from = camera.position
-			clock = 0
-			clear_trick()
-			roll_secured = true
-			mode = "landing"
-			hud.text = "PAPER SECURED"
+			collect_roll()
 			return
 		if ride_contact(body, impact.get_normal()):
 			pass
