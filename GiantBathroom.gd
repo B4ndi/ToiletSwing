@@ -48,18 +48,11 @@ func build_room():
 		box(Vector3(x,CEILING_HEIGHT / 2,center),Vector3(1,CEILING_HEIGHT,room_length),WALL_TILE,"fixture")
 	for z in [12.0,-12-LENGTH]:
 		box(Vector3(0,CEILING_HEIGHT / 2,z),Vector3(72,CEILING_HEIGHT,1),WALL_TILE,"fixture")
-	var first_beam := box(Vector3(0, 9.0, -14),Vector3(12,0.6,4),HONEY,"floor")
-	var mark := Label3D.new()
-	first_beam.add_child(mark)
-	mark.position = Vector3(0, -0.31, 1.95)
-	mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	mark.text = "◎"
-	mark.font_size = 64
-	mark.outline_size = 10
-	mark.pixel_size = 0.014
 	# Shared catches before, between and after the divided corridors.
 	for depth in [28, 46, 146, 161, 263, 282, 298]:
-		box(Vector3(0, 20, -depth), Vector3(13, 1, 8), HONEY, "floor").add_to_group("course_anchors")
+		var beam := box(Vector3(0, 20, -depth), Vector3(13, 1, 8), HONEY, "floor")
+		beam.add_to_group("course_anchors")
+		if depth == 28: mark_first_beam(beam)
 	for span in [Vector2(55, 135), Vector2(170, 250)]:
 		box(Vector3(0, CEILING_HEIGHT / 2, -(span.x + span.y) / 2),
 			Vector3(5, CEILING_HEIGHT, span.y - span.x), ROOF, "fixture")
@@ -72,6 +65,16 @@ func build_room():
 					CORAL if wide_gap else CREAM, "floor").add_to_group("course_anchors")
 			for depth in range(int(span.x) + 11, int(span.y), 19):
 				box(Vector3(side * 4, 3, -depth), Vector3(3, 6, 9), GREY, "fixture")
+
+func mark_first_beam(first_beam: Node3D):
+	var mark := Label3D.new()
+	first_beam.add_child(mark)
+	mark.position = Vector3(0, -0.51, 3.95)
+	mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	mark.text = "◎"
+	mark.font_size = 64
+	mark.outline_size = 10
+	mark.pixel_size = 0.014
 
 func build_finish():
 	build_roll()

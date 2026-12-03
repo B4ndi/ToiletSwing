@@ -45,7 +45,7 @@ func run():
 				best = score
 				target = underside
 		if p.z < -272: target = Vector3(0, 0.01, g.goal.z)
-		if g.waiting_for_first_shot: target=g.spawn_point + Vector3(0, 8.32, -14)
+		if g.waiting_for_first_shot: target=g.spawn_point + Vector3(0, 19.12, -28)
 		if g.lesson==g.DRAG:
 			g.pointer_move(Vector2(g.touch_start+side*13,g.touch_height+13),0)
 		elif g.attached:
