@@ -3,6 +3,7 @@ extends "res://Bathroom.gd"
 const PIPE := preload("res://assets/props/overhead_pipe.glb")
 const SINK := preload("res://assets/props/sink.glb")
 const DRYER := preload("res://assets/props/hand_dryer.glb")
+const ROOM_WIDTH := 100.0
 const LENGTH := 600.0
 const FLOOR_HEIGHT := -16.0
 const CEILING_HEIGHT := 63.75
@@ -54,13 +55,16 @@ func build_room():
 	var center := -LENGTH / 2
 	var room_length := LENGTH + 24
 	# The stall opens onto a short launch apron above the sunken course floor.
-	dress_surface(box(Vector3(0,-0.5,5), Vector3(72,1,14), Color("#688c89"),"break_floor"), 0)
-	dress_surface(box(Vector3(0,FLOOR_HEIGHT - 0.5,center),Vector3(72,1,room_length),Color("#688c89"),"break_floor"), 0)
-	dress_surface(box(Vector3(0,CEILING_HEIGHT + 0.5,center),Vector3(72,1,room_length),ROOF,"fixture"), 2)
-	for x in [-36,36]:
+	dress_surface(box(Vector3(0,-0.5,5), Vector3(ROOM_WIDTH,1,14), Color("#688c89"),"break_floor"), 0)
+	dress_surface(box(Vector3(0,FLOOR_HEIGHT - 0.5,center),Vector3(ROOM_WIDTH,1,room_length),Color("#688c89"),"break_floor"), 0)
+	dress_surface(box(Vector3(0,CEILING_HEIGHT + 0.5,center),Vector3(ROOM_WIDTH,1,room_length),ROOF,"fixture"), 2)
+	for x in [-ROOM_WIDTH / 2, ROOM_WIDTH / 2]:
 		dress_surface(box(Vector3(x,(CEILING_HEIGHT + FLOOR_HEIGHT) / 2,center),Vector3(1,CEILING_HEIGHT - FLOOR_HEIGHT,room_length),WALL_TILE,"fixture"), 1)
 	for z in [12.0,-12-LENGTH]:
-		dress_surface(box(Vector3(0,(CEILING_HEIGHT + FLOOR_HEIGHT) / 2,z),Vector3(72,CEILING_HEIGHT - FLOOR_HEIGHT,1),WALL_TILE,"fixture"), 1)
+		dress_surface(box(Vector3(0,(CEILING_HEIGHT + FLOOR_HEIGHT) / 2,z),Vector3(ROOM_WIDTH,CEILING_HEIGHT - FLOOR_HEIGHT,1),WALL_TILE,"fixture"), 1)
+	for side in [-1, 1]:
+		for depth in [58, 198, 369, 503]:
+			build_outer_stalls(side, -depth)
 	# Shared launch and finish catches connect the two divided sections.
 	for depth in [28, 198, 265, 332, 507, 570]:
 		var anchor := mount_fixture(PIPE, Vector3(0, 20, -depth), Vector3(PI / 2, 0, 0), Vector3(0, 3.18, -1))
@@ -69,8 +73,8 @@ func build_room():
 			conduit(bottom, Vector3(x, CEILING_HEIGHT, -depth), 0.58, METAL, true)
 		if depth == 28: mark_first_beam(anchor)
 	for span in [Vector2(55, 135), Vector2(367, 489)]:
-		box(Vector3(0, (CEILING_HEIGHT + FLOOR_HEIGHT) / 2, -(span.x + span.y) / 2),
-			Vector3(5, CEILING_HEIGHT - FLOOR_HEIGHT, span.y - span.x), ROOF, "fixture")
+		dress_surface(box(Vector3(0, (CEILING_HEIGHT + FLOOR_HEIGHT) / 2, -(span.x + span.y) / 2),
+			Vector3(5, CEILING_HEIGHT - FLOOR_HEIGHT, span.y - span.x), WALL_TILE, "fixture"), 1)
 		for side in [-1, 1]:
 			var small_target: bool = span.x == 367 and side == 1
 			var depths := [76, 134] if span.x == 55 else [385, 453]
@@ -81,16 +85,33 @@ func build_room():
 				box(Vector3(side * (2.5 + counter_width / 2), 21, -depth),
 					Vector3(counter_width, 1, 6), WALL_TILE, "fixture")
 				if not small_target:
-					var pipe_base := Vector3(pos.x - side * 3.4, FLOOR_HEIGHT, pos.z)
+					var pipe_base := Vector3(side * 3.05, FLOOR_HEIGHT, pos.z)
 					var elbow := Vector3(pipe_base.x, pos.y - 2, pos.z)
 					var inlet := Vector3(pos.x - side * 1.7, pos.y - 0.2, pos.z)
 					conduit(pipe_base, elbow, 0.53, GREY, true)
-					conduit(elbow, inlet, 0.56, GREY, true)
+					var bend := Vector3(inlet.x, elbow.y, inlet.z)
+					conduit(elbow, bend, 0.53, GREY, true)
+					conduit(bend, inlet, 0.56, GREY, true)
 					conduit(pipe_base, pipe_base + Vector3.UP * 0.55, 0.82, METAL, true)
 				mount_fixture(DRYER if small_target else SINK, pos,
 					Vector3(0, side * PI / 2, 0), Vector3(-side * 2.0 if small_target else 0.0, -0.5, 0))
 			for depth in range(int(span.x) + 11, int(span.y), 19):
 				box(Vector3(side * 4, -5, -depth), Vector3(3, 22, 9), GREY, "fixture")
+
+# Doors and partitions occupy only the new recess beyond the original 72 m hall.
+func build_outer_stalls(side: int, z: float):
+	var front := (ROOM_WIDTH / 2 - 13.5) * side
+	var paint := Color("#50787b")
+	for i in range(4):
+		box(Vector3(front + 6.5 * side, FLOOR_HEIGHT + 9, z - 11 * i),
+			Vector3(13, 18, 0.45), paint, "fixture")
+		if i == 3: break
+		var hinge := Vector3(front, FLOOR_HEIGHT + 9.2, z - 11 * i - 0.65)
+		var angle := -side * 0.9 if i == 1 else 0.0
+		var door := box(hinge + Vector3(0, 0, -4.85).rotated(Vector3.UP, angle),
+			Vector3(0.4, 15.6, 9.7), Color("#698e90"), "fixture")
+		door.rotation.y = angle
+		box(Vector3(-side * 0.28, 0, -3.6), Vector3(0.24, 1.25, 0.42), METAL, "", door)
 
 func mount_fixture(scene: PackedScene, pos: Vector3, angles: Vector3, offset: Vector3) -> Node3D:
 	var anchor := Node3D.new()

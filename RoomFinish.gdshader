@@ -1,7 +1,8 @@
 shader_type spatial;
 uniform int surface = 0;
 varying vec3 world;
-void vertex(){world=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;}
+varying vec3 face_normal;
+void vertex(){world=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;face_normal=MODEL_NORMAL_MATRIX*NORMAL;}
 float seam(vec2 uv){
 	vec2 lines=abs(fract(uv+0.5)-0.5);
 	vec2 edge=smoothstep(vec2(0.006),vec2(0.012)+fwidth(uv),lines);
@@ -14,7 +15,7 @@ void fragment(){
 		vec2 drain=abs(vec2(abs(world.x)-31.0,mod(world.z+38.0,76.0)-38.0));
 		if(drain.x<1.4 && drain.y<2.4)c=mix(vec3(.05,.08,.08),vec3(.22,.26,.26),smoothstep(.20,.42,abs(fract(world.z*1.8)-.5)));
 	}else if(surface==1){
-		vec2 uv=vec2(abs(world.x)>35.0?world.z:world.x,world.y);
+		vec2 uv=vec2(abs(face_normal.x)>0.5?world.z:world.x,world.y);
 		c=mix(vec3(.095,.26,.24),vec3(.065,.19,.18),seam(uv/vec2(14.,10.)));
 		if(abs(world.y-17.)<.65)c=vec3(.62,.57,.43);
 	}else{
