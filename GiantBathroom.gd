@@ -1,7 +1,7 @@
 extends "res://Bathroom.gd"
 
 const LENGTH := 300.0
-const START_DECK_HEIGHT := 21.25
+const CEILING_HEIGHT := 63.75
 const PROGRESS := "user://level1_controls.cfg"
 const ATTACH := "Touch the spot you want to attach to."
 const DRAG := "Hold to reel in slowly. Drag down to reel faster or up to let rope out."
@@ -19,7 +19,7 @@ var instruction := Label.new()
 func _ready():
 	var saved := ConfigFile.new()
 	if saved.load(PROGRESS)==OK: learned = clampi(saved.get_value("controls","completed",0),0,2)
-	spawn_point = Vector3(0, START_DECK_HEIGHT + 0.38, 0)
+	spawn_point = Vector3(0, 0.38, 0)
 	goal = Vector3(0,6,-LENGTH)
 	landing_mark = goal
 	course_label = "GIANT PUBLIC BATHROOM"
@@ -43,12 +43,12 @@ func build_room():
 	var center := -LENGTH / 2
 	var room_length := LENGTH + 24
 	box(Vector3(0,-0.5,center),Vector3(72,1,room_length),Color("#688c89"),"floor")
-	box(Vector3(0,43,center),Vector3(72,1,room_length),ROOF,"fixture")
+	box(Vector3(0,CEILING_HEIGHT + 0.5,center),Vector3(72,1,room_length),ROOF,"fixture")
 	for x in [-36,36]:
-		box(Vector3(x,21,center),Vector3(1,43,room_length),WALL_TILE,"fixture")
+		box(Vector3(x,CEILING_HEIGHT / 2,center),Vector3(1,CEILING_HEIGHT,room_length),WALL_TILE,"fixture")
 	for z in [12.0,-12-LENGTH]:
-		box(Vector3(0,21,z),Vector3(72,43,1),WALL_TILE,"fixture")
-	var first_beam := box(Vector3(0, START_DECK_HEIGHT + 6.0, -9),Vector3(12,0.6,4),HONEY,"floor")
+		box(Vector3(0,CEILING_HEIGHT / 2,z),Vector3(72,CEILING_HEIGHT,1),WALL_TILE,"fixture")
+	var first_beam := box(Vector3(0, 9.0, -14),Vector3(12,0.6,4),HONEY,"floor")
 	var mark := Label3D.new()
 	first_beam.add_child(mark)
 	mark.position = Vector3(0, -0.31, 1.95)
@@ -61,8 +61,8 @@ func build_room():
 	for depth in [28, 46, 146, 161, 263, 282, 298]:
 		box(Vector3(0, 20, -depth), Vector3(13, 1, 8), HONEY, "floor").add_to_group("course_anchors")
 	for span in [Vector2(55, 135), Vector2(170, 250)]:
-		box(Vector3(0, 21.25, -(span.x + span.y) / 2),
-			Vector3(5, 42.5, span.y - span.x), ROOF, "fixture")
+		box(Vector3(0, CEILING_HEIGHT / 2, -(span.x + span.y) / 2),
+			Vector3(5, CEILING_HEIGHT, span.y - span.x), ROOF, "fixture")
 		for side in [-1, 1]:
 			var wide_gap: bool = span.x == 170 and side == 1
 			var spacing := 27 if wide_gap else 20
