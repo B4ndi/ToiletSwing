@@ -1,10 +1,10 @@
 extends SceneTree
 # Recorded touch inputs: downward drag (pixels) and release distance past each anchor (metres).
 const ROUTES := {
-	"left": [Vector2i(75, 3), Vector2i(100, 10), Vector2i(50, 8), Vector2i(100, 3), Vector2i(70, 12), Vector2i(90, 4), Vector2i(95, 0), Vector2i(45, 3), Vector2i(65, 6), Vector2i(95, 0)],
-	"right": [Vector2i(75, 3), Vector2i(50, 8), Vector2i(50, 8), Vector2i(100, 3), Vector2i(75, 9), Vector2i(65, 6), Vector2i(85, 2), Vector2i(65, 3), Vector2i(70, 12), Vector2i(95, 0)],
-	"left_switch": [Vector2i(75, 3), Vector2i(100, 10), Vector2i(50, 8), Vector2i(100, 3), Vector2i(70, 12), Vector2i(90, 4), Vector2i(90, 4), Vector2i(50, 8), Vector2i(65, 3), Vector2i(95, 0)],
-	"right_switch": [Vector2i(75, 3), Vector2i(50, 8), Vector2i(50, 8), Vector2i(100, 3), Vector2i(70, 12), Vector2i(90, 4), Vector2i(90, 4), Vector2i(90, 14), Vector2i(65, 6), Vector2i(65, 3)],
+	"left": [Vector2i(75, 3), Vector2i(100, 10), Vector2i(50, 8), Vector2i(100, 3), Vector2i(70, 12), Vector2i(95, 0), Vector2i(45, 3), Vector2i(95, 0), Vector2i(35, 10), Vector2i(35, 10)],
+	"right": [Vector2i(75, 3), Vector2i(50, 8), Vector2i(50, 8), Vector2i(100, 3), Vector2i(75, 9), Vector2i(85, 2), Vector2i(75, 9), Vector2i(35, 10), Vector2i(35, 10), Vector2i(75, 9)],
+	"left_switch": [Vector2i(75, 3), Vector2i(100, 10), Vector2i(50, 8), Vector2i(100, 3), Vector2i(70, 12), Vector2i(90, 4), Vector2i(50, 8), Vector2i(65, 3), Vector2i(65, 3), Vector2i(85, 5)],
+	"right_switch": [Vector2i(75, 3), Vector2i(50, 8), Vector2i(50, 8), Vector2i(100, 3), Vector2i(75, 9), Vector2i(90, 4), Vector2i(100, 10), Vector2i(75, 3), Vector2i(65, 3), Vector2i(85, 5)],
 }
 
 func _initialize(): call_deferred("run")

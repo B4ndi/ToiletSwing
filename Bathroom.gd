@@ -589,7 +589,7 @@ func pool_surface(center: Vector3, size: Vector2, depth: float):
 func register_plunge_surfaces():
 	for node in find_children("*", "MeshInstance3D", true, false):
 		var model := node as MeshInstance3D
-		if model.mesh == null or not model.visible or stall_backdrop.is_ancestor_of(model):
+		if model.mesh == null or model.has_meta("solid_fixture") or not model.visible or stall_backdrop.is_ancestor_of(model):
 			continue
 		# Solid geometry already has a collider. Decorative meshes get aim-only shapes.
 		if model.find_children("*", "StaticBody3D", false, false).size() > 0:

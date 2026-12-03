@@ -1,5 +1,8 @@
 extends "res://Bathroom.gd"
 
+const PIPE := preload("res://assets/props/overhead_pipe.glb")
+const SINK := preload("res://assets/props/sink.glb")
+const DRYER := preload("res://assets/props/hand_dryer.glb")
 const LENGTH := 600.0
 const FLOOR_HEIGHT := -16.0
 const CEILING_HEIGHT := 63.75
@@ -54,9 +57,11 @@ func build_room():
 		box(Vector3(0,(CEILING_HEIGHT + FLOOR_HEIGHT) / 2,z),Vector3(72,CEILING_HEIGHT - FLOOR_HEIGHT,1),WALL_TILE,"fixture")
 	# Shared launch and finish catches connect the two divided sections.
 	for depth in [28, 198, 265, 332, 507, 570]:
-		var beam := box(Vector3(0, 20, -depth), Vector3(13, 1, 8), HONEY, "floor")
-		beam.add_to_group("course_anchors")
-		if depth == 28: mark_first_beam(beam)
+		var anchor := mount_fixture(PIPE, Vector3(0, 20, -depth), Vector3(PI / 2, 0, 0), Vector3(0, 3.18, -1))
+		for x in [-5.55, 5.55]:
+			var bottom := anchor.position + Vector3(x, 6.55, 0)
+			conduit(bottom, Vector3(x, CEILING_HEIGHT, -depth), 0.58, METAL, true)
+		if depth == 28: mark_first_beam(anchor)
 	for span in [Vector2(55, 135), Vector2(367, 489)]:
 		box(Vector3(0, (CEILING_HEIGHT + FLOOR_HEIGHT) / 2, -(span.x + span.y) / 2),
 			Vector3(5, CEILING_HEIGHT - FLOOR_HEIGHT, span.y - span.x), ROOF, "fixture")
@@ -64,16 +69,40 @@ func build_room():
 			var small_target: bool = span.x == 367 and side == 1
 			var depths := [76, 134] if span.x == 55 else [385, 453]
 			for depth in depths:
-				var width := 7 if small_target else 12
-				box(Vector3(side * (9 if depth in [134, 385] else 14), 19, -depth), Vector3(width, 1, 10),
-					CORAL if small_target else CREAM, "floor").add_to_group("course_anchors")
+				var reach := 9.0 if depth in [134, 385] else 14.0
+				var pos := Vector3(side * reach, 19, -depth)
+				var counter_width := reach - 2.5 - (4.5 if small_target else 3.0)
+				box(Vector3(side * (2.5 + counter_width / 2), 21, -depth),
+					Vector3(counter_width, 1, 6), WALL_TILE, "fixture")
+				mount_fixture(DRYER if small_target else SINK, pos,
+					Vector3(0, side * PI / 2, 0), Vector3(-side * 2.0 if small_target else 0.0, -0.5, 0))
 			for depth in range(int(span.x) + 11, int(span.y), 19):
 				box(Vector3(side * 4, -5, -depth), Vector3(3, 22, 9), GREY, "fixture")
+
+func mount_fixture(scene: PackedScene, pos: Vector3, angles: Vector3, offset: Vector3) -> Node3D:
+	var anchor := Node3D.new()
+	add_child(anchor)
+	anchor.position = pos
+	anchor.add_to_group("course_anchors")
+	var model := scene.instantiate() as Node3D
+	anchor.add_child(model)
+	model.position = offset
+	model.rotation = angles
+	var body := StaticBody3D.new()
+	anchor.add_child(body)
+	body.add_to_group("floor")
+	for part_mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		part_mesh.set_meta("solid_fixture", true)
+		var collider := CollisionShape3D.new()
+		collider.shape = part_mesh.mesh.create_trimesh_shape()
+		body.add_child(collider)
+		collider.global_transform = part_mesh.global_transform
+	return anchor
 
 func mark_first_beam(first_beam: Node3D):
 	var mark := Label3D.new()
 	first_beam.add_child(mark)
-	mark.position = Vector3(0, -0.51, 3.95)
+	mark.position = Vector3(0, -0.6, 0.55)
 	mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	mark.text = "◎"
 	mark.font_size = 64
