@@ -483,8 +483,11 @@ func make_tool():
 	add_child(plunger)
 	# Local +Y follows the cup lip; the tether ties to the handle's base.
 	turned(plunger, Vector3.ZERO, [[0.004,-0.65],[0.028,-0.64],[0.031,-0.62],[0.031,-0.56],[0.022,-0.50],[0.022,-0.19],[0.028,-0.15]], Vector2.ONE, Color("#cd965b"), 14)
-	var rubber := Color("#77352d")
+	var rubber := Color("#983f34")
 	turned(plunger, Vector3.ZERO, [[0.026,-0.19],[0.044,-0.18],[0.049,-0.137],[0.081,-0.12],[0.109,-0.083],[0.132,-0.041],[0.147,-0.018],[0.15,0.0],[0.135,0.004],[0.12,-0.027],[0.096,-0.06],[0.048,-0.102],[0.004,-0.104]], Vector2.ONE, rubber, 20)
+	turned(plunger, Vector3.ZERO, [[0.024,-0.205],[0.036,-0.201],[0.036,-0.176],[0.026,-0.172]], Vector2.ONE, METAL, 12)
+	for i in range(5):
+		turned(plunger, Vector3(0, -0.49 + i * 0.021, 0), [[0.023,-0.009],[0.03,-0.006],[0.03,0.006],[0.023,0.009]], Vector2.ONE, Color("#be9865"), 12)
 	for i in range(3):
 		turned(plunger, Vector3(0, PLUNGER_KNOT + i * 0.012, 0),
 			[[0.029,-0.006],[0.037,-0.003],[0.037,0.003],[0.029,0.006]], Vector2.ONE, Color("#bba175"), 12)
@@ -495,7 +498,7 @@ func make_tool():
 		loop.outer_radius = 0.178
 		loop.rings = 14
 		loop.ring_segments = 5
-		part(coil,Vector3(0,0.029*i,0),loop,Color("#916743"))
+		part(coil,Vector3(0,0.029*i,0),loop,Color("#be9865"))
 	for key in silhouette: rest_pose[key] = silhouette[key].transform
 	arm_rest = silhouette["hand1"].transform
 
@@ -718,13 +721,17 @@ func _ready():
 	cable.bottom_radius = 0.044
 	cable.height = 1
 	rope.mesh = cable
-	rope.material_override = material(Color("#a5784b"))
+	var braid := ShaderMaterial.new()
+	braid.shader = preload("res://BraidedCord.gdshader")
+	rope.material_override = braid
 	add_child(rope)
 	rope.hide()
 	make_tool()
 	build_ui()
 	reset()
-	mode = "search"
+	mode = "pullback"
+	hud.text = ""
+	intro_camera(0.0)
 	panel.hide()
 	stall_backdrop.show()
 	plunger.position = spawn_point + RACK_OFFSET
@@ -1026,7 +1033,7 @@ func _unhandled_input(e: InputEvent):
 	if e is InputEventKey and e.pressed and e.keycode == KEY_R and mode == "play":
 		restart()
 		return
-	if mode in ["search", "pickup", "reveal"]:
+	if mode in ["pullback", "search", "pickup", "reveal"]:
 		if (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT):
 			ready_to_swing()
 		return
@@ -1139,6 +1146,17 @@ func end_run(won: bool, reason: String):
 	release()
 	show_card("ROLL SECURED!" if won else "WIPEOUT", reason, "Play again")
 
+func intro_camera(t: float):
+	var eye := goal + Vector3(5, 4.5, 14)
+	var end := spawn_point + Vector3(-0.12, 1, -1.83)
+	var u := smoothstep(0, 1, t)
+	camera.position = eye.lerp(end, u)
+	var lane := smoothstep(0, 0.10, u) * (1 - smoothstep(0.88, 1, u))
+	camera.position += Vector3(-21, 23, 0) * lane
+	var first := Basis.looking_at(eye.direction_to(goal), Vector3.UP).get_rotation_quaternion()
+	var last := Basis.looking_at(end.direction_to(spawn_point + Vector3(-0.16,0.68,0)), Vector3.UP).get_rotation_quaternion()
+	camera.quaternion = first.slerp(last, smoothstep(0.84, 1, u))
+
 func _physics_process(dt: float):
 	var wind_speed := smoothstep(4,24,player.velocity.length()) if mode == "play" else 0.0
 	wind.volume_db = lerpf(wind.volume_db, linear_to_db(maxf(0.0001, wind_speed*0.26)), 1-exp(-5*dt))
@@ -1155,6 +1173,13 @@ func _physics_process(dt: float):
 		camera.position = camera.position.lerp(eye,1-exp(-5*dt))
 		camera.look_at(target)
 		if clock>2.5: end_run(false,"The porcelain took the hit.")
+		return
+	if mode == "pullback":
+		clock += dt
+		intro_camera(clampf((clock - 0.85) / 3.1, 0, 1))
+		if clock >= 3.95:
+			mode = "search"
+			clock = 0
 		return
 	if mode == "search":
 		clock += dt

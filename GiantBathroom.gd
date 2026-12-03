@@ -44,17 +44,23 @@ func configure_environment(env: Environment):
 	add_child(window_light)
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 
+func dress_surface(panel: MeshInstance3D, surface: int):
+	var finish := ShaderMaterial.new()
+	finish.shader = preload("res://RoomFinish.gdshader")
+	finish.set_shader_parameter("surface", surface)
+	panel.material_override = finish
+
 func build_room():
 	var center := -LENGTH / 2
 	var room_length := LENGTH + 24
 	# The stall opens onto a short launch apron above the sunken course floor.
-	box(Vector3(0,-0.5,5), Vector3(72,1,14), Color("#688c89"),"break_floor")
-	box(Vector3(0,FLOOR_HEIGHT - 0.5,center),Vector3(72,1,room_length),Color("#688c89"),"break_floor")
-	box(Vector3(0,CEILING_HEIGHT + 0.5,center),Vector3(72,1,room_length),ROOF,"fixture")
+	dress_surface(box(Vector3(0,-0.5,5), Vector3(72,1,14), Color("#688c89"),"break_floor"), 0)
+	dress_surface(box(Vector3(0,FLOOR_HEIGHT - 0.5,center),Vector3(72,1,room_length),Color("#688c89"),"break_floor"), 0)
+	dress_surface(box(Vector3(0,CEILING_HEIGHT + 0.5,center),Vector3(72,1,room_length),ROOF,"fixture"), 2)
 	for x in [-36,36]:
-		box(Vector3(x,(CEILING_HEIGHT + FLOOR_HEIGHT) / 2,center),Vector3(1,CEILING_HEIGHT - FLOOR_HEIGHT,room_length),WALL_TILE,"fixture")
+		dress_surface(box(Vector3(x,(CEILING_HEIGHT + FLOOR_HEIGHT) / 2,center),Vector3(1,CEILING_HEIGHT - FLOOR_HEIGHT,room_length),WALL_TILE,"fixture"), 1)
 	for z in [12.0,-12-LENGTH]:
-		box(Vector3(0,(CEILING_HEIGHT + FLOOR_HEIGHT) / 2,z),Vector3(72,CEILING_HEIGHT - FLOOR_HEIGHT,1),WALL_TILE,"fixture")
+		dress_surface(box(Vector3(0,(CEILING_HEIGHT + FLOOR_HEIGHT) / 2,z),Vector3(72,CEILING_HEIGHT - FLOOR_HEIGHT,1),WALL_TILE,"fixture"), 1)
 	# Shared launch and finish catches connect the two divided sections.
 	for depth in [28, 198, 265, 332, 507, 570]:
 		var anchor := mount_fixture(PIPE, Vector3(0, 20, -depth), Vector3(PI / 2, 0, 0), Vector3(0, 3.18, -1))
@@ -74,6 +80,13 @@ func build_room():
 				var counter_width := reach - 2.5 - (4.5 if small_target else 3.0)
 				box(Vector3(side * (2.5 + counter_width / 2), 21, -depth),
 					Vector3(counter_width, 1, 6), WALL_TILE, "fixture")
+				if not small_target:
+					var pipe_base := Vector3(pos.x - side * 3.4, FLOOR_HEIGHT, pos.z)
+					var elbow := Vector3(pipe_base.x, pos.y - 2, pos.z)
+					var inlet := Vector3(pos.x - side * 1.7, pos.y - 0.2, pos.z)
+					conduit(pipe_base, elbow, 0.53, GREY, true)
+					conduit(elbow, inlet, 0.56, GREY, true)
+					conduit(pipe_base, pipe_base + Vector3.UP * 0.55, 0.82, METAL, true)
 				mount_fixture(DRYER if small_target else SINK, pos,
 					Vector3(0, side * PI / 2, 0), Vector3(-side * 2.0 if small_target else 0.0, -0.5, 0))
 			for depth in range(int(span.x) + 11, int(span.y), 19):
@@ -112,11 +125,23 @@ func mark_first_beam(first_beam: Node3D):
 func build_finish():
 	build_roll()
 	roll.scale = Vector3.ONE*3
-	var ring := TorusMesh.new()
-	ring.inner_radius = 10.4
-	ring.outer_radius = 11
-	part(self,goal,ring,IVORY).rotation.x = PI/2
-	box(Vector3(0,-0.09,goal.z),Vector3(29,0.2,21),GREY,"break_floor")
+	var pad := box(Vector3(0,-0.09,goal.z),Vector3(29,0.2,21),GREY,"break_floor") as MeshInstance3D
+	var slate := StandardMaterial3D.new()
+	slate.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	slate.albedo_color = Color("#485b70")
+	pad.material_override = slate
+	for pool in [true, false]:
+		var quad := QuadMesh.new()
+		quad.size = Vector2(23, 20) if pool else Vector2(13, 19)
+		var glow := part(self, Vector3(0, 0.06 if pool else 9.56, goal.z), quad, IVORY)
+		if pool: glow.rotation.x = -PI / 2
+		glow.set_meta("solid_fixture", true) # Light has no plunger collision.
+		glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var aura := ShaderMaterial.new()
+		aura.shader = preload("res://RollAura.gdshader")
+		aura.set_shader_parameter("pool", pool)
+		glow.material_override = aura
+
 
 func build_ui():
 	super.build_ui()
