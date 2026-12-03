@@ -48,8 +48,8 @@ func build_room():
 		box(Vector3(x,CEILING_HEIGHT / 2,center),Vector3(1,CEILING_HEIGHT,room_length),WALL_TILE,"fixture")
 	for z in [12.0,-12-LENGTH]:
 		box(Vector3(0,CEILING_HEIGHT / 2,z),Vector3(72,CEILING_HEIGHT,1),WALL_TILE,"fixture")
-	# Shared catches before, between and after the divided corridors.
-	for depth in [28, 46, 146, 161, 263, 282, 298]:
+	# Shared launch and finish catches bookend four catches inside the forks.
+	for depth in [28, 276]:
 		var beam := box(Vector3(0, 20, -depth), Vector3(13, 1, 8), HONEY, "floor")
 		beam.add_to_group("course_anchors")
 		if depth == 28: mark_first_beam(beam)
@@ -57,12 +57,12 @@ func build_room():
 		box(Vector3(0, CEILING_HEIGHT / 2, -(span.x + span.y) / 2),
 			Vector3(5, CEILING_HEIGHT, span.y - span.x), ROOF, "fixture")
 		for side in [-1, 1]:
-			var wide_gap: bool = span.x == 170 and side == 1
-			var spacing := 27 if wide_gap else 20
-			for depth in range(int(span.x), int(span.y) + 2, spacing):
-				var width := 7 if wide_gap else 12
-				box(Vector3(side * 14, 19, -depth), Vector3(width, 1, 10),
-					CORAL if wide_gap else CREAM, "floor").add_to_group("course_anchors")
+			var small_target: bool = span.x == 170 and side == 1
+			var depths := [76, 134] if span.x == 55 else [171, 223]
+			for depth in depths:
+				var width := 7 if small_target else 12
+				box(Vector3(side * (9 if depth in [134, 171] else 14), 19, -depth), Vector3(width, 1, 10),
+					CORAL if small_target else CREAM, "floor").add_to_group("course_anchors")
 			for depth in range(int(span.x) + 11, int(span.y), 19):
 				box(Vector3(side * 4, 3, -depth), Vector3(3, 6, 9), GREY, "fixture")
 
