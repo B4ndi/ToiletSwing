@@ -118,11 +118,11 @@ func follow(game, weight: float):
 	yaw += clampf(corner * (1.0 - exp(-7.0 * dt)), -dt * 2.6, dt * 2.6)
 	# Keep steering in the travel frame. Only the view favors the roll.
 	camera_velocity = flat if snap else camera_velocity.lerp(flat, 1.0 - exp(-4.5 * dt))
-	if active and camera_velocity.length() > 3.0:
-		var view_direction := camera_velocity.normalized()
+	if active:
+		var view_direction := camera_velocity.limit_length(6.0) / 6.0
 		var to_goal := Vector2(game.goal.x - origin.x, game.goal.z - origin.z)
 		if not game.roll_secured:
-			view_direction += to_goal.limit_length(1.0) * 0.13
+			view_direction += to_goal.limit_length(1.0) * 1.5
 		var view_turn := angle_difference(view_yaw, atan2(-view_direction.x, -view_direction.y))
 		view_yaw += clampf(view_turn * (1.0 - exp(-7.0 * dt)), -dt * 2.6, dt * 2.6)
 	var forward := Vector3.FORWARD.rotated(Vector3.UP, view_yaw)
@@ -156,7 +156,7 @@ func follow(game, weight: float):
 	clear_foreground(game, dt)
 	var look := origin + Vector3.UP * 2.6 + forward * 4.8
 	if active:
-		look += (predicted - origin).limit_length(12) * 0.16 + pace.limit_length(28) * 0.24
+		look += (predicted - origin).limit_length(12) * 0.16 + pace.limit_length(28) * 0.12
 		if game.attached: look += (game.anchor - origin).limit_length(12) * 0.06
 		if state == "Spectacle": look += (target - origin).limit_length(16) * 0.16
 	focus = look if snap else focus.lerp(look, 1 - exp(-9 * dt))
