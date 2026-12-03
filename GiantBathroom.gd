@@ -3,7 +3,11 @@ extends "res://Bathroom.gd"
 const PIPE := preload("res://assets/props/overhead_pipe.glb")
 const SINK := preload("res://assets/props/sink.glb")
 const DRYER := preload("res://assets/props/hand_dryer.glb")
-const ROOM_WIDTH := 100.0
+# A 12 m sink represents a 0.6 m basin at the bathroom fixture scale.
+const FIXTURE_SCALE := 20.0
+const STALL_DEPTH := 1.6 * FIXTURE_SCALE
+const STALL_FRONT := 36.5
+const ROOM_WIDTH := 2.0 * (STALL_FRONT + STALL_DEPTH + 0.5)
 const LENGTH := 600.0
 const FLOOR_HEIGHT := -16.0
 const CEILING_HEIGHT := 63.75
@@ -100,18 +104,23 @@ func build_room():
 
 # Doors and partitions occupy only the new recess beyond the original 72 m hall.
 func build_outer_stalls(side: int, z: float):
-	var front := (ROOM_WIDTH / 2 - 13.5) * side
+	var front := STALL_FRONT * side
+	var divider_height := 1.9 * FIXTURE_SCALE
+	var bay_width := 1.05 * FIXTURE_SCALE
+	var door_width := 0.96 * FIXTURE_SCALE
 	var paint := Color("#50787b")
 	for i in range(4):
-		box(Vector3(front + 6.5 * side, FLOOR_HEIGHT + 9, z - 11 * i),
-			Vector3(13, 18, 0.45), paint, "fixture")
+		var divider_z := z - bay_width * i
+		box(Vector3(front + STALL_DEPTH * 0.5 * side, FLOOR_HEIGHT + divider_height * 0.5, divider_z),
+			Vector3(STALL_DEPTH, divider_height, 0.035 * FIXTURE_SCALE), paint, "fixture")
 		if i == 3: break
-		var hinge := Vector3(front, FLOOR_HEIGHT + 9.2, z - 11 * i - 0.65)
+		var hinge := Vector3(front, FLOOR_HEIGHT + FIXTURE_SCALE, divider_z - (bay_width - door_width) * 0.5)
 		var angle := -side * 0.9 if i == 1 else 0.0
-		var door := box(hinge + Vector3(0, 0, -4.85).rotated(Vector3.UP, angle),
-			Vector3(0.4, 15.6, 9.7), Color("#698e90"), "fixture")
+		var door := box(hinge + Vector3(0, 0, -door_width * 0.5).rotated(Vector3.UP, angle),
+			Vector3(0.035, 1.65, 0.96) * FIXTURE_SCALE, Color("#698e90"), "fixture")
 		door.rotation.y = angle
-		box(Vector3(-side * 0.28, 0, -3.6), Vector3(0.24, 1.25, 0.42), METAL, "", door)
+		box(Vector3(-side * 0.028, 0, -0.38) * FIXTURE_SCALE,
+			Vector3(0.024, 0.115, 0.04) * FIXTURE_SCALE, METAL, "", door)
 
 func mount_fixture(scene: PackedScene, pos: Vector3, angles: Vector3, offset: Vector3) -> Node3D:
 	var anchor := Node3D.new()
