@@ -1,6 +1,7 @@
 extends "res://Bathroom.gd"
 
-const LENGTH := 300.0
+const LENGTH := 600.0
+const FLOOR_HEIGHT := -16.0
 const CEILING_HEIGHT := 63.75
 const PROGRESS := "user://level1_controls.cfg"
 const ATTACH := "Touch the spot you want to attach to."
@@ -23,10 +24,11 @@ func _ready():
 	goal = Vector3(0,6,-LENGTH)
 	landing_mark = goal
 	course_label = "GIANT PUBLIC BATHROOM"
+	fall_limit = FLOOR_HEIGHT - 4
 	free_swing = true
 	launch_tutorial = false
 	super._ready()
-	camera.far = 450
+	camera.far = LENGTH + 100
 
 func configure_environment(env: Environment):
 	env.ambient_light_color = Color("#c9deeb")
@@ -42,29 +44,31 @@ func configure_environment(env: Environment):
 func build_room():
 	var center := -LENGTH / 2
 	var room_length := LENGTH + 24
-	box(Vector3(0,-0.5,center),Vector3(72,1,room_length),Color("#688c89"),"floor")
+	# The stall opens onto a short launch apron above the sunken course floor.
+	box(Vector3(0,-0.5,5), Vector3(72,1,14), Color("#688c89"),"break_floor")
+	box(Vector3(0,FLOOR_HEIGHT - 0.5,center),Vector3(72,1,room_length),Color("#688c89"),"break_floor")
 	box(Vector3(0,CEILING_HEIGHT + 0.5,center),Vector3(72,1,room_length),ROOF,"fixture")
 	for x in [-36,36]:
-		box(Vector3(x,CEILING_HEIGHT / 2,center),Vector3(1,CEILING_HEIGHT,room_length),WALL_TILE,"fixture")
+		box(Vector3(x,(CEILING_HEIGHT + FLOOR_HEIGHT) / 2,center),Vector3(1,CEILING_HEIGHT - FLOOR_HEIGHT,room_length),WALL_TILE,"fixture")
 	for z in [12.0,-12-LENGTH]:
-		box(Vector3(0,CEILING_HEIGHT / 2,z),Vector3(72,CEILING_HEIGHT,1),WALL_TILE,"fixture")
-	# Shared launch and finish catches bookend four catches inside the forks.
-	for depth in [28, 276]:
+		box(Vector3(0,(CEILING_HEIGHT + FLOOR_HEIGHT) / 2,z),Vector3(72,CEILING_HEIGHT - FLOOR_HEIGHT,1),WALL_TILE,"fixture")
+	# Shared launch and finish catches connect the two divided sections.
+	for depth in [28, 198, 265, 332, 507, 570]:
 		var beam := box(Vector3(0, 20, -depth), Vector3(13, 1, 8), HONEY, "floor")
 		beam.add_to_group("course_anchors")
 		if depth == 28: mark_first_beam(beam)
-	for span in [Vector2(55, 135), Vector2(170, 250)]:
-		box(Vector3(0, CEILING_HEIGHT / 2, -(span.x + span.y) / 2),
-			Vector3(5, CEILING_HEIGHT, span.y - span.x), ROOF, "fixture")
+	for span in [Vector2(55, 135), Vector2(367, 489)]:
+		box(Vector3(0, (CEILING_HEIGHT + FLOOR_HEIGHT) / 2, -(span.x + span.y) / 2),
+			Vector3(5, CEILING_HEIGHT - FLOOR_HEIGHT, span.y - span.x), ROOF, "fixture")
 		for side in [-1, 1]:
-			var small_target: bool = span.x == 170 and side == 1
-			var depths := [76, 134] if span.x == 55 else [171, 223]
+			var small_target: bool = span.x == 367 and side == 1
+			var depths := [76, 134] if span.x == 55 else [385, 453]
 			for depth in depths:
 				var width := 7 if small_target else 12
-				box(Vector3(side * (9 if depth in [134, 171] else 14), 19, -depth), Vector3(width, 1, 10),
+				box(Vector3(side * (9 if depth in [134, 385] else 14), 19, -depth), Vector3(width, 1, 10),
 					CORAL if small_target else CREAM, "floor").add_to_group("course_anchors")
 			for depth in range(int(span.x) + 11, int(span.y), 19):
-				box(Vector3(side * 4, 3, -depth), Vector3(3, 6, 9), GREY, "fixture")
+				box(Vector3(side * 4, -5, -depth), Vector3(3, 22, 9), GREY, "fixture")
 
 func mark_first_beam(first_beam: Node3D):
 	var mark := Label3D.new()
@@ -83,7 +87,7 @@ func build_finish():
 	ring.inner_radius = 10.4
 	ring.outer_radius = 11
 	part(self,goal,ring,IVORY).rotation.x = PI/2
-	box(Vector3(0,-0.09,goal.z),Vector3(29,0.2,21),GREY,"floor")
+	box(Vector3(0,-0.09,goal.z),Vector3(29,0.2,21),GREY,"break_floor")
 
 func build_ui():
 	super.build_ui()

@@ -23,6 +23,7 @@ var launch_tutorial := true
 var free_swing := false
 var roll_secured := false
 var chained_swings := 0
+var fall_limit := -12.0
 var dry_landing := false
 var tutorial_step: int
 var stall_backdrop: Node3D
@@ -1259,6 +1260,9 @@ func _physics_process(dt: float):
 	var impact := player.move_and_collide(player.velocity*dt)
 	if impact:
 		var body := impact.get_collider() as Node3D
+		if body.is_in_group("break_floor"):
+			crash(impact.get_normal())
+			return
 		if body.is_in_group("water"):
 			crash(impact.get_normal(), body.get_meta("pool_bounds"))
 			return
@@ -1321,7 +1325,7 @@ func _physics_process(dt: float):
 		reset()
 		ready_to_swing()
 		return
-	if (not free_swing and (stall_time > 1.6 or player.position.z > 5.0)) or player.position.y < -12.0:
+	if (not free_swing and (stall_time > 1.6 or player.position.z > 5.0)) or player.position.y < fall_limit:
 		end_run(false,"Out of momentum. Try a fresh anchor just before the top of your arc.")
 		return
 	if attached:

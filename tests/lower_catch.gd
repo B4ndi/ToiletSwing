@@ -12,10 +12,10 @@ func run():
 	game.begin()
 	game.learned = 2
 	game.lesson = ""
-	game.player.position = Vector3(26, 15, -100)
+	game.player.position = Vector3(26, game.FLOOR_HEIGHT + 15, -100)
 	game.player.velocity = Vector3.FORWARD * 27
 	game.camera.position = game.player.position + Vector3(0, 4, 6)
-	var target := Vector3(26, 0, -142)
+	var target := Vector3(26, game.FLOOR_HEIGHT, -142)
 	game.camera.look_at(target)
 	var tap: Vector2 = game.camera.unproject_position(target)
 	var direct: Dictionary = game.aim_hit(tap)
@@ -30,4 +30,17 @@ func run():
 		quit(1)
 		return
 	print("Lower floor caught at ", game.length_now, " m, forward speed ", -game.player.velocity.z)
+	# A held line must not protect the rider on impact with the room floor.
+	game.player.position = Vector3(26, game.FLOOR_HEIGHT + 1, -142)
+	game.player.velocity = Vector3.DOWN * 12
+	for i in 10: await physics_frame
+	if game.mode != "crash" or game.attached:
+		push_error("Floor impact did not break the rider and rope")
+		quit(1)
+		return
+	for i in 45: await physics_frame
+	if game.mode != "play" or not game.waiting_for_first_shot:
+		push_error("Floor impact did not reset the launch")
+		quit(1)
+		return
 	quit()
