@@ -42,6 +42,18 @@ func run():
 	g.player.position=Vector3(g.ROOM_WIDTH / 2 - 1,7,-200)
 	g.player.velocity=Vector3(20,0,0)
 	for i in 45: await physics_frame
-	ok=ok and g.mode=="play" and g.player.position==start and g.lesson==""
+	ok=ok and g.mode=="crash"
+	# Wipeouts intentionally give the ragdoll time to play before offering Retry.
+	for i in 210: await physics_frame
+	ok=ok and g.mode=="end" and g.menu.page=="Wipeout"
+	var retry: Button
+	for candidate in g.menu.column.find_children("*", "Button", true, false):
+		if candidate.text=="Try again":
+			retry=candidate
+			break
+	if retry: retry.pressed.emit()
+	else: ok=false
+	await physics_frame
+	ok=ok and g.mode=="play" and g.player.position==start and g.lesson=="" and g.rider.visible and g.player.collision_layer==1
 	print("Restart and tutorial check. Initial progress ",initial," passed ",ok)
 	quit(0 if ok else 1)

@@ -300,6 +300,7 @@ func build_room():
 	for span in [Vector2(55, 135), Vector2(367, 489)]:
 		dress_surface(box(Vector3(0, (CEILING_HEIGHT + FLOOR_HEIGHT) / 2, -(span.x + span.y) / 2),
 			Vector3(5, CEILING_HEIGHT - FLOOR_HEIGHT, span.y - span.x), WALL_TILE, "fixture"), 1)
+		mark_fork_face(-span.x)
 		for side in [-1, 1]:
 			var small_target: bool = span.x == 367 and side == 1
 			var depths := [76, 134] if span.x == 55 else [385, 453]
@@ -322,6 +323,24 @@ func build_room():
 					Vector3(0, side * PI / 2, 0), Vector3(-side * 2.0 if small_target else 0.0, -0.5, 0))
 			for depth in range(int(span.x) + 11, int(span.y), 19):
 				box(Vector3(side * 4, -5, -depth), Vector3(3, 22, 9), GREY, "fixture")
+
+# Thin enamel bands read as signs mounted on the divider, not new catch faces.
+# They are kept flush so the visible route and its collision still agree.
+func bathroom_trim(pos: Vector3, bounds: Vector3, tint: Color) -> MeshInstance3D:
+	var mesh := BoxMesh.new()
+	mesh.size = bounds
+	var trim := part(self, pos, mesh, tint)
+	trim.set_meta("solid_fixture", true) # Render only: no additional aim collider.
+	trim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return trim
+
+func mark_fork_face(z: float):
+	for side in [-1, 1]:
+		var enamel := Color("#b1d4cc") if side == -1 else Color("#dc9c87")
+		var inset := Color("#447773") if side == -1 else Color("#94594e")
+		bathroom_trim(Vector3(side * 1.76, 16, z + 0.032), Vector3(0.97, 9.2, 0.064), inset)
+		bathroom_trim(Vector3(side * 1.76, 16, z + 0.073), Vector3(0.44, 8.65, 0.035), enamel)
+		bathroom_trim(Vector3(side * 2.523, 16, z - 7.0), Vector3(0.046, 1.25, 14.0), enamel)
 
 # Doors and partitions occupy only the new recess beyond the original 72 m hall.
 func build_outer_stalls(side: int, z: float):
@@ -374,9 +393,20 @@ func mark_first_beam(first_beam: Node3D):
 	mark.pixel_size = 0.014
 
 func build_finish():
+	# Set the roll against a framed enamel field on the existing end wall.
+	# This distinguishes the goal from the tiled hall without touching its catch volume.
+	var rear_wall := -LENGTH - 11.5
+	var field := Color("#345e64")
+	var border := Color("#c7b78c")
+	bathroom_trim(Vector3(0, 8.5, rear_wall + 0.034), Vector3(33, 26, 0.068), field)
+	for x in [-16.5, 16.5]:
+		bathroom_trim(Vector3(x, 8.5, rear_wall + 0.079), Vector3(1.45, 27.35, 0.039), border)
+	for y in [-4.5, 21.5]:
+		bathroom_trim(Vector3(0, y, rear_wall + 0.079), Vector3(31.55, 1.35, 0.039), border)
+	bathroom_trim(Vector3(0, 20.32, rear_wall + 0.085), Vector3(31.55, 0.38, 0.043), Color("#88b5a9"))
 	build_roll()
 	roll.scale = Vector3.ONE*3
-	var pad := box(Vector3(0,-0.09,goal.z),Vector3(29,0.2,21),GREY,"break_floor") as MeshInstance3D
+	var pad := box(Vector3(0,-0.09,goal.z),Vector3(29,0.2,21),GREY,"finish_pad") as MeshInstance3D
 	var slate := StandardMaterial3D.new()
 	slate.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	slate.albedo_color = Color("#485b70")
@@ -590,6 +620,5 @@ func _physics_process(dt: float):
 	if mode=="play" and lesson!="": return
 	var before:=player.position
 	super._physics_process(dt)
-	if mode=="play" and not roll_secured and not before.is_equal_approx(player.position):
-		if Geometry3D.get_closest_point_to_segment(goal,before,player.position).distance_to(goal)<=11:
-			collect_roll()
+	if mode=="play" and crossed_free_swing_goal(before, player.position):
+		collect_roll()

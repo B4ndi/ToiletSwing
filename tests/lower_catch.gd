@@ -38,9 +38,25 @@ func run():
 		push_error("Floor impact did not break the rider and rope")
 		quit(1)
 		return
-	for i in 45: await physics_frame
-	if game.mode != "play" or not game.waiting_for_first_shot:
-		push_error("Floor impact did not reset the launch")
+	# Keep the normal ragdoll interval before using the real Wipeout action.
+	for i in 210: await physics_frame
+	if game.mode != "end" or game.menu.page != "Wipeout":
+		push_error("Floor impact did not reach Wipeout")
+		quit(1)
+		return
+	var retry: Button
+	for candidate in game.menu.column.find_children("*", "Button", true, false):
+		if candidate.text == "Try again":
+			retry = candidate
+			break
+	if not retry:
+		push_error("Wipeout did not offer Try again")
+		quit(1)
+		return
+	retry.pressed.emit()
+	await physics_frame
+	if game.mode != "play" or not game.waiting_for_first_shot or not game.player.position.is_equal_approx(game.spawn_point) or not game.rider.visible or game.player.collision_layer != 1:
+		push_error("Try again did not reset to a playable launch")
 		quit(1)
 		return
 	quit()

@@ -103,6 +103,7 @@ func box(pos: Vector3, size: Vector3, color: Color, kind := "", parent: Node3D =
 	if kind != "":
 		var body := StaticBody3D.new()
 		body.add_to_group(kind)
+		if kind == "finish_pad": body.add_to_group("break_floor")
 		if kind == "start_stall": body.collision_layer = START_STALL_LAYER
 		if kind == "water": body.collision_layer = WATER_LAYER
 		n.add_child(body)
@@ -1177,6 +1178,10 @@ func ride_contact(_surface: Node3D, _normal: Vector3) -> bool:
 func uses_landing_goal() -> bool:
 	return true
 
+func crossed_free_swing_goal(from: Vector3, to: Vector3) -> bool:
+	return not uses_landing_goal() and not roll_secured and not from.is_equal_approx(to) \
+		and Geometry3D.get_closest_point_to_segment(goal, from, to).distance_to(goal) <= 11.0
+
 func collect_roll():
 	touchdown_from = player.position
 	touchdown_at = Vector3(goal.x, 0.37, goal.z) if not uses_landing_goal() else player.position
@@ -1341,10 +1346,17 @@ func _physics_process(dt: float):
 		if local_up.length_squared() > 0.001:
 			pose = Quaternion(Vector3.UP, local_up.normalized())
 	rider.quaternion = rider.quaternion.slerp(pose, 1.0 - exp(-dt * (19.0 if attached else 6.0)))
+	var before_move := player.position
 	var impact := player.move_and_collide(player.velocity*dt)
 	if impact:
 		var body := impact.get_collider() as Node3D
 		if body.is_in_group("break_floor"):
+			# A valid capture on the last part of the actual path wins even if
+			# it coincides with top contact on the finish pad. Other crashes stay.
+			if body.is_in_group("finish_pad") and impact.get_normal().y > 0.65 \
+				and crossed_free_swing_goal(before_move, player.position):
+				collect_roll()
+				return
 			crash(impact.get_normal())
 			return
 		if body.is_in_group("water"):

@@ -7,6 +7,14 @@ const INK := Color("#533326")
 const PINK := Color("#cb3378")
 const GREEN := Color("#428442")
 const TEAL := Color("#265665")
+const PLAYTEST_LEVELS := [
+	{"slot": 3, "key": "level3", "title": "Crane Yard", "scene": "res://CraneYard.tscn",
+	 "hook": "Climb the booms, then send it over the yard.", "card": Color("#f6d8a0"), "edge": Color("#a76024")},
+	{"slot": 4, "key": "level4", "title": "Cruise Ship", "scene": "res://CruiseShip.tscn",
+	 "hook": "Sweep the decks and swing out past the funnel.", "card": Color("#c4e3ed"), "edge": Color("#356c99")},
+	{"slot": 5, "key": "level5", "title": "Shopping Atrium", "scene": "res://ShoppingAtrium.tscn",
+	 "hook": "Cross the open atrium, balcony by balcony.", "card": Color("#f2dfcf"), "edge": Color("#9b5b83")},
+]
 var game
 var page := "Levels"
 var column: VBoxContainer
@@ -134,6 +142,33 @@ func toilet_preview(parent: Control, key: String):
 	camera.size = 1.55
 	camera.current = true
 
+func launch_playtest_level(scene_path: String, key: String):
+	if game.level_key() == key:
+		game.launch_level()
+		return
+	if not ResourceLoader.exists(scene_path):
+		return
+	var tree := get_tree()
+	tree.set_meta("launch_selected_level", true)
+	if tree.change_scene_to_file(scene_path) != OK:
+		tree.remove_meta("launch_selected_level")
+
+
+func add_playtest_cards():
+	for entry: Dictionary in PLAYTEST_LEVELS:
+		var path: String = entry.scene
+		if not ResourceLoader.exists(path):
+			continue
+		var c := card(column, entry.card, entry.edge)
+		label_on(c, "✦  LEVEL %d  ·  PLAYTEST  ✦" % entry.slot, 16, entry.edge.darkened(0.25))
+		label_on(c, entry.title, 25, INK)
+		var hook := label_on(c, entry.hook, 18, INK)
+		hook.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var callback := launch_playtest_level.bind(path, String(entry.key))
+		var play := action(c, "Playtest " + String(entry.title), GREEN, callback)
+		play.custom_minimum_size.y = 44
+
+
 func show_page(tab: String):
 	previous_scroll = scroller.scroll_vertical if tab == page and is_instance_valid(scroller) else 0
 	page = tab
@@ -194,11 +229,13 @@ func show_page(tab: String):
 			var water := card(column,Color("#b6e7e1"),Color("#318c9b"))
 			label_on(water,"✦  LEVEL 2  ✦",16,Color("#17727b"))
 			label_on(water,"Water Park",25,INK)
-			label_on(water,"840 m  ·  Course prototype",18,INK)
+			var water_hook := label_on(water,"840 m  ·  Long swings under crossing slides",18,INK)
+			water_hook.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			if game.level_key() == "level2":
 				action(water,"Play level",GREEN,game.launch_level)
 			else:
 				action(water,"Play level",GREEN,game.launch_water_park)
+			add_playtest_cards()
 		"Skins":
 			label_on(column,"✦  SHITTER SKINS  ✦",30,CREAM)
 			for key in game.COLOURS:
@@ -277,7 +314,10 @@ func show_page(tab: String):
 				if game.first_bonus: label_on(c,"◆  +1 Pearl · First clear",18,INK)
 				label_on(c,"Personal best   %.2f s" % (game.best_ms/1000.0),16,INK)
 			else: label_on(c,"Reward could not be saved",16,INK)
-			action(c,"Play again",GREEN,game.restart)
+			var bathroom_victory: bool = game.level_key() == "level1"
+			if bathroom_victory:
+				action(c,"Next: Water Park",GREEN,game.launch_water_park)
+			action(c,"Play again",TEAL if bathroom_victory else GREEN,game.restart)
 			action(c,"Levels",TEAL,game.open_levels)
 	if not victory:
 		var nav := HBoxContainer.new()

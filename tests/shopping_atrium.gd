@@ -1,0 +1,85 @@
+extends SceneTree
+# Scripted mobile input, not a teleport or a simulated physics model.
+# Run with a clean XDG_DATA_HOME when validating progression.
+const LOW := ["EntranceCanopy", "EastArcade", "SkybridgeLow", "WestArcade", "EastBalcony", "WestBalcony", "FinishCanopy"]
+const HIGH := ["EntranceCanopy", "EastArcade", "SkybridgeHigh", "WestArcade", "EastBalcony", "WestBalcony", "FinishCanopy"]
+const LOW_TAPE := [Vector2(75, 3), Vector2(65, 6), Vector2(60, 6), Vector2(60, 5), Vector2(60, 6), Vector2(65, 5), Vector2(91, 8)]
+const HIGH_TAPE := [Vector2(75, 3), Vector2(65, 6), Vector2(72, 7), Vector2(60, 5), Vector2(60, 6), Vector2(65, 5), Vector2(91, 8)]
+
+func _initialize(): call_deferred("run")
+
+func run():
+	root.size = Vector2i(390,844)
+	change_scene_to_file("res://ShoppingAtrium.tscn")
+	await scene_changed
+	await physics_frame
+	var game = current_scene
+	var high := "--high" in OS.get_cmdline_user_args()
+	var early := "--early" in OS.get_cmdline_user_args()
+	var route := HIGH if high else LOW
+	var tape := HIGH_TAPE if high else LOW_TAPE
+	var checks: Array[String] = []
+	game.learned = 2
+	game.ready_to_swing()
+	if game.title.text != "Shopping Atrium" or "233 m" not in game.detail.text:
+		checks.append("wrong ready card")
+	game.begin()
+	var initial: Vector3 = game.player.position
+	for i in 12: await physics_frame
+	if game.player.position != initial or not game.player.velocity.is_zero_approx():
+		checks.append("first shot did not wait for player")
+	var catches := 0
+	var escaped_catches := 0
+	for tick in range(2900):
+		await physics_frame
+		var p: Vector3 = game.player.position
+		if game.roll_secured:
+			if catches != route.size():
+				checks.append("won without prescribed route")
+			print("Shopping Atrium ", "high" if high else ("low-early" if early else "low"), " WIN ", catches, " catches ", float(tick) / 60, " s")
+			break
+		if game.mode == "crash" or game.mode == "end": break
+		var target: Vector3 = game.CATCHES[route[catches]] if catches < route.size() else game.goal
+		if game.attached:
+			var controls: Vector2 = tape[catches - 1]
+			if early and catches == 2: controls.y -= 4.0
+			var steer := clampf((target.x-p.x)*3-game.player.velocity.x*6,-70,70)
+			game.pointer_move(Vector2(game.touch_start+steer,game.touch_height+controls.x),0)
+			if p.z < game.anchor.z-controls.y or game.shot_time>3.8:
+				if "--trace" in OS.get_cmdline_user_args(): print("RELEASE ",route[catches-1],": ",p," velocity ",game.player.velocity)
+				game.pointer_up(0,false)
+		elif catches < route.size():
+			var tap := find_tap(game, route[catches], target)
+			if tap.is_finite():
+				game.pointer_down(tap,0)
+				if game.attached:
+					if "--trace" in OS.get_cmdline_user_args(): print("CATCH ",route[catches],": ",p," len ",game.length_now," target ",game.anchor)
+					if catches == 0 and (game.length_now < 29 or game.length_now > 36):
+						checks.append("opening grip is outside normal reach band")
+					catches += 1
+				else:
+					escaped_catches += 1
+					game.pointer_up(0,false)
+	if not game.roll_secured:
+		checks.append("failed %s at %s after %d catches; %d rejected taps" % [game.mode,game.player.position,catches,escaped_catches])
+	else:
+		for i in range(150):
+			await physics_frame
+			if game.mode == "end": break
+		if game.mode != "end": checks.append("victory card did not appear")
+		game.restart()
+		if game.mode != "play" or game.attached or game.roll_secured or game.player.position != initial:
+			checks.append("restart did not restore original playable state")
+	for issue in checks: push_error(issue)
+	quit(0 if checks.is_empty() else 1)
+
+func find_tap(game, name_of_mesh: String, target: Vector3) -> Vector2:
+	for x in [0.0, -1.8, 1.8, -3.5, 3.5]:
+		for z in [0.0, -1.3, 1.3]:
+			var s := target + Vector3(x, -0.72, z)
+			if not game.camera.is_position_in_frustum(s): continue
+			var picture: Vector2 = game.camera.unproject_position(s)
+			var hit: Dictionary = game.aim_hit(picture)
+			if game.reachable_hit(hit) and hit.collider.get_parent().name == name_of_mesh:
+				return picture
+	return Vector2.INF
