@@ -150,14 +150,14 @@ func show_page(tab: String):
 			var career := ConfigFile.new()
 			career.load(game.CAREER)
 			var bathroom_best: int = game.best_ms if game.level_key() == "level1" else career.get_value("level1", "best_ms", 0)
-			var rating: int = game.stars_for_time(bathroom_best) if bathroom_best > 0 else 0
+			var rating: int = (3 if bathroom_best <= game.GOLD_MS else (2 if bathroom_best <= game.SILVER_MS else 1)) if bathroom_best > 0 else 0
 			label_on(c,"★".repeat(rating)+"☆".repeat(3-rating),29,Color("#99591e"))
 			label_on(c,"Best   %.2f s" % (bathroom_best/1000.0) if rating else "First clear   ◆ 1 Pearl",18,INK)
 			action(c,"Play level",GREEN,game.launch_bathroom)
 			var water := card(column,Color("#b6e7e1"),Color("#318c9b"))
 			label_on(water,"✦  LEVEL 2  ✦",16,Color("#17727b"))
 			label_on(water,"Water Park",25,INK)
-			label_on(water,"400 m  ·  Course prototype",18,INK)
+			label_on(water,"840 m  ·  Course prototype",18,INK)
 			if game.level_key() == "level2":
 				action(water,"Play level",GREEN,game.launch_level)
 			else:
