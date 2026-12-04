@@ -1,5 +1,7 @@
 extends "res://GiantBathroom.gd"
 
+const Shore := preload("res://ParkScenery.gd")
+
 var slide_shortcut: Node3D
 
 
@@ -66,18 +68,12 @@ func course_distance() -> float:
 func build_room():
 	course_label = "WATER PARK"
 	spawn_point.y += 4.0
-	pool_surface(Vector3(120, -15, -140), Vector2(380, 420), 2.0)
-	box(Vector3(120, -16.5, -140), Vector3(380, 1, 420), Color("#389aab"), "break_floor")
+	var basin := Shore.pool_outline()
+	build_curved_basin(basin)
 	var apron := box(Vector3(0, -6, 4), Vector3(30, 20, 18), Color("#e2cfaa"), "break_floor") as MeshInstance3D
 	apron.material_override = park_matte(Color("#baa68b"))
-	# Existing solid bodies now read as the island's retaining wall and the
-	# smaller turnaround lookout. Their original collision and aim stay put.
-	var plinth := box(Vector3(120, 7, -110), Vector3(56, 46, 260), Color("#8bacc1"), "fixture") as MeshInstance3D
-	plinth.material_override = park_matte(Color("#a3947d"))
-	# The turnaround splits around a simple obstacle, then the routes rejoin.
-	var divide := box(Vector3(120, 7, -300), Vector3(48, 46, 24), Color("#7093aa"), "fixture") as MeshInstance3D
-	divide.material_override = park_matte(Color("#968c75"))
-	paint_park_structure()
+	build_curved_island(Shore.island_outline(), Color("#a3947d"), "Promenade island")
+	build_curved_island(Shore.lookout_outline(), Color("#968c75"), "Turn lookout")
 	build_slide_tower()
 	# Tall fixtures are spaced for larger swings along each leg and both forks.
 	var fixtures := [
@@ -101,7 +97,7 @@ func build_room():
 	for fixture in fixtures:
 		build_park_fixture(fixture[0], fixture[1])
 	# Perimeter scenery is visual only; do not register aim or physics surfaces.
-	preload("res://ParkScenery.gd").build(self)
+	Shore.build(self)
 
 func build_park_fixture(origin: Vector3, kind: String):
 	var teal := Color("#53938d")
@@ -164,24 +160,90 @@ func build_park_fixture(origin: Vector3, kind: String):
 		for side in [-1, 1]:
 			conduit(origin + Vector3(side * 5, 25, 0), origin + Vector3(0, 32, 0), 0.8, coral, true)
 
-func paint_park_structure():
-	# Recessed lines and cool caps make the warm stone read as a retaining wall.
-	var trim := Color("#50716e")
-	var split_inside := Color("#7e9f90")
-	var split_outside := Color("#b37e6b")
-	for side in [-1.0, 1.0]:
-		park_trim_box(Vector3(120 + side * 28.03, 28.2, -110), Vector3(0.08, 1.35, 255), trim)
-		for z in [-214.0, -178.0, -142.0, -106.0, -70.0, -34.0, 2.0]:
-			park_trim_box(Vector3(120 + side * 28.04, 8.0, z), Vector3(0.10, 36, 0.36), Color("#8b806c"))
-		park_trim_box(Vector3(120 + side * 24.04, 27.5, -300), Vector3(0.1, 1.4, 22), trim)
-		var side_colour := split_inside if side > 0 else split_outside
-		# These are painted into existing island faces, not new obstacles or catches.
-		park_trim_box(Vector3(120, 27.5, -300 + side * 12.04), Vector3(46, 1.4, 0.1), side_colour)
-		for x in [106.0, 120.0, 134.0]:
-			var slash := park_trim_box(Vector3(x, 24.3, -300 + side * 12.05),
-				Vector3(3.5, 0.5, 0.12), side_colour)
-			slash.rotation.z = side * 0.37
-	park_trim_box(Vector3(120, 28.2, -240.03), Vector3(54, 1.35, 0.08), trim)
+func landscape_face(surface: SurfaceTool, poly: PackedVector2Array, y: float, up := true):
+	var indices := Geometry2D.triangulate_polygon(poly)
+	for i in range(0, indices.size(), 3):
+		for k in (range(3) if up else [0,2,1]):
+			var p := poly[indices[i+k]]
+			surface.set_normal(Vector3.UP if up else Vector3.DOWN)
+			surface.set_tangent(Plane(Vector3.RIGHT, 1.0))
+			surface.set_uv(p)
+			surface.add_vertex(Vector3(p.x,y,p.y))
+
+func cap_mesh(outline: PackedVector2Array, y: float) -> ArrayMesh:
+	var faces := SurfaceTool.new()
+	faces.begin(Mesh.PRIMITIVE_TRIANGLES)
+	landscape_face(faces, outline, y)
+	return faces.commit()
+
+func wall_mesh(outline: PackedVector2Array, low: float, high: float, bottom_cap := true) -> ArrayMesh:
+	var faces := SurfaceTool.new()
+	faces.begin(Mesh.PRIMITIVE_TRIANGLES)
+	if bottom_cap:
+		landscape_face(faces, outline, high)
+		landscape_face(faces, outline, low, false)
+	for i in outline.size():
+		var a := outline[i]
+		var b := outline[(i+1) % outline.size()]
+		var normal := Vector3(b.y-a.y, 0.0, a.x-b.x).normalized()
+		var bl := Vector3(a.x,low,a.y)
+		var br := Vector3(b.x,low,b.y)
+		var tl := Vector3(a.x,high,a.y)
+		var tr := Vector3(b.x,high,b.y)
+		for p in [bl,br,tr,bl,tr,tl]:
+			faces.set_normal(normal)
+			faces.add_vertex(p)
+	return faces.commit()
+
+func landscape_body(parent: Node3D, mesh: ArrayMesh, kind: String) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.add_to_group(kind)
+	if kind == "water": body.collision_layer = WATER_LAYER
+	parent.add_child(body)
+	var collision := CollisionShape3D.new()
+	var shape := mesh.create_trimesh_shape()
+	shape.backface_collision = true
+	collision.shape = shape
+	body.add_child(collision)
+	return body
+
+func build_curved_basin(outline: PackedVector2Array):
+	# The painted water boundary and dry bank are also their exact collision
+	# hulls; no rectangular water sheet remains underneath the land.
+	var water_mesh := cap_mesh(outline, -15.0)
+	var water := park_art_surface(Vector3.ZERO, water_mesh, Color("#408889"))
+	water.name = "Curved pool surface"
+	var ripple := ShaderMaterial.new()
+	ripple.shader = preload("res://BathWater.gdshader")
+	water.material_override = ripple
+	var water_contact := landscape_body(water, water_mesh, "water")
+	var bounds := water_mesh.get_aabb()
+	bounds.position.y -= 2.0
+	bounds.size.y = 2.0
+	water_contact.set_meta("pool_bounds", bounds)
+	# Water remains the first contact; underlying bed only catches debug or
+	# out-of-bounds motion below the actual surface.
+	var floor_mesh := cap_mesh(outline, -16.0)
+	var floor := park_art_surface(Vector3.ZERO, floor_mesh, Color("#377c80"))
+	landscape_body(floor, floor_mesh, "break_floor")
+	var dry_bank := Shore.turf_mesh(outline, -14.36, Vector2(120,-145), 0.0, 72.0)
+	landscape_body(self, dry_bank, "break_floor")
+
+func build_curved_island(outline: PackedVector2Array, stone: Color, label_text: String):
+	var solid := wall_mesh(outline, -16.0, 30.0)
+	var wall := park_art_surface(Vector3.ZERO, wall_mesh(outline, -16.0, 30.0, false), stone)
+	wall.name = label_text
+	landscape_body(wall, solid, "fixture")
+	var deck := park_art_surface(Vector3.ZERO, cap_mesh(outline, 30.0), Color("#a99677"))
+	deck.name = "Island walking terrace"
+	# Slim recessed courses along the curved wall break up the vertical face.
+	var center := Vector2.ZERO
+	for p in outline: center += p
+	center /= float(outline.size())
+	var emboss := PackedVector2Array()
+	for p in outline: emboss.append(Shore.loop_point(p, center, 0.12))
+	for band in [[-5.8,-4.65,Color("#998972")],[10.9,11.4,Color("#877b65")],[27.6,28.24,Color("#637b70")]]:
+		park_art_surface(Vector3.ZERO, wall_mesh(emboss, band[0], band[1], false), band[2])
 
 # Shared park materials keep the original gold catch fixtures brighter than the scenery.
 const FLUME_SIDES := 24
