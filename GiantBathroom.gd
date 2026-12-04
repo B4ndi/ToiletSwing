@@ -321,7 +321,12 @@ func build_ui():
 	race_bar.offset_right = -116
 	race_bar.offset_top = 36
 	race_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var frame := menu_surface(Color("#14282cf2"), 14)
+	var frame := menu_surface(Color("#174d5bea"), 16)
+	frame.border_color = Color("#76d8ce")
+	frame.set_border_width_all(2)
+	frame.border_width_bottom = 4
+	frame.shadow_color = Color("#10242999")
+	frame.shadow_size = 4
 	frame.content_margin_left = 14
 	frame.content_margin_right = 14
 	frame.content_margin_top = 7

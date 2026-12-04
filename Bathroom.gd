@@ -826,7 +826,14 @@ func menu_surface(color: Color, radius: int) -> StyleBoxFlat:
 func style_menu_button(control: Button, background: Color, hover: Color, pressed: Color, foreground: Color):
 	control.custom_minimum_size.y = 48
 	control.add_theme_font_size_override("font_size", 18)
-	control.add_theme_stylebox_override("normal", menu_surface(background, 12))
+	var normal := menu_surface(background, 12)
+	normal.border_color = background.lightened(0.35)
+	normal.set_border_width_all(2)
+	normal.border_width_bottom = 5
+	normal.shadow_color = Color("#10242999")
+	normal.shadow_size = 3
+	normal.shadow_offset = Vector2(0, 3)
+	control.add_theme_stylebox_override("normal", normal)
 	control.add_theme_stylebox_override("hover", menu_surface(hover, 12))
 	control.add_theme_stylebox_override("pressed", menu_surface(pressed, 12))
 	var focus := menu_surface(Color.TRANSPARENT, 12)

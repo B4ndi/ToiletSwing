@@ -11,6 +11,16 @@ var game
 var page := "Levels"
 var column: VBoxContainer
 
+func _draw():
+	if page == "Victory":
+		return
+	# Subtle bubbles and tiles bring the bathroom into the menu.
+	for i in 12:
+		var x := fmod(float(i * 137 + 35), maxf(size.x, 1.0))
+		var y := fmod(float(i * 197 + 80), maxf(size.y, 1.0))
+		draw_circle(Vector2(x, y), 18.0 + (i % 3) * 10.0, Color("#76d8d01a"))
+		draw_arc(Vector2(x, y), 18.0 + (i % 3) * 10.0, 0, TAU, 32, Color("#b8fff026"), 2.0)
+
 func setup(owner_game):
 	game = owner_game
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -30,7 +40,10 @@ func card(parent: Control, tint: Color, edge: Color) -> VBoxContainer:
 	var style: StyleBoxFlat = game.menu_surface(tint, 18)
 	style.border_color = edge
 	style.set_border_width_all(3)
-	style.border_width_bottom = 6
+	style.border_width_bottom = 7
+	style.shadow_color = Color("#081c29aa")
+	style.shadow_size = 8
+	style.shadow_offset = Vector2(0, 5)
 	for side in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]: style.set_content_margin(side, 12)
 	p.add_theme_stylebox_override("panel",style)
 	parent.add_child(p)
@@ -63,6 +76,7 @@ func coin_row(parent: Control, words: String, text_color: Color, size: int):
 
 func show_page(tab: String):
 	page = tab
+	queue_redraw()
 	show()
 	for child in get_children():
 		remove_child(child)
@@ -95,7 +109,9 @@ func show_page(tab: String):
 	scroller.add_child(column)
 	match tab:
 		"Levels":
-			label_on(column,"TOILET SWING",38,CREAM)
+			var heading := label_on(column,"TOILET SWING",38,CREAM)
+			heading.add_theme_color_override("font_outline_color", Color("#9a3965"))
+			heading.add_theme_constant_override("outline_size", 5)
 			var c := card(column,Color("#f4cfa6"),Color("#ac7142"))
 			var art := TextureRect.new()
 			art.texture = LEVEL_ART
@@ -103,14 +119,14 @@ func show_page(tab: String):
 			art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 			art.custom_minimum_size.y = 136
 			c.add_child(art)
-			label_on(c,"LEVEL 1",15,INK)
+			label_on(c,"✦  LEVEL 1  ✦",16,Color("#ad4c61"))
 			label_on(c,"Giant Public Bathroom",25,INK)
 			var rating: int = game.stars_for_time(game.best_ms) if game.best_ms > 0 else 0
 			label_on(c,"★".repeat(rating)+"☆".repeat(3-rating),29,Color("#99591e"))
 			label_on(c,"Best   %.2f s" % (game.best_ms/1000.0) if rating else "First clear   ◆ 1 Pearl",18,INK)
 			action(c,"Play level",GREEN,game.launch_level)
 		"Skins":
-			label_on(column,"Shitter skins",32,CREAM)
+			label_on(column,"✦  SHITTER SKINS  ✦",30,CREAM)
 			for key in game.COLOURS:
 				var c := card(column,TEAL,game.COLOURS[key])
 				var line := HBoxContainer.new()
@@ -131,7 +147,7 @@ func show_page(tab: String):
 				var b := action(info,caption,GREEN,game.choose_colour.bind(key))
 				b.disabled = equipped or (not owned and (game.pearls < 1 if key == "Pearl" else game.wallet < 100))
 		"Shop":
-			label_on(column,"Coin shop",32,CREAM)
+			label_on(column,"✦  COIN SHOP  ✦",30,CREAM)
 			for sku in game.PACKS:
 				var c := card(column,TEAL,Color("#d5a64d"))
 				coin_row(c,"%d coins" % game.PACKS[sku],CREAM,26)
@@ -163,6 +179,7 @@ func show_page(tab: String):
 			action(c,"Levels",TEAL,game.open_levels)
 	if not victory:
 		var nav := HBoxContainer.new()
+		nav.add_theme_constant_override("separation", 8)
 		layout.add_child(nav)
 		for destination in ["Levels","Skins","Shop"]:
 			var b := action(nav,destination,PINK if tab==destination else TEAL,show_page.bind(destination))
