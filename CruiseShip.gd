@@ -22,6 +22,7 @@ const CATCHES := [
 const BOW_Z := -425.0
 const RECOVERY_CATCH := Vector3(-8, 12.0, -63)
 const PORT_RECOVERY := Vector3(-9, 11.0, -270)
+const SHELTER_CATCHES := [PORT_RECOVERY, Vector3(6, 13, -305), Vector3(2, 15, -343)]
 
 func level_key() -> String: return "level4"
 func level_goal() -> Vector3: return Vector3(0, 5, BOW_Z)
@@ -57,8 +58,10 @@ func build_room():
 	recovery_deck(Vector3(-4, -4.0, -383), Vector3(38, 1, 25))
 	make_recovery_hoop(RECOVERY_CATCH)
 	make_recovery_hoop(Vector3(9, 12.0, -192))
-	make_recovery_hoop(PORT_RECOVERY)
+	for cover in SHELTER_CATCHES:
+		make_recovery_hoop(cover, "SHELTER" if cover == PORT_RECOVERY else "PROMENADE")
 	make_promenade_awning()
+	build_shelter_curve()
 	for i in range(CATCHES.size()):
 		make_gantry(CATCHES[i], i in [2, 3, 6, 7, 8])
 	paint_davit(CATCHES[6], "OPEN WATER")
@@ -85,8 +88,10 @@ func visual_pipe(a: Vector3, b: Vector3, radius: float, colour: Color):
 func make_hull():
 	# One ship silhouette, with a tapered bow and a blush bootstripe.
 	var stations := [
-		Vector2(20, 19), Vector2(5, 34), Vector2(-210, 34),
-		Vector2(-369, 34), Vector2(-414, 21), Vector2(-446, 2),
+		Vector2(20, 19), Vector2(13, 26), Vector2(4, 31), Vector2(-10, 34),
+		Vector2(-50, 36), Vector2(-103, 36), Vector2(-156, 35), Vector2(-210, 33),
+		Vector2(-258, 31), Vector2(-298, 30), Vector2(-336, 30), Vector2(-369, 29),
+		Vector2(-391, 26), Vector2(-409, 21), Vector2(-424, 15), Vector2(-436, 9), Vector2(-446, 2),
 	]
 	for j in range(stations.size()-1):
 		for stripe in [[-15.0, -12.0, RED], [-12.0, -5.0, HULL], [-5.0, -3.4, LINE_IVORY]]:
@@ -116,6 +121,53 @@ func make_hull():
 	visual_box(Vector3(30, -3.6, -294), Vector3(38, 0.8, 152), DECK)
 	visual_box(Vector3(18, -3.6, -397), Vector3(40, 0.8, 59), DECK)
 	visual_box(Vector3(15, -4.0, -427), Vector3(24, 0.7, 19), DECK)
+
+func deck_ribbon(stations: Array[Vector2], half_width: float, height: float, tint: Color, solid := false):
+	# One watertight-width ribbon, not a row of square floating platforms.
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for index in range(stations.size() - 1):
+		var near := stations[index]
+		var far := stations[index + 1]
+		var corners := [
+			Vector3(near.x - half_width, height, near.y), Vector3(near.x + half_width, height, near.y),
+			Vector3(far.x - half_width, height, far.y), Vector3(far.x + half_width, height, far.y),
+		]
+		for i in [0, 2, 1, 1, 2, 3]:
+			surface.add_vertex(corners[i])
+	surface.generate_normals()
+	var panel := MeshInstance3D.new()
+	panel.mesh = surface.commit()
+	panel.material_override = material(tint)
+	add_child(panel)
+	panel.set_meta("solid_fixture", true)
+	if solid:
+		var body := StaticBody3D.new()
+		body.add_to_group("floor")
+		panel.add_child(body)
+		var pad_shape := CollisionShape3D.new()
+		var surface_shape := panel.mesh.create_trimesh_shape()
+		surface_shape.backface_collision = true
+		pad_shape.shape = surface_shape
+		body.add_child(pad_shape)
+
+func build_shelter_curve():
+	var course: Array[Vector2] = [
+		Vector2(1, -272), Vector2(2, -282), Vector2(4.6, -294), Vector2(7.4, -306),
+		Vector2(8.2, -317), Vector2(7.4, -328), Vector2(5.8, -339), Vector2(4, -352),
+		Vector2(2.5, -366), Vector2(2.2, -375)]
+	deck_ribbon(course, 6.5, -3.48, DECK, true)
+	deck_ribbon(course, 0.30, -3.463, SHELTER_MINT)
+	for side in [-1.0, 1.0]:
+		var edge: Array[Vector2] = []
+		for marker in course:
+			edge.append(marker + Vector2(side * 6.24, 0))
+		deck_ribbon(edge, 0.18, -3.455, LINE_IVORY)
+		for i in range(edge.size() - 1):
+			var a := Vector3(edge[i].x, -2.26, edge[i].y)
+			var b := Vector3(edge[i+1].x, -2.26, edge[i+1].y)
+			visual_pipe(a, b, 0.12, LINE_IVORY)
+			visual_pipe(a-Vector3.UP*1.15, a, 0.17, CANOPY_NAVY)
 
 func make_superstructure():
 	visual_box(Vector3(30, 4.8, -92), Vector3(25, 16, 140), LINE_IVORY)
@@ -167,7 +219,7 @@ func recovery_deck(center: Vector3, size: Vector3):
 		visual_box(center + Vector3(x, size.y * 0.5 + 0.014, 0),
 			Vector3(0.05, 0.02, size.z - 0.9), Color("#785b47"))
 
-func make_recovery_hoop(center: Vector3):
+func make_recovery_hoop(center: Vector3, caption := "SAFE DECK"):
 	# A lower canopy beam on the deck gets a dropped rider back into motion.
 	var beam := box(center, Vector3(9, 1.65, 3), SHELTER_MINT, "cruise_catch")
 	beam.add_to_group("cruise_gantry")
@@ -178,7 +230,7 @@ func make_recovery_hoop(center: Vector3):
 		var wing := center + Vector3(side * 5.15, 0.89, 0)
 		visual_box(wing, Vector3(1.45, 0.28, 3.0), CANOPY_NAVY)
 		visual_box(wing + Vector3(0, -0.07, 1.54), Vector3(1.5, 0.38, 0.1), SHELTER_MINT)
-	mark_panel(center + Vector3(0, -0.04, 1.52), "SAFE DECK", 142, 0.009, DEEP_BLUE)
+	mark_panel(center + Vector3(0, -0.04, 1.52), caption, 142, 0.009, DEEP_BLUE)
 
 func make_gantry(center: Vector3, long_commit: bool):
 	var width := 22.0 if long_commit else 23.0
@@ -306,6 +358,16 @@ func build_finish():
 	build_roll()
 	roll.scale = Vector3.ONE * 3
 	box(Vector3(goal.x, -0.10, goal.z), Vector3(24, 0.2, 17), HULL, "finish_pad")
+	# Deck paint curves in from port to the center of the capture; it is
+	# aligned with the actual swing and does not extend the finish collider.
+	for lane in [-1.0, 1.0]:
+		var guide: Array[Vector2] = [
+			Vector2(-6.8 + lane * 3.6, BOW_Z + 7.3),
+			Vector2(-4.8 + lane * 2.9, BOW_Z + 5.2),
+			Vector2(-2.85 + lane * 2.4, BOW_Z + 3.2),
+			Vector2(-1.3 + lane * 2.0, BOW_Z + 1.3),
+			Vector2(0.0 + lane * 1.75, BOW_Z - 0.7)]
+		deck_ribbon(guide, 0.17, 0.13, LINE_IVORY)
 	for end in [-7.2, 7.2]:
 		visual_box(Vector3(goal.x, 0.04, goal.z + end), Vector3(20.5, 0.08, 0.32), LINE_IVORY)
 	for side in [-1.0, 1.0]:

@@ -41,7 +41,10 @@ func run():
 		var reach: float = game.player.position.distance_to(first_hit.position)
 		check(reach > 29.0 and reach < 35.0, "first catch out of 29–35 m band")
 		print("initial reach: %.2f m" % reach)
+	var sheltered := "--sheltered" in OS.get_cmdline_user_args()
 	var anchors: Array = game.CATCHES
+	if sheltered:
+		anchors = anchors.slice(0, 6) + game.SHELTER_CATCHES + anchors.slice(8)
 	var catches := 0
 	var finished := false
 	var peak := 0.0
@@ -50,6 +53,16 @@ func run():
 	var early := "--early" in OS.get_cmdline_user_args()
 	var release_thresholds := [6.0, 9.0, 1.0 if early else 2.0, 6.0, 5.0, 5.0, 7.0 if early else 4.0, 5.0, 4.0 if early else 8.0]
 	var down_drag := [75.0, 60.0, 55.0, 53.0, 55.0, 45.0 if early else 35.0, 55.0, 55.0 if early else 45.0, 45.0]
+	var gap_early := "--gap-early" in OS.get_cmdline_user_args()
+	if sheltered:
+		# This variant changes only the first low release, three metres earlier.
+		release_thresholds = [6.0, 9.0, 2.0, 6.0, 5.0, 5.0, 9.0 if early else 12.0, 9.0, 11.0, 4.0]
+		down_drag = [75.0, 60.0, 55.0, 53.0, 55.0, 35.0, 95.0, 85.0, 90.0, 45.0]
+	elif gap_early:
+		# Whole-pilot --early historically releases THIS swing later.
+		release_thresholds[6] = 2.0
+	var low_east := -100.0
+	var low_first_release := Vector3.INF
 	for tick in 3600:
 		await physics_frame
 		if game.roll_secured:
@@ -62,6 +75,8 @@ func run():
 		if game.mode != "play": break
 		var p: Vector3 = game.player.position
 		var velocity: Vector3 = game.player.velocity
+		if sheltered and p.z < -306.0 and p.z > -351.0:
+			low_east = maxf(low_east, p.x)
 		peak = maxf(peak, velocity.length())
 		var target: Vector3 = anchors[catches] if catches < anchors.size() else game.goal
 		if game.attached:
@@ -72,11 +87,13 @@ func run():
 			game.pointer_move(Vector2(game.touch_start + steer, game.touch_height + down_drag[index]), 0)
 			if p.z < anchors[index].z - release_thresholds[index] or game.shot_time > 3.7:
 				game.pointer_up(0,false)
-				if catches == 7: long_release_tick = tick
+				if catches == 7:
+					long_release_tick = tick
+					low_first_release = p
 				if catches == anchors.size(): bow_release = p
 				print("release %d at %s, %s" % [catches,str(p),str(velocity)])
 		elif catches < anchors.size():
-			var reach_cap := 37.7 if catches == 7 else 40.0
+			var reach_cap := 37.7 if not sheltered and catches == 7 else 40.0
 			var tap := tap_for(game, target, reach_cap)
 			if not tap.is_finite(): continue
 			game.pointer_down(tap, 0)
@@ -84,15 +101,24 @@ func run():
 				catches += 1
 				var reach: float = game.anchor.distance_to(p)
 				check(reach <= game.MAX_ROPE_REACH + 0.01, "catch outside the stock reach")
-				if catches == 8:
+				if not sheltered and catches == 8:
 					check(long_release_tick >= 0 and tick-long_release_tick >= 18 and reach < 37.8,
 						"The exposed transfer needs an actual coast and reach margin")
 					print("open-water coast %.2fs, next catch at %.2f m with %.2f m/s forward" %
 						[(tick-long_release_tick)/60.0, reach, -velocity.z])
+				if gap_early and catches == 8:
+					check(low_first_release.z > -287.5, "Gulf release was not earlier than baseline")
+					for issue in issues: push_error(issue)
+					quit(0 if issues.is_empty() else 1)
+					return
 				print("catch %d at %s, %s (%.2f m reach)" % [catches,str(p),str(velocity),reach])
 			else: game.pointer_up(0,false)
 	check(finished and catches == anchors.size(), "pilot failed after %d catches at %s mode=%s" %
 		[catches, str(game.player.position),game.mode])
+	if sheltered:
+		check(low_east > 5.0, "Shelter pilot did not move visibly inside the hull contour")
+		check(low_first_release.is_finite() and (low_first_release.z > -280.0 if early else low_first_release.z < -281.0),
+			"Test did not execute the intended sheltered release")
 	if finished:
 		await validate_recovery(game)
 	else:
@@ -113,6 +139,7 @@ func validate_recovery(game):
 	await validate_deck(game, Vector3(-8, -0.9, -44), game.RECOVERY_CATCH)
 	await validate_deck(game, Vector3(4, -0.9, -174), Vector3(9, 12, -192))
 	await validate_deck(game, Vector3(-5, -0.9, -248), game.PORT_RECOVERY)
+	await validate_deck(game, Vector3(4.0, -0.9, -283.7), game.SHELTER_CATCHES[1])
 
 func validate_deck(game, drop: Vector3, recovery_catch: Vector3):
 	# Drop onto each dry deck and use the actual camera/tap to relaunch.

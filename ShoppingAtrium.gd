@@ -2,6 +2,7 @@ extends "res://GiantBathroom.gd"
 
 const ATRIUM_LENGTH := 176.0
 const STONE := Color("#dbc9a8")
+const RIM_STONE := Color("#b4a58b")
 const CONCRETE := Color("#a2b0a5")
 const BRASS := Color("#c89b46")
 const JADE := Color("#3c7b74")
@@ -21,7 +22,9 @@ const CATCHES := {
 	"EastArcade": Vector3(13, 20, -52),
 	"SkybridgeLow": Vector3(-9, 19, -79),
 	"SkybridgeHigh": Vector3(10, 25, -80),
-	"WestArcade": Vector3(-5, 20, -105),
+	"WestArcade": Vector3(-9, 20, -105),
+	"EastLoft": Vector3(12, 21, -111),
+	"LoftExit": Vector3(4.5, 19, -144),
 	"EastBalcony": Vector3(6, 20, -131),
 	"FinishCanopy": Vector3(0, 21, -153),
 }
@@ -34,7 +37,7 @@ func ready_to_swing():
 	super.ready_to_swing()
 	title.text = "Shopping Atrium"
 	hud.text = course_label
-	detail.text = "%d m   ·   ★★★ 9 s   ·   ★★ 14 s\nCross low or carry high.\nCoins  %d" % [int(ATRIUM_LENGTH), wallet]
+	detail.text = "%d m   ·   ★★★ 9 s   ·   ★★ 14 s\nWeave below or carry high.\nCoins  %d" % [int(ATRIUM_LENGTH), wallet]
 	if best_ms > 0: detail.text += "   ·   Best  %.2f s" % (best_ms / 1000.0)
 
 func stars_for_time(ms: int) -> int:
@@ -49,14 +52,14 @@ func configure_environment(env: Environment):
 	var skylight := DirectionalLight3D.new()
 	skylight.rotation_degrees = Vector3(-57, -22, 0)
 	skylight.light_color = SUNLIGHT
-	skylight.light_energy = 0.54
+	skylight.light_energy = 0.46
 	add_child(skylight)
 
 func build_room():
 	course_label = "SHOPPING ATRIUM"
 	box(Vector3(0, -0.5, 3), Vector3(31, 1, 15), STONE.darkened(0.14), "break_floor")
 	box(Vector3(0, -16.5, -85), Vector3(76, 1, 218), STONE.darkened(0.14), "break_floor")
-	# Staggered balcony buildings, not midair blocks. The central void is 34 m wide.
+	# The two solid balcony rims bow out around the atrium and pinch at the storefront exit.
 	box(Vector3(-37, 20, -87), Vector3(2, 72, 213), JADE, "fixture")
 	box(Vector3(37, 20, -87), Vector3(2, 72, 213), DUSK, "fixture")
 	box(Vector3(0, 20, -189), Vector3(76, 72, 2), CONCRETE, "fixture")
@@ -78,18 +81,36 @@ func build_room():
 		trim(Vector3(-12, -15.98, z + 2), Vector3(1.1, 0.035, 2.5), shade)
 		trim(Vector3(12, -15.98, z + 2), Vector3(1.1, 0.035, 2.5), shade)
 	# A narrow cream edge and brass rails make the bridge legible from below.
-	box(Vector3(0, 29, -79), Vector3(43, 2.4, 7.6), STONE, "fixture")
+	box(Vector3(0, 29, -79), Vector3(58, 2.4, 7.6), STONE, "fixture")
 	bridge_panel(Vector3(-4.9, 29, -75.15), 9.2, LOW_INK, LOW_OCHRE, -1.0)
 	bridge_panel(Vector3(8.1, 29, -75.15), 7.4, HIGH_PLUM, HIGH_LILAC, 1.0)
 	for dz in [-3.7, 3.7]:
-		trim(Vector3(0, 30.9, -79 + dz), Vector3(43, 0.32, 0.3), BRASS)
-		for x in range(-20, 21, 5):
+		trim(Vector3(0, 30.9, -79 + dz), Vector3(58, 0.32, 0.3), BRASS)
+		for x in range(-25, 26, 5):
 			trim(Vector3(x, 30.4, -79 + dz), Vector3(0.28, 1.4, 0.28), BRASS)
 	# Suspended bridge lighting/canopies have visibly connected brackets.
 	for name: String in CATCHES:
 		canopy(name, CATCHES[name])
 	escalator(Vector3(-30, -15, -83), Vector3(-17, 7.4, -104), DUSK)
-	escalator(Vector3(31, -15, -107), Vector3(17, 7.4, -128), JADE)
+	escalator(Vector3(31, -15, -107), Vector3(21.4, 7.4, -128), JADE)
+	storefront_arch()
+
+func storefront_arch():
+	# A series of solid faceted voussoirs forms one architectural opening,
+	# above the swing line. No decorative rail pretends to be a catch.
+	var z := -149.5
+	var transom := 24.4
+	var radius := 13.0
+	for i in range(9):
+		var a := PI * i / 9.0
+		var b := PI * (i + 1) / 9.0
+		var x := Vector3(radius * cos(a), transom + radius * sin(a), z)
+		var y := Vector3(radius * cos(b), transom + radius * sin(b), z)
+		var piece := box((x + y)*0.5, Vector3(2.2,x.distance_to(y) + 0.24,2.20), STONE, "fixture")
+		piece.basis = Basis(Quaternion(Vector3.UP, (y - x).normalized()))
+	for side in [-1.0, 1.0]:
+		box(Vector3(side * radius, (transom - 16.0) * 0.5, z), Vector3(2.2, transom + 16.0, 2.2), STONE, "fixture")
+		trim(Vector3(side * radius, 14.0, z + 1.13), Vector3(0.85, 13.0, 0.08), LOW_INK if side < 0.0 else HIGH_PLUM)
 
 func bridge_panel(p: Vector3, width: float, plate: Color, inlay: Color, rise: float):
 	# Paired enamel route plaques: one descends to the broad underpass,
@@ -103,21 +124,72 @@ func bridge_panel(p: Vector3, width: float, plate: Color, inlay: Color, rise: fl
 				Vector3(0.79, 0.2, 0.05), ENAMEL_IVORY)
 			stroke.rotation.z = -side * rise * 0.60
 
+# Half widths and center shifts, sampled from a smoothstep section profile.
+# Canopy bodies remain separate solid targets; the ledge mesh and its own
+# collider share triangles so apparent empty bends are genuinely empty.
+const RIM_DEPTHS := [16.0, -31.0, -62.0, -105.0, -136.0, -154.0, -178.0, -191.0]
+const RIM_WIDTHS := [16.0, 19.0, 28.5, 26.0, 18.0, 12.0, 14.0, 15.0]
+const RIM_CENTERS := [2.0, 4.5, 1.0, -5.0, -2.5, 2.0, 0.0, 0.0]
+
+func rim_at(side: float, z: float) -> float:
+	for i in range(RIM_DEPTHS.size() - 1):
+		if z >= RIM_DEPTHS[i + 1] or i == RIM_DEPTHS.size() - 2:
+			var t := smoothstep(0.0, 1.0, clampf(inverse_lerp(RIM_DEPTHS[i], RIM_DEPTHS[i + 1], z), 0, 1))
+			return lerpf(RIM_CENTERS[i], RIM_CENTERS[i+1], t) + side * lerpf(RIM_WIDTHS[i], RIM_WIDTHS[i+1], t)
+	return side * 17.0
+
+func quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, reverse: bool):
+	var vertices := [a,d,c,a,c,b] if reverse else [a,b,c,a,c,d]
+	for vertex: Vector3 in vertices: surface.add_vertex(vertex)
+
+func ribbon(side: float, y: float, half_height: float, offset: float, width: float, tint: Color, physical: bool):
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(72):
+		var z1 := lerpf(16.0, -191.0, float(i) / 72.0)
+		var z2 := lerpf(16.0, -191.0, float(i + 1) / 72.0)
+		var x1 := rim_at(side, z1) + offset * side
+		var x2 := rim_at(side, z2) + offset * side
+		var out1 := 36.4 * side if physical else x1 + width * side
+		var out2 := 36.4 * side if physical else x2 + width * side
+		var a := Vector3(x1, y + half_height, z1)
+		var b := Vector3(out1, y + half_height, z1)
+		var c := Vector3(out2, y + half_height, z2)
+		var d := Vector3(x2, y + half_height, z2)
+		var h := Vector3.DOWN * half_height * 2
+		var reverse := side > 0.0
+		quad(surface, a,b,c,d,reverse)
+		quad(surface, d+h,c+h,b+h,a+h,reverse)
+		quad(surface, a,d,d+h,a+h,reverse)
+		quad(surface, b+h,c+h,c,b,reverse)
+		if i == 0: quad(surface, b,a,a+h,b+h,reverse)
+		if i == 71: quad(surface, d,c,c+h,d+h,reverse)
+	surface.generate_normals()
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = surface.commit()
+	var matte := StandardMaterial3D.new()
+	matte.albedo_color = tint
+	matte.roughness = 0.88
+	matte.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mesh.material_override = matte
+	mesh.set_meta("solid_fixture", true)
+	add_child(mesh)
+	if physical:
+		mesh.name = "Continuous Atrium Balcony"
+		mesh.create_trimesh_collision()
+		mesh.get_child(0).add_to_group("fixture")
+
 func arcades(side: float):
 	var lane_tint := JADE if side < 0 else DUSK
-	for z in [-25.0, -85.0, -145.0]:
-		var ledge := 18.0 if is_equal_approx(fposmod(-z - 25, 120), 0.0) == (side < 0) else 22.0
-		var deck_center := side * (36.0 + ledge) * 0.5
-		var span := 36.0 - ledge
-		for y in [7.0, 29.0]:
-			box(Vector3(deck_center, y, z), Vector3(span, 1.65, 60), STONE, "fixture")
-			trim(Vector3(side * (ledge - 0.08), y + 0.35, z), Vector3(0.21, 0.72, 59.7), lane_tint)
-			trim(Vector3(side * ledge, y + 2.5, z), Vector3(0.26, 0.25, 59.7), BRASS)
-			for k in range(-27, 28, 9):
-				trim(Vector3(side * ledge, y + 1.7, z + k), Vector3(0.24, 1.8, 0.24), BRASS)
-		for y in [-8.0, 14.6, 36.4]:
-			for k in [-18.0, 0.0, 18.0]:
-				storefront(Vector3(side * 35.65, y, z + k), side, lane_tint)
+	for y in [7.0, 29.0]:
+		ribbon(side, y, 0.825, 0.0, 0.0, RIM_STONE, true)
+		ribbon(side, y + 0.24, 0.34, -0.12, 0.23, lane_tint, false)
+		ribbon(side, y + 2.48, 0.15, 0.04, 0.25, BRASS, false)
+		for z in range(-185, 15, 7):
+			trim(Vector3(rim_at(side, z) + side * 0.14, y + 1.7, z), Vector3(0.26, 1.8, 0.26), BRASS)
+	for y in [-8.0, 14.6, 36.4]:
+		for z in range(-181, 18, 19):
+			storefront(Vector3(side * 35.65, y, z), side, lane_tint)
 
 func storefront(center: Vector3, side: float, tint: Color):
 	trim(center, Vector3(0.46, 11.5, 15.5), tint)
@@ -147,11 +219,12 @@ func escalator(low: Vector3, high: Vector3, tint: Color):
 		angled_trim(bottom + Vector3.UP * 1.3, top + Vector3.UP * 1.3, 0.31, rail_finish)
 
 func canopy(catch_name: String, p: Vector3):
-	var high := catch_name == "SkybridgeHigh"
+	var loft := catch_name == "EastLoft" or catch_name == "LoftExit"
+	var high := catch_name == "SkybridgeHigh" or loft
 	var low := catch_name == "SkybridgeLow"
 	var facade_side := -1.0 if p.x < 0.0 else 1.0
 	var gold_colour := HIGH_PLUM if high else (LOW_INK if low else BRASS)
-	var width := 12.0 if low else (6.0 if high else 11.0)
+	var width := 12.0 if low else (7.5 if loft else (6.0 if high else 11.0))
 	var depth := 9.0 if low else 7.0
 	var hood := box(p, Vector3(width, 1.5, depth), gold_colour, "fixture")
 	hood.name = catch_name
@@ -173,13 +246,13 @@ func canopy(catch_name: String, p: Vector3):
 			trim(p + Vector3(side * (width * 0.5 - 0.22), -0.79, 0),
 				Vector3(0.32, 0.08, depth * 0.94), lane_colour)
 		for dz in [-2.45, 2.45]:
-			angled_trim(p + Vector3(0, 0.7, dz), Vector3(p.x, 27.9, p.z + dz), 0.32, JADE)
+			angled_trim(p + Vector3(0, 0.7, dz), Vector3(rim_at(1.0, p.z) + 2.5, 28.2, p.z + dz) if loft else Vector3(p.x, 27.9, p.z + dz), 0.32, JADE)
 	elif p.x == 0.0:
 		for dx in [-4.8, 4.8]:
 			angled_trim(p + Vector3(dx, 0.72, 0), Vector3(dx, 51.0, p.z), 0.34, CONCRETE)
 		trim(Vector3(0, 51.03, p.z), Vector3(13, 0.45, 1.6), CONCRETE)
 	else:
-		var foot := Vector3(facade_side * 24, 28.2, p.z)
+		var foot := Vector3(rim_at(facade_side, p.z) + facade_side * 2.0, 28.2, p.z)
 		for dz in [-2.5, 2.5]:
 			angled_trim(p + Vector3(facade_side * width * 0.32, 0.55, dz), foot + Vector3(0, 0, dz), 0.55, CONCRETE)
 	if catch_name == "EntranceCanopy": mark_first_beam(hood)

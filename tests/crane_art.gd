@@ -1,8 +1,8 @@
 extends SceneTree
-## Course-art contract: non-aimable, visually distinct route cues may not
-## change any player/aim shapes, authored rail geometry, or physical finish.
+## Crane geometry contract: the two quarried banks shape the cargo channel;
+## rail and finish keep their verified positions and decorative cues stay non-physical.
 const COURSE := "res://CraneYard.tscn"
-const BASELINE_FINGERPRINT := "73/6ac1a1dad8a0bffa652fd543924ed7a292550f0670cb0af402778ddc4f4ec8d2"
+const CHANNEL_FINGERPRINT := "74/763f0e48ab3b70614c7b4a8e22aa24b01e469d6bcbd8e39fa153ab65e9632ae6"
 
 func _initialize(): call_deferred("run")
 
@@ -34,8 +34,21 @@ func run():
 		quit()
 		return
 	var failures: Array[String] = []
-	if digest != BASELINE_FINGERPRINT:
-		failures.append("Course-art pass changed one or more physical/aim colliders")
+	if digest != CHANNEL_FINGERPRINT:
+		failures.append("Authored channel or course collision fingerprint changed")
+	var stations: Array = game.CHANNEL
+	if stations[3].x - stations[8].x < 20 or stations[9].y - stations[6].y < 10:
+		failures.append("Channel no longer bends through a narrow cut into a wide berth")
+	for label in ["West retaining bank", "East retaining bank"]:
+		var bank := game.get_node_or_null(label)
+		if bank == null or bank.find_children("*", "CollisionShape3D", true, false).is_empty():
+			failures.append("Missing physical shaped bank " + label)
+	var anchors := get_nodes_in_group("course_anchors")
+	anchors.sort_custom(func(a,b): return int(a.get_meta("yard_index")) < int(b.get_meta("yard_index")))
+	if anchors.size() != 6 or not anchors[3].position.is_equal_approx(Vector3(-15.5, 29.5, -150)):
+		failures.append("Expected the West spreader after the underpass")
+	elif not is_equal_approx(anchors[3].mesh.size.x, 16.0):
+		failures.append("The West spreader must not read as another 23m gantry")
 	var guide = game.rail_grind
 	if guide.ledges.size() != 1 or not guide.ledges[0].start.is_equal_approx(Vector3(0.35, 11.10, -58.0)):
 		failures.append("The single authored rail entry moved")

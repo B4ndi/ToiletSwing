@@ -32,6 +32,8 @@ func replay(game: Node, booms: Array[Node], early_underpass: bool) -> bool:
 	var approach_speed_y := 0.0
 	var saw_delivery := false
 	var stack_clearance := INF
+	var first_berth_line := Vector2.INF
+	var west_catch := Vector3.INF
 	for tick in 2400:
 		await physics_frame
 		var p: Vector3 = game.player.position
@@ -43,7 +45,7 @@ func replay(game: Node, booms: Array[Node], early_underpass: bool) -> bool:
 				launch_speed_y, ", capture=", p, ", approach y/s=", approach_speed_y,
 				", forward glide=", glide, ", stack clearance=", stack_clearance)
 			for i in 140: await physics_frame
-			return count == booms.size() and saw_after_gantry and saw_delivery and game.menu.page == "Victory" 				and launch.is_finite() and launch.y > 19 and launch_speed_y > 10 and peak - launch.y > 6 				and p.y < launch.y - 10 and approach_speed_y < -10 and glide > 65 				and is_finite(stack_clearance) and stack_clearance > 8
+			return west_catch.x < -10.0 and west_catch.x < first_berth_line.x - 10.0 and count == booms.size() and saw_after_gantry and saw_delivery and game.menu.page == "Victory" 				and launch.is_finite() and launch.y > 19 and launch_speed_y > 10 and peak - launch.y > 6 				and p.y < launch.y - 10 and approach_speed_y < -10 and glide > 65 				and is_finite(stack_clearance) and stack_clearance > 8
 		if launch.is_finite():
 			peak = maxf(peak, p.y)
 			approach_speed_y = game.player.velocity.y
@@ -71,6 +73,10 @@ func replay(game: Node, booms: Array[Node], early_underpass: bool) -> bool:
 			game.pointer_down(point, 0)
 			if game.attached and game.length_now <= game.MAX_ROPE_REACH:
 				count += 1
+				if count == 3: first_berth_line = Vector2(game.anchor.x, game.anchor.z)
+				if count == 4:
+					west_catch = game.anchor
+					print("New west berth target: ", west_catch, ", previous x=", first_berth_line.x)
 				print("Catch ", count, " ", p, ", reach=", game.length_now, ", speed=", game.player.velocity.length())
 			else:
 				game.pointer_up(0, true)

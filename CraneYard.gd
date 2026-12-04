@@ -4,7 +4,7 @@ extends "res://GiantBathroom.gd"
 # a short, steep staircase to a top-out well before the lower delivery yard.
 const BOOMS := [
 	Vector3(0, 18.0, -29), Vector3(9, 21.5, -74), Vector3(2, 18.5, -122),
-	Vector3(-8, 30.0, -155), Vector3(0, 41.0, -190), Vector3(7, 49.0, -225)
+	Vector3(-15.5, 29.5, -150), Vector3(0, 41.0, -190), Vector3(7, 49.0, -225)
 ]
 const YARD_LENGTH := 317.0
 const STEEL := Color("#394a57")
@@ -104,32 +104,109 @@ func build_room():
 	# Low launch deck and a stepped concrete cut, open sky above.
 	box(Vector3(0, -0.55, 6), Vector3(30, 1.0, 24), CEMENT.darkened(0.13), "break_floor")
 	box(Vector3(0, FLOOR_HEIGHT - 0.5, -155), Vector3(106, 1, 364), DUST, "break_floor")
-	for i in range(5):
-		var depth := -32.0 - i * 59.0
-		var side := -1 if i % 2 == 0 else 1
-		box(Vector3(45.0 * side, -11.0 + i % 2, depth), Vector3(21.0, 10.0, 39.0), CEMENT, "fixture")
-		yard_trim(Vector3(39.0 * side, -5.95 + i % 2, depth), Vector3(1.6, 0.07, 32.0), PALE_SIGN)
-	# Outer block stacks describe a narrowing delivery gap without walling it in.
-	for i in range(5):
-		var side := 1 if i % 2 == 0 else -1
-		var depth := -31.0 - 59.0 * i
-		build_container(Vector3(side * (31.0 + 2.0 * (i % 3)), -11, depth), i)
+	build_cargo_channel()
 	build_dispatch_yard()
 	for i in BOOMS.size():
 		build_boom(i, BOOMS[i])
 	build_underpass()
 	mark_grind_lane()
 
+# Station (channel centre X, half-width, Z). The retaining banks pinch
+# the rail approach, bend below the gantry, open in the west loading basin,
+# then squeeze back toward the high crane and existing delivery approach.
+const CHANNEL := [
+	Vector3(1, 30, -7), Vector3(2, 28, -28), Vector3(4, 24, -47),
+	Vector3(5, 22, -67), Vector3(2, 21, -86), Vector3(-4, 19, -101),
+	Vector3(-10, 18, -117), Vector3(-15, 18, -134), Vector3(-17, 23, -151),
+	Vector3(-14, 29, -169), Vector3(-9, 27, -187), Vector3(-4, 22, -205),
+	Vector3(1, 20, -225), Vector3(4, 22, -247), Vector3(3, 25, -265),
+	Vector3(0, 24, -288), Vector3(0, 23, -318), Vector3(0, 23, -337)
+]
+
+func build_cargo_channel():
+	for side in [-1.0, 1.0]:
+		var wall := SurfaceTool.new()
+		var cap := SurfaceTool.new()
+		wall.begin(Mesh.PRIMITIVE_TRIANGLES)
+		cap.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in range(CHANNEL.size() - 1):
+			var a: Vector3 = CHANNEL[i]
+			var b: Vector3 = CHANNEL[i + 1]
+			var inner_a := Vector3(a.x + side * a.y, channel_bank_top(i), a.z)
+			var inner_b := Vector3(b.x + side * b.y, channel_bank_top(i + 1), b.z)
+			var toe_a := Vector3(inner_a.x - side * 2.4, FLOOR_HEIGHT - 0.03, inner_a.z)
+			var toe_b := Vector3(inner_b.x - side * 2.4, FLOOR_HEIGHT - 0.03, inner_b.z)
+			var far_a := Vector3(side * 53.0, inner_a.y, inner_a.z)
+			var far_b := Vector3(side * 53.0, inner_b.y, inner_b.z)
+			channel_quad(wall, toe_a, toe_b, inner_b, inner_a, side)
+			channel_quad(cap, inner_a, inner_b, far_b, far_a, side)
+			# A segmented bevel follows the same envelope as the retaining wall.
+			var lip := inner_b - inner_a
+			var trim := yard_trim((inner_a + inner_b) * 0.5 + Vector3(side * 0.35, 0.04, 0),
+				Vector3(0.68, 0.14, lip.length() + 0.16), Color("#c7ad79"))
+			trim.look_at(trim.position + lip)
+		var shaped := MeshInstance3D.new()
+		shaped.name = "West retaining bank" if side < 0 else "East retaining bank"
+		shaped.mesh = channel_mesh(wall, Color("#596765"))
+		shaped.set_meta("solid_fixture", true)
+		add_child(shaped)
+		add_channel_collision(shaped)
+		var apron := MeshInstance3D.new()
+		apron.name = "Cargo quay apron"
+		apron.mesh = channel_mesh(cap, Color("#78817a"))
+		apron.set_meta("solid_fixture", true)
+		add_child(apron)
+		add_channel_collision(apron)
+	# Loading piles belong to actual widenings, rather than repeating down both
+	# edges. Along the outer quay they frame, not obstruct, a real swing line.
+	build_container(Vector3(39, -3.4, -36), 1)
+	build_container(Vector3(47, -3.4, -68), 0)
+	build_container(Vector3(-42, -2.4, -113), 2)
+	build_container(Vector3(-48, -2.4, -159), 0)
+	build_container(Vector3(-50, 6.3, -161), 1)
+	build_container(Vector3(31, -2.3, -179), 2)
+	build_container(Vector3(43, -3.8, -222), 0)
+
+func channel_bank_top(index: int) -> float:
+	if index in [5, 6, 7]: return -8.2 # lower lip through the underpass
+	if index in [8, 9, 10]: return -6.4 # raised loading surface
+	return -7.4
+
+func channel_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, side: float):
+	var corners := [a, b, c, a, c, d] if side < 0 else [a, c, b, a, d, c]
+	for point in corners:
+		surface.add_vertex(point)
+
+func channel_mesh(surface: SurfaceTool, tint: Color) -> ArrayMesh:
+	surface.generate_normals()
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = tint
+	paint.roughness = 1.0
+	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+	surface.set_material(paint)
+	return surface.commit()
+
+func add_channel_collision(model: MeshInstance3D):
+	var body := StaticBody3D.new()
+	body.add_to_group("fixture")
+	model.add_child(body)
+	var shape := CollisionShape3D.new()
+	var bank := model.mesh.create_trimesh_shape()
+	bank.backface_collision = true
+	shape.shape = bank
+	body.add_child(shape)
+
 func build_boom(index: int, at: Vector3):
 	# Crossbar is real graspable geometry; the higher truss is an understandable load path.
 	var shade := SIGNAL
 	if index in [1, 2]: shade = Color("#ae6236")
 	elif index in [3, 4]: shade = Color("#db9957")
-	var catch_bar := box(at, Vector3(23.0, 2.6, 5.2), shade, "floor")
+	var width := 16.0 if index == 3 else 23.0
+	var catch_bar := box(at, Vector3(width, 2.6, 5.2), shade, "floor")
 	catch_bar.add_to_group("course_anchors")
 	catch_bar.set_meta("yard_index", index)
 	for side in [-1, 1]:
-		yard_trim(at + Vector3(10.2 * side, 0, 0), Vector3(0.55, 2.66, 5.25), PALE_SIGN)
+		yard_trim(at + Vector3((width * 0.5 - 1.3) * side, 0, 0), Vector3(0.55, 2.66, 5.25), PALE_SIGN)
 	var side := -1 if index % 2 == 0 else 1
 	var mast := at.x + side * 35.0
 	var truss_y := at.y + 11.0
@@ -143,7 +220,7 @@ func build_boom(index: int, at: Vector3):
 	var truss_end := at.x - 14.0 * side
 	var reach := absf(truss_end - mast)
 	box(Vector3((truss_end + mast) * 0.5, truss_y, at.z), Vector3(reach, 1.4, 4.0), STEEL, "fixture")
-	for x in [at.x - 9.0, at.x + 9.0]:
+	for x in [at.x - width * 0.5 + 2.5, at.x + width * 0.5 - 2.5]:
 		box(Vector3(x, at.y + 6.0, at.z), Vector3(0.56, 10.0, 0.56), GALVANIZED, "fixture")
 	for i in 7:
 		var x0 := lerpf(mast, truss_end, i / 7.0)
@@ -155,6 +232,17 @@ func build_boom(index: int, at: Vector3):
 	cabin.rotation.y = side * 0.08
 	yard_trim(Vector3(mast - side * 3.2, truss_y - 3.85, at.z + 2.67), Vector3(3.65, 2.10, 0.09), Color("#688795"))
 	if index == 0: mark_first_beam(catch_bar)
+	if index == 3:
+		# The shorter berth target is a cargo spreader rather than another
+		# full crossbar. Keep the underside and the approach face unobscured.
+		var frame_y := at.y + 4.6
+		for edge in [-1.0, 1.0]:
+			yard_diagonal(Vector3(at.x + edge * 6.3, at.y + 1.3, at.z + 2.28),
+				Vector3(at.x + edge * 1.2, frame_y, at.z + 2.28), 0.43, STEEL)
+			yard_trim(Vector3(at.x + edge * 6.9, at.y + 0.64, at.z + 2.62),
+				Vector3(1.2, 0.78, 0.042), PALE_SIGN)
+		yard_trim(Vector3(at.x, frame_y + 0.15, at.z), Vector3(3.1, 0.7, 4.4), STEEL)
+
 	# The final boom reads as a distinct high crane, not a sixth identical hoop.
 	if index == BOOMS.size() - 1:
 		var tip := truss_end + 0.4 * side

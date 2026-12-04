@@ -2,9 +2,9 @@ extends SceneTree
 # Scripted mobile input, not a teleport or a simulated physics model.
 # Run with a clean XDG_DATA_HOME when validating progression.
 const LOW := ["EntranceCanopy", "EastArcade", "SkybridgeLow", "WestArcade", "EastBalcony", "FinishCanopy"]
-const HIGH := ["EntranceCanopy", "EastArcade", "SkybridgeHigh", "WestArcade", "EastBalcony", "FinishCanopy"]
+const HIGH := ["EntranceCanopy", "EastArcade", "SkybridgeHigh", "EastLoft", "LoftExit"]
 const LOW_TAPE := [Vector2(75, 3), Vector2(65, 6), Vector2(60, 6), Vector2(60, 5), Vector2(60, 6), Vector2(82, 6)]
-const HIGH_TAPE := [Vector2(75, 3), Vector2(65, 6), Vector2(72, 3), Vector2(60, 5), Vector2(60, 6), Vector2(82, 6)]
+const HIGH_TAPE := [Vector2(75, 3), Vector2(65, 6), Vector2(82, 3), Vector2(95, 6), Vector2(90, 6)]
 
 func _initialize(): call_deferred("run")
 
@@ -16,9 +16,20 @@ func run():
 	var game = current_scene
 	var high := "--high" in OS.get_cmdline_user_args()
 	var early := "--early" in OS.get_cmdline_user_args()
+	var upper_imperfect := high and early
 	var route := HIGH if high else LOW
 	var tape := HIGH_TAPE if high else LOW_TAPE
 	var checks: Array[String] = []
+	# At three bends the visible deck is solid and the adjacent void is empty.
+	for z in [-35.0, -72.0, -139.0]:
+		for side in [-1.0, 1.0]:
+			var edge: float = game.rim_at(side, z)
+			var deck_at := Vector3(edge + side * 2.0, 29, z)
+			var void_at := Vector3(edge - side * 2.0, 29, z)
+			var deck_hit: Dictionary = game.surface_hit(deck_at + Vector3.UP * 2.0, deck_at - Vector3.UP * 2.0, 1)
+			var void_hit: Dictionary = game.surface_hit(void_at + Vector3.UP * 2.0, void_at - Vector3.UP * 2.0, 1)
+			if deck_hit.is_empty() or not void_hit.is_empty():
+				checks.append("curved balcony collision disagrees with the visible rim")
 	game.learned = 2
 	game.ready_to_swing()
 	if game.title.text != "Shopping Atrium" or "176 m" not in game.detail.text:
@@ -42,18 +53,19 @@ func run():
 		if game.roll_secured:
 			if catches != route.size():
 				checks.append("won without prescribed route")
-			print("Shopping Atrium ", "high" if high else ("low-early" if early else "low"),
+			print("Shopping Atrium ", ("high-early" if upper_imperfect else "high") if high else ("low-early" if early else "low"),
 				" WIN ", catches, " catches ", float(tick) / 60, " s",
 				"; bridge x=%.2f westmost x=%.2f eastward exit=%.2f" % [bridge_x, westmost, exit_cross_speed])
-			if high and bridge_x < 4.5: checks.append("lofted route did not stay on the east balcony")
-			if not high and (bridge_x < 2.5 or westmost > -4.0 or exit_cross_speed < 4.0):
+			if high and bridge_x < 8.5: checks.append("lofted route did not stay on the east balcony")
+			if not high and (bridge_x < 2.5 or westmost > -8.5 or exit_cross_speed < 4.0):
 				checks.append("low route lost its east-west-east swing")
 			break
 		if game.mode == "crash" or game.mode == "end": break
 		var target: Vector3 = game.CATCHES[route[catches]] if catches < route.size() else game.goal
 		if game.attached:
 			var controls: Vector2 = tape[catches - 1]
-			if early and catches == 2: controls.y -= 4.0
+			if not high and early and catches == 2: controls.y -= 4.0
+			if upper_imperfect and catches == 3: controls.y -= 1.0
 			var aim_x: float = lerpf(game.anchor.x, target.x, smoothstep(19.0, 0.0, p.z - game.anchor.z))
 			if catches in [3,4]: aim_x = target.x
 			var steer := clampf((aim_x-p.x)*4.6-game.player.velocity.x*4.2,-70,70)
@@ -69,6 +81,8 @@ func run():
 					if "--trace" in OS.get_cmdline_user_args(): print("CATCH ",route[catches],": ",p," len ",game.length_now," target ",game.anchor)
 					if catches == 0 and (game.length_now < 29 or game.length_now > 36):
 						checks.append("opening grip is outside normal reach band")
+					if high and catches >= 3 and game.length_now > 36.0:
+						checks.append("upper route depends on edge-of-range aiming")
 					catches += 1
 				else:
 					escaped_catches += 1
