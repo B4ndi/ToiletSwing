@@ -1221,7 +1221,7 @@ func _physics_process(dt: float):
 		eye.y = maxf(eye.y,0.65)
 		camera.position = camera.position.lerp(eye,1-exp(-5*dt))
 		camera.look_at(target)
-		if clock>2.5: end_run(false,"The porcelain took the hit.")
+		if clock >= 3.0: end_run(false,"The porcelain took the hit.")
 		return
 	if mode == "pullback":
 		clock += dt

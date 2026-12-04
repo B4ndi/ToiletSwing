@@ -81,7 +81,7 @@ func show_page(tab: String):
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
-	var victory := tab == "Victory"
+	var victory := tab in ["Victory", "Wipeout"]
 	color = Color("#142831ad") if victory else Color("#193744fa")
 	var margin := MarginContainer.new()
 	add_child(margin)
@@ -165,6 +165,18 @@ func show_page(tab: String):
 				var b := action(c,game.prices.get(sku,"Unavailable"),GREEN,game.buy_pack.bind(sku))
 				b.disabled = not game.prices.has(sku) or game.payment_pending
 			label_on(column,game.shop_status,15,CREAM).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		"Wipeout":
+			var gap := Control.new()
+			gap.custom_minimum_size.y = 100
+			column.add_child(gap)
+			var c := card(column,Color("#ffdbb4"),Color("#ab285f"))
+			var ribbon := card(c,PINK,Color("#a62260"))
+			label_on(ribbon,"WIPEOUT!",35,Color.WHITE)
+			label_on(c,"THIS ATTEMPT",17,INK)
+			label_on(c,"%d%%" % roundi(game.attempt_progress / game.LENGTH * 100),36,INK)
+			label_on(c,"BEST ATTEMPT  %d%%" % roundi(game.best_attempt / game.LENGTH * 100),20,INK)
+			action(c,"Try again",GREEN,game.restart)
+			action(c,"Levels",TEAL,game.open_levels)
 		"Victory":
 			var gap := Control.new()
 			gap.custom_minimum_size.y = 55

@@ -51,6 +51,9 @@ var race_time := Label.new()
 var race_speed := Label.new()
 var race_rating := Label.new()
 var course_progress := ProgressBar.new()
+var best_marker := ColorRect.new()
+var best_attempt := 0.0
+var attempt_progress := 0.0
 var learned := 0
 var lesson := ""
 var restart_button := Button.new()
@@ -61,6 +64,7 @@ func _ready():
 	if career.load(CAREER) == OK:
 		wallet = maxi(0, career.get_value("player", "coins", career.get_value("player", "cash", 0)))
 		best_ms = maxi(0, career.get_value(level_key(), "best_ms", 0))
+		best_attempt = clampf(career.get_value(level_key(), "best_attempt", 0.0), 0.0, LENGTH)
 		pearls = maxi(0, career.get_value("player","pearls", 1 if best_ms > 0 else 0))
 		owned_colours = career.get_value("player","colours",owned_colours)
 		equipped = career.get_value("player","equipped","Original")
@@ -193,6 +197,7 @@ func save_career() -> bool:
 	data.set_value("player","equipped",equipped)
 	data.set_value("store","delivered",transactions)
 	data.set_value(level_key(),"best_ms",best_ms)
+	data.set_value(level_key(),"best_attempt",best_attempt)
 	return data.save(CAREER + ".tmp") == OK and DirAccess.rename_absolute(CAREER + ".tmp",CAREER) == OK
 
 
@@ -371,6 +376,11 @@ func build_ui():
 	course_progress.custom_minimum_size.y = 4
 	course_progress.add_theme_stylebox_override("background", menu_surface(Color("#354949"), 2))
 	course_progress.add_theme_stylebox_override("fill", menu_surface(HONEY, 2))
+	best_marker.color = Color.WHITE
+	best_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	best_marker.size = Vector2(3, 12)
+	best_marker.position.y = -4
+	course_progress.add_child(best_marker)
 	layer.add_child(restart_button)
 	style_menu_button(restart_button, Color("#263c40"), Color("#354d50"), Color("#1a3034"), IVORY)
 	restart_button.text = "Restart"
@@ -420,6 +430,7 @@ func begin():
 func reset():
 	super.reset()
 	first_bonus = false
+	attempt_progress = 0.0
 	race_seconds = 0.0
 	earned_stars = 0
 	reward_saved = false
@@ -451,8 +462,15 @@ func end_run(won: bool, reason: String):
 	if won and earned_stars > 0:
 		panel.hide()
 		menu.show_page("Victory")
+	elif not won:
+		if attempt_progress > best_attempt:
+			best_attempt = attempt_progress
+			if not save_career(): push_warning("Could not save best attempt")
+		panel.hide()
+		menu.show_page("Wipeout")
 
 func restart():
+	menu.hide()
 	lesson=""
 	gesture_pointer=-2
 	reset()
@@ -498,9 +516,6 @@ func _physics_process(dt: float):
 	hud.visible = mode != "play" or (lesson == "" and (aim_message_time > 0 or trick_remaining > 0 or trick_feedback > 0 or waiting_for_first_shot))
 	hud.position = Vector2(18, 103) if mode == "play" else Vector2(26, 28)
 	restart_button.visible=mode=="play"
-	if mode=="crash" and clock>=0.35:
-		restart()
-		return
 	if mode=="play" and learned==1 and attached and shot_time>=flight: lesson=DRAG
 	instruction.text=lesson
 	if mode == "play":
@@ -510,7 +525,10 @@ func _physics_process(dt: float):
 		race_time.text = "%d:%02d.%d" % [int(ms / 60000), int(ms / 1000) % 60, int(ms / 100) % 10]
 		race_speed.text = "%d m/s" % roundi(player.velocity.length())
 		race_rating.text = "★".repeat(stars) + "☆".repeat(3 - stars)
+		attempt_progress = maxf(attempt_progress, clampf(course_distance(), 0.0, LENGTH))
 		course_progress.value = course_distance()
+		best_marker.visible = best_attempt > 0
+		best_marker.position.x = clampf(course_progress.size.x * best_attempt / LENGTH - 1.5, 0, maxf(0, course_progress.size.x - 3))
 	if mode=="play" and lesson!="": return
 	var before:=player.position
 	super._physics_process(dt)
