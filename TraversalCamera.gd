@@ -120,7 +120,8 @@ func follow(game, weight: float):
 	camera_velocity = flat if snap else camera_velocity.lerp(flat, 1.0 - exp(-4.5 * dt))
 	if active:
 		var view_direction := camera_velocity.limit_length(6.0) / 6.0
-		var to_goal := Vector2(game.goal.x - origin.x, game.goal.z - origin.z)
+		var course_target: Vector3 = game.camera_target() if game.has_method("camera_target") else game.goal
+		var to_goal := Vector2(course_target.x - origin.x, course_target.z - origin.z)
 		if not game.roll_secured:
 			view_direction += to_goal.limit_length(1.0) * 1.5
 		var view_turn := angle_difference(view_yaw, atan2(-view_direction.x, -view_direction.y))

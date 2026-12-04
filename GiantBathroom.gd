@@ -26,6 +26,10 @@ const SILVER_MS := 35000
 const PAYOUT := [0, 50, 75, 100]
 const COLOURS := {"Original": Color("#d91c1f"), "Ocean": Color("#277fc0"), "Mint": Color("#32bda2"), "Plum": Color("#9851ae"), "Pearl": Color("#f5e1ab")}
 const PACKS := {"com.b4ndi.toiletswing.coins250": 250, "com.b4ndi.toiletswing.coins1000": 1000}
+func level_key() -> String: return "level1"
+func level_goal() -> Vector3: return Vector3(0,6,-LENGTH)
+func camera_target() -> Vector3: return goal
+
 var menu := preload("res://ClubMenu.gd").new()
 var home_button := Button.new()
 var pearls := 0
@@ -56,7 +60,7 @@ func _ready():
 	var career := ConfigFile.new()
 	if career.load(CAREER) == OK:
 		wallet = maxi(0, career.get_value("player", "coins", career.get_value("player", "cash", 0)))
-		best_ms = maxi(0, career.get_value("level1", "best_ms", 0))
+		best_ms = maxi(0, career.get_value(level_key(), "best_ms", 0))
 		pearls = maxi(0, career.get_value("player","pearls", 1 if best_ms > 0 else 0))
 		owned_colours = career.get_value("player","colours",owned_colours)
 		equipped = career.get_value("player","equipped","Original")
@@ -67,7 +71,7 @@ func _ready():
 	var saved := ConfigFile.new()
 	if saved.load(PROGRESS)==OK: learned = clampi(saved.get_value("controls","completed",0),0,2)
 	spawn_point = Vector3(0, 0.38, 0)
-	goal = Vector3(0,6,-LENGTH)
+	goal = level_goal()
 	landing_mark = goal
 	course_label = "GIANT PUBLIC BATHROOM"
 	fall_limit = FLOOR_HEIGHT - 4
@@ -78,6 +82,9 @@ func _ready():
 	hud.get_parent().add_child(menu)
 	menu.setup(self)
 	open_levels()
+	if get_tree().has_meta("launch_selected_level"):
+		get_tree().remove_meta("launch_selected_level")
+		launch_level()
 	if ClassDB.class_exists("GodotIap"):
 		shop_native = ClassDB.instantiate("GodotIap")
 		shop_native.connect("products_fetched", products_fetched)
@@ -85,6 +92,17 @@ func _ready():
 		shop_native.connect("purchase_error", purchase_error)
 		shop_native.call("initConnection")
 		shop_native.call("fetchProducts",JSON.stringify({"skus":PACKS.keys()}))
+
+func launch_water_park():
+	get_tree().set_meta("launch_selected_level", true)
+	get_tree().change_scene_to_file("res://WaterPark.tscn")
+
+func launch_bathroom():
+	if level_key() == "level1":
+		launch_level()
+	else:
+		get_tree().set_meta("launch_selected_level", true)
+		get_tree().change_scene_to_file("res://GiantBathroom.tscn")
 
 func launch_level():
 	menu.hide()
@@ -168,12 +186,13 @@ func choose_colour(key: String):
 
 func save_career() -> bool:
 	var data := ConfigFile.new()
+	data.load(CAREER)
 	data.set_value("player","coins",wallet)
 	data.set_value("player","pearls",pearls)
 	data.set_value("player","colours",owned_colours)
 	data.set_value("player","equipped",equipped)
 	data.set_value("store","delivered",transactions)
-	data.set_value("level1","best_ms",best_ms)
+	data.set_value(level_key(),"best_ms",best_ms)
 	return data.save(CAREER + ".tmp") == OK and DirAccess.rename_absolute(CAREER + ".tmp",CAREER) == OK
 
 
@@ -471,6 +490,8 @@ func ride_contact(body: Node3D, normal: Vector3) -> bool:
 	player.velocity=player.velocity.slide(normal)
 	return true
 
+func course_distance() -> float: return -player.position.z
+
 func _physics_process(dt: float):
 	home_button.visible = mode in ["ready","play"]
 	race_bar.visible = mode == "play"
@@ -489,7 +510,7 @@ func _physics_process(dt: float):
 		race_time.text = "%d:%02d.%d" % [int(ms / 60000), int(ms / 1000) % 60, int(ms / 100) % 10]
 		race_speed.text = "%d m/s" % roundi(player.velocity.length())
 		race_rating.text = "★".repeat(stars) + "☆".repeat(3 - stars)
-		course_progress.value = -player.position.z
+		course_progress.value = course_distance()
 	if mode=="play" and lesson!="": return
 	var before:=player.position
 	super._physics_process(dt)
