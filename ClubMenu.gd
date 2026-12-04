@@ -74,6 +74,32 @@ func coin_row(parent: Control, words: String, text_color: Color, size: int):
 	row.add_child(icon)
 	label_on(row,words,size,text_color)
 
+func toilet_preview(parent: Control, key: String):
+	var container := SubViewportContainer.new()
+	container.custom_minimum_size = Vector2(112, 108)
+	container.stretch = true
+	parent.add_child(container)
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(224, 216)
+	viewport.transparent_bg = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	container.add_child(viewport)
+	var root := Node3D.new()
+	viewport.add_child(root)
+	game.toilet(root, Vector3.ZERO, false)
+	game.apply_toilet_skin(root.get_child(0), key)
+	var light := DirectionalLight3D.new()
+	light.rotation_degrees = Vector3(-45, -30, 0)
+	light.light_energy = 1.5
+	root.add_child(light)
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	camera.position = Vector3(1.4, 1.15, -2.0)
+	camera.look_at(Vector3(0, 0.2, 0), Vector3.UP)
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 1.55
+	camera.current = true
+
 func show_page(tab: String):
 	page = tab
 	queue_redraw()
@@ -157,6 +183,22 @@ func show_page(tab: String):
 				var caption := "Equipped" if equipped else ("Equip" if owned else ("Unlock · 1 Pearl" if key == "Pearl" else "Unlock · 100 coins"))
 				var b := action(info,caption,GREEN,game.choose_colour.bind(key))
 				b.disabled = equipped or (not owned and (game.pearls < 1 if key == "Pearl" else game.wallet < 100))
+			label_on(column,"✦  TOILET SKINS  ✦",30,CREAM)
+			for key in game.TOILET_SKINS:
+				var c := card(column, TEAL, Color("#e6ad50"))
+				var line := HBoxContainer.new()
+				c.add_child(line)
+				toilet_preview(line, key)
+				var info := VBoxContainer.new()
+				info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				line.add_child(info)
+				var name_label := label_on(info, key, 21, CREAM)
+				name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				var owned: bool = key in game.owned_toilet_skins
+				var equipped: bool = key == game.toilet_skin
+				var caption := "Equipped" if equipped else ("Equip" if owned else "Unlock · %d coins" % game.TOILET_SKINS[key])
+				var b := action(info, caption, GREEN, game.choose_toilet_skin.bind(key))
+				b.disabled = equipped or (not owned and game.wallet < game.TOILET_SKINS[key])
 		"Shop":
 			label_on(column,"✦  COIN SHOP  ✦",30,CREAM)
 			for sku in game.PACKS:

@@ -25,6 +25,7 @@ const GOLD_MS := 25000
 const SILVER_MS := 35000
 const PAYOUT := [0, 50, 75, 100]
 const COLOURS := {"Original": Color("#d91c1f"), "Ocean": Color("#277fc0"), "Mint": Color("#32bda2"), "Plum": Color("#9851ae"), "Pearl": Color("#f5e1ab")}
+const TOILET_SKINS := {"Classic": 0, "Golden Throne": 150, "Duck Pond": 150, "Portable Loo": 150}
 const PACKS := {"com.b4ndi.toiletswing.coins250": 250, "com.b4ndi.toiletswing.coins1000": 1000}
 func level_key() -> String: return "level1"
 func level_goal() -> Vector3: return Vector3(0,6,-LENGTH)
@@ -36,6 +37,8 @@ var pearls := 0
 var first_bonus := false
 var owned_colours: Array = ["Original","Ocean"]
 var equipped := "Original"
+var toilet_skin := "Classic"
+var owned_toilet_skins: Array = ["Classic"]
 var transactions: Array = []
 var shop_native
 var payment_pending := false
@@ -68,8 +71,11 @@ func _ready():
 		pearls = maxi(0, career.get_value("player","pearls", 1 if best_ms > 0 else 0))
 		owned_colours = career.get_value("player","colours",owned_colours)
 		equipped = career.get_value("player","equipped","Original")
+		toilet_skin = career.get_value("player", "toilet_skin", "Classic")
+		owned_toilet_skins = career.get_value("player", "toilet_skins", ["Classic"])
 		transactions = career.get_value("store","delivered",[])
 	if not COLOURS.has(equipped) or not equipped in owned_colours: equipped = "Original"
+	if not TOILET_SKINS.has(toilet_skin) or not toilet_skin in owned_toilet_skins: toilet_skin = "Classic"
 	rider_finish = rider_finish.duplicate()
 	rider_finish.albedo_color = COLOURS[equipped]
 	var saved := ConfigFile.new()
@@ -82,6 +88,7 @@ func _ready():
 	free_swing = true
 	launch_tutorial = false
 	super._ready()
+	apply_toilet_skin(rider, toilet_skin)
 	camera.far = LENGTH + 100
 	hud.get_parent().add_child(menu)
 	menu.setup(self)
@@ -188,6 +195,55 @@ func choose_colour(key: String):
 	else: rider_finish.albedo_color = COLOURS[key]
 	menu.show_page("Skins")
 
+func apply_toilet_skin(seat: Node3D, key: String):
+	var old := seat.get_node_or_null("ToiletSkinDetails")
+	if old:
+		seat.remove_child(old)
+		old.queue_free()
+	var shade := IVORY
+	match key:
+		"Golden Throne": shade = Color("#e8b63e")
+		"Duck Pond": shade = Color("#8adbe5")
+		"Portable Loo": shade = Color("#2873b6")
+	for i in 2:
+		var surface := seat.get_child(i) as MeshInstance3D
+		surface.material_override = material(shade)
+	var details := Node3D.new()
+	details.name = "ToiletSkinDetails"
+	seat.add_child(details)
+	match key:
+		"Golden Throne":
+			box(Vector3(0, 0.59, 0.31), Vector3(0.30, 0.07, 0.18), Color("#edc64d"), "", details)
+			for x in [-0.12, 0.0, 0.12]:
+				box(Vector3(x, 0.67, 0.31), Vector3(0.065, 0.12, 0.14), Color("#edc64d"), "", details)
+		"Duck Pond":
+			oval(details, Vector3(-0.15, 0.60, 0.31), Vector3(0.12, 0.09, 0.08), Color("#ffdd4e"))
+			oval(details, Vector3(-0.20, 0.68, 0.29), Vector3(0.07, 0.07, 0.07), Color("#ffdd4e"))
+			box(Vector3(-0.20, 0.67, 0.22), Vector3(0.06, 0.025, 0.05), Color("#ee8f3e"), "", details)
+		"Portable Loo":
+			box(Vector3(0, 0.28, 0.49), Vector3(0.51, 0.47, 0.08), Color("#1e5793"), "", details)
+			box(Vector3(0, 0.30, 0.54), Vector3(0.31, 0.33, 0.025), Color("#4198cd"), "", details)
+			box(Vector3(0.10, 0.30, 0.56), Vector3(0.03, 0.035, 0.02), Color("#eadc9b"), "", details)
+
+func choose_toilet_skin(key: String):
+	if not TOILET_SKINS.has(key): return
+	var owned := key in owned_toilet_skins
+	var price: int = TOILET_SKINS[key]
+	if not owned and wallet < price: return
+	var previous := toilet_skin
+	if not owned:
+		wallet -= price
+		owned_toilet_skins.append(key)
+	toilet_skin = key
+	if save_career():
+		apply_toilet_skin(rider, key)
+	else:
+		toilet_skin = previous
+		if not owned:
+			wallet += price
+			owned_toilet_skins.erase(key)
+	menu.show_page("Skins")
+
 func save_career() -> bool:
 	var data := ConfigFile.new()
 	data.load(CAREER)
@@ -195,6 +251,8 @@ func save_career() -> bool:
 	data.set_value("player","pearls",pearls)
 	data.set_value("player","colours",owned_colours)
 	data.set_value("player","equipped",equipped)
+	data.set_value("player", "toilet_skin", toilet_skin)
+	data.set_value("player", "toilet_skins", owned_toilet_skins)
 	data.set_value("store","delivered",transactions)
 	data.set_value(level_key(),"best_ms",best_ms)
 	data.set_value(level_key(),"best_attempt",best_attempt)
