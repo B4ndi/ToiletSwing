@@ -4,11 +4,13 @@ func level_key() -> String: return "level2"
 func level_goal() -> Vector3: return Vector3(240, 6, 0)
 
 func camera_target() -> Vector3:
-	if player.position.z > -260 and player.position.x < 110:
-		return Vector3(0, 10, -300)
-	if player.position.x < 200 and player.position.z < -220:
-		return Vector3(240, 10, -300)
-	return goal
+	# Look into the bend before reaching the last outbound fixture. The target
+	# moves smoothly across the turnaround and then toward the finish.
+	var position := player.position
+	var approach := smoothstep(195.0, 275.0, -position.z)
+	var turn_target := Vector3(0, 10, -300).lerp(Vector3(150, 10, -300), approach)
+	var return_weight := smoothstep(140.0, 220.0, position.x)
+	return turn_target.lerp(goal, return_weight)
 
 func course_distance() -> float:
 	var course_pos := player.position / 2.0
@@ -33,10 +35,14 @@ func build_room():
 		[Vector3(0, 0, -105), "bucket"],
 		[Vector3(0, 0, -185), "lifeguard"],
 		[Vector3(0, 0, -265), "shower"],
+		[Vector3(20, 0, -315), "shower"],
 		[Vector3(65, 0, -340), "bucket"],
+		[Vector3(110, 0, -340), "shower"],
 		[Vector3(155, 0, -340), "ring"],
 		[Vector3(70, 0, -260), "ring"],
+		[Vector3(110, 0, -255), "shower"],
 		[Vector3(155, 0, -260), "bucket"],
+		[Vector3(220, 0, -315), "shower"],
 		[Vector3(240, 0, -265), "shower"],
 		[Vector3(240, 0, -185), "bucket"],
 		[Vector3(240, 0, -105), "ring"],
