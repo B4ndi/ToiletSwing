@@ -21,9 +21,10 @@ func course_distance() -> float:
 	return (270 + clampf(course_pos.z + 150, 0, 150)) * 600.0 / 420.0
 
 func build_room():
-	# A plain pool floor makes the course boundary and impact surface visible.
+	spawn_point.y += 4.0
+	pool_surface(Vector3(120, -15, -140), Vector2(380, 420), 2.0)
 	box(Vector3(120, -16.5, -140), Vector3(380, 1, 420), Color("#389aab"), "break_floor")
-	box(Vector3(0, -0.5, 4), Vector3(30, 1, 18), Color("#e2cfaa"), "break_floor")
+	box(Vector3(0, -6, 4), Vector3(30, 20, 18), Color("#e2cfaa"), "break_floor")
 	# The central mass separates the outbound and return legs of the horseshoe.
 	box(Vector3(120, 7, -110), Vector3(56, 46, 260), Color("#8bacc1"), "fixture")
 	# The turnaround splits around a simple obstacle, then the routes rejoin.
@@ -60,6 +61,9 @@ func build_park_fixture(origin: Vector3, kind: String):
 		for x in [-12.0, 12.0]:
 			for z in [-6.0, 6.0]:
 				box(origin + Vector3(x, 7, z), Vector3(3, 46, 3), ivory, "fixture")
+		for side in [-1, 1]:
+			conduit(origin + Vector3(side*12,4,-6),origin + Vector3(side*12,23,6),0.8,coral,true)
+			box(origin + Vector3(side*12,27,0),Vector3(1,1,15),ivory)
 		box(origin + Vector3(0, 29, 0), Vector3(30, 4, 18), coral, "fixture")
 		box(origin + Vector3(0, 25, 0), Vector3(22, 2, 14), yellow, "fixture")
 		return
@@ -73,6 +77,11 @@ func build_park_fixture(origin: Vector3, kind: String):
 		head.height = 3
 		head.radial_segments = 12
 		part(self, origin + Vector3(0, 28, 0), head, ivory)
+		turned(self, origin + Vector3.UP * 28, [[6.2,1.4],[7.1,1.4],[8.2,-1.3],[7.8,-1.7]], Vector2.ONE, yellow, 12)
+		for i in 8:
+			var angle := TAU * i / 8.0
+			var nozzle := origin + Vector3(4.8*cos(angle),26.45,4.8*sin(angle))
+			turned(self,nozzle,[[0.45,0],[0.38,-0.22],[0.12,-0.22]],Vector2.ONE,teal,6).set_meta("solid_fixture",true)
 		return
 	# Supports stand outside the swing lane; the broad overhead frame is a target.
 	for side in [-1, 1]:
@@ -85,6 +94,7 @@ func build_park_fixture(origin: Vector3, kind: String):
 		bucket.height = 8
 		bucket.radial_segments = 12
 		part(self, origin + Vector3(0, 24, 0), bucket, yellow)
+		turned(self, origin + Vector3.UP * 28, [[5.8,-0.6],[6.4,-0.6],[6.4,0.6],[5.8,0.6]], Vector2.ONE, coral, 12)
 		for side in [-1, 1]:
 			box(origin + Vector3(side * 6, 29, 0), Vector3(1.5, 5, 1.5), coral, "fixture")
 	else:
@@ -94,6 +104,12 @@ func build_park_fixture(origin: Vector3, kind: String):
 		ring.rings = 16
 		ring.ring_segments = 8
 		part(self, origin + Vector3(0, 24, 0), ring, ivory)
+		for i in 4:
+			var angle := i * PI / 2
+			var strap := origin + Vector3(6*cos(angle),24,6*sin(angle))
+			var band := box(strap,Vector3(4.1,3.6,1.4),coral)
+			band.rotation.y = -angle
+			band.set_meta("solid_fixture",true)
 		for side in [-1, 1]:
 			conduit(origin + Vector3(side * 5, 25, 0), origin + Vector3(0, 32, 0), 0.8, coral, true)
 
