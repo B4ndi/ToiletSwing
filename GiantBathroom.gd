@@ -20,12 +20,30 @@ const HONEY := Color("#e6ad50")
 const CORAL := Color("#dc856f")
 const CREAM := Color("#e8dfbd")
 const GREY := Color("#949a9c")
+const CAREER := "user://career.cfg"
+const GOLD_MS := 25000
+const SILVER_MS := 35000
+const PAYOUT := [0, 50, 75, 100]
+var race_seconds := 0.0
+var best_ms := 0
+var wallet := 0
+var earned_stars := 0
+var reward_saved := false
+var race_bar := PanelContainer.new()
+var race_time := Label.new()
+var race_speed := Label.new()
+var race_rating := Label.new()
+var course_progress := ProgressBar.new()
 var learned := 0
 var lesson := ""
 var restart_button := Button.new()
 var instruction := Label.new()
 
 func _ready():
+	var career := ConfigFile.new()
+	if career.load(CAREER) == OK:
+		wallet = maxi(0, career.get_value("player", "cash", 0))
+		best_ms = maxi(0, career.get_value("level1", "best_ms", 0))
 	var saved := ConfigFile.new()
 	if saved.load(PROGRESS)==OK: learned = clampi(saved.get_value("controls","completed",0),0,2)
 	spawn_point = Vector3(0, 0.38, 0)
@@ -176,11 +194,44 @@ func build_finish():
 func build_ui():
 	super.build_ui()
 	var layer := hud.get_parent()
+	layer.add_child(race_bar)
+	race_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	race_bar.offset_left = 16
+	race_bar.offset_right = -116
+	race_bar.offset_top = 36
+	race_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var frame := menu_surface(Color("#14282cf2"), 14)
+	frame.content_margin_left = 14
+	frame.content_margin_right = 14
+	frame.content_margin_top = 7
+	frame.content_margin_bottom = 7
+	race_bar.add_theme_stylebox_override("panel", frame)
+	var stack := VBoxContainer.new()
+	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	race_bar.add_child(stack)
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stack.add_child(row)
+	for label in [race_time, race_speed, race_rating]:
+		row.add_child(label)
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label.add_theme_font_size_override("font_size", 20)
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	race_rating.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	race_rating.modulate = HONEY
+	stack.add_child(course_progress)
+	course_progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	course_progress.max_value = LENGTH
+	course_progress.show_percentage = false
+	course_progress.custom_minimum_size.y = 4
+	course_progress.add_theme_stylebox_override("background", menu_surface(Color("#354949"), 2))
+	course_progress.add_theme_stylebox_override("fill", menu_surface(HONEY, 2))
 	layer.add_child(restart_button)
+	style_menu_button(restart_button, Color("#263c40"), Color("#354d50"), Color("#1a3034"), IVORY)
 	restart_button.text = "Restart"
 	restart_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	restart_button.offset_left = -108
-	restart_button.offset_right = -12
+	restart_button.offset_right = -16
 	restart_button.offset_top = 36
 	restart_button.offset_bottom = 88
 	restart_button.pressed.connect(restart)
@@ -198,8 +249,10 @@ func build_ui():
 
 func ready_to_swing():
 	super.ready_to_swing()
+	title.modulate = Color.WHITE
 	title.text = "Giant Public Bathroom"
-	detail.text = "Reach the paper at the far end."
+	detail.text = "600 m   ·   ★★★ 25 s   ·   ★★ 35 s\nWallet  $%d" % wallet
+	if best_ms > 0: detail.text += "   ·   Best  %.2f s" % (best_ms / 1000.0)
 
 func begin():
 	if mode == "end":
@@ -207,6 +260,43 @@ func begin():
 		return
 	super.begin()
 	if mode=="play" and learned==0: lesson=ATTACH
+
+func reset():
+	super.reset()
+	race_seconds = 0.0
+	earned_stars = 0
+	reward_saved = false
+
+func stars_for_time(ms: int) -> int:
+	if ms <= GOLD_MS: return 3
+	if ms <= SILVER_MS: return 2
+	return 1
+
+func collect_roll():
+	if roll_secured: return
+	super.collect_roll()
+	var ms := roundi(race_seconds * 1000)
+	earned_stars = stars_for_time(ms)
+	var total: int = wallet + PAYOUT[earned_stars]
+	var record := ms if best_ms == 0 else mini(best_ms, ms)
+	var career := ConfigFile.new()
+	career.set_value("player", "cash", total)
+	career.set_value("level1", "best_ms", record)
+	if career.save(CAREER + ".tmp") == OK and DirAccess.rename_absolute(CAREER + ".tmp", CAREER) == OK:
+		wallet = total
+		best_ms = record
+		reward_saved = true
+
+func end_run(won: bool, reason: String):
+	super.end_run(won, reason)
+	if won and earned_stars > 0:
+		title.text = "★".repeat(earned_stars) + "☆".repeat(3 - earned_stars)
+		title.modulate = HONEY
+		detail.text = "Finish  %.2f s" % race_seconds
+		if reward_saved:
+			detail.text += "   ·   Best  %.2f s\n+$%d   ·   Wallet  $%d" % [best_ms / 1000.0, PAYOUT[earned_stars], wallet]
+		else:
+			detail.text += "\nReward save failed"
 
 func restart():
 	lesson=""
@@ -247,12 +337,23 @@ func ride_contact(body: Node3D, normal: Vector3) -> bool:
 	return true
 
 func _physics_process(dt: float):
+	race_bar.visible = mode == "play"
+	hud.visible = mode != "play" or (lesson == "" and (aim_message_time > 0 or trick_remaining > 0 or trick_feedback > 0 or waiting_for_first_shot))
+	hud.position = Vector2(18, 103) if mode == "play" else Vector2(26, 28)
 	restart_button.visible=mode=="play"
 	if mode=="crash" and clock>=0.35:
 		restart()
 		return
 	if mode=="play" and learned==1 and attached and shot_time>=flight: lesson=DRAG
 	instruction.text=lesson
+	if mode == "play":
+		if lesson == "" and not waiting_for_first_shot: race_seconds += dt
+		var ms := roundi(race_seconds * 1000)
+		var stars := stars_for_time(ms)
+		race_time.text = "%d:%02d.%d" % [int(ms / 60000), int(ms / 1000) % 60, int(ms / 100) % 10]
+		race_speed.text = "%d m/s" % roundi(player.velocity.length())
+		race_rating.text = "★".repeat(stars) + "☆".repeat(3 - stars)
+		course_progress.value = -player.position.z
 	if mode=="play" and lesson!="": return
 	var before:=player.position
 	super._physics_process(dt)
