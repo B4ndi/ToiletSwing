@@ -21,11 +21,28 @@ const CORAL := Color("#dc856f")
 const CREAM := Color("#e8dfbd")
 const GREY := Color("#949a9c")
 const CAREER := "user://career.cfg"
+const SwingTheme := preload("res://SwingTheme.gd")
+const RiderCosmetics := preload("res://RiderCosmetics.gd")
+const ToiletCosmetics := preload("res://ToiletCosmetics.gd")
+const CosmeticTrail := preload("res://CosmeticTrail.gd")
 const GOLD_MS := 25000
 const SILVER_MS := 35000
 const PAYOUT := [0, 50, 75, 100]
-const COLOURS := {"Original": Color("#d91c1f"), "Ocean": Color("#277fc0"), "Mint": Color("#32bda2"), "Plum": Color("#9851ae"), "Pearl": Color("#f5e1ab")}
-const TOILET_SKINS := {"Classic": 0, "Golden Throne": 150, "Duck Pond": 150, "Portable Loo": 150}
+const COLOURS := {
+	"Original": Color("#d91c1f"), "Ocean": Color("#277fc0"), "Mint": Color("#32bda2"),
+	"Plum": Color("#9851ae"), "Pearl": Color("#f5e1ab"), "Road Cone": Color("#e87529"),
+	"Frostbite": Color("#87c9ec"), "Afterburn": Color("#6d2e25"), "Glitch": Color("#266268"),
+}
+const RIDER_PRICES := {"Original": 0, "Ocean": 100, "Mint": 100, "Plum": 100,
+	"Road Cone": 125, "Frostbite": 225, "Afterburn": 450, "Glitch": 550}
+const SKIN_EFFECTS := {
+	"Afterburn": "Animated ember paint · ember trail",
+	"Glitch": "Animated scan bands · glitch trail",
+	"UFO Loo": "Animated orbiting saucer lights",
+	"Disco Bowl": "Animated color tiles",
+}
+const TOILET_SKINS := {"Classic": 0, "Golden Throne": 150, "Duck Pond": 150, "Portable Loo": 150,
+	"Porcelain Pop": 100, "Marble Throne": 250, "UFO Loo": 450, "Disco Bowl": 550}
 const PACKS := {"com.b4ndi.toiletswing.coins250": 250, "com.b4ndi.toiletswing.coins1000": 1000}
 func level_key() -> String: return "level1"
 func level_goal() -> Vector3: return Vector3(0,6,-LENGTH)
@@ -38,6 +55,9 @@ var first_bonus := false
 var owned_colours: Array = ["Original","Ocean"]
 var equipped := "Original"
 var toilet_skin := "Classic"
+var trails_enabled := true
+var cosmetic_trail: Node3D
+var dryer_lift: Node3D
 var owned_toilet_skins: Array = ["Classic"]
 var transactions: Array = []
 var shop_native
@@ -72,6 +92,7 @@ func _ready():
 		owned_colours = career.get_value("player","colours",owned_colours)
 		equipped = career.get_value("player","equipped","Original")
 		toilet_skin = career.get_value("player", "toilet_skin", "Classic")
+		trails_enabled = career.get_value("player", "trails_enabled", true)
 		owned_toilet_skins = career.get_value("player", "toilet_skins", ["Classic"])
 		transactions = career.get_value("store","delivered",[])
 	if not COLOURS.has(equipped) or not equipped in owned_colours: equipped = "Original"
@@ -89,6 +110,13 @@ func _ready():
 	launch_tutorial = false
 	super._ready()
 	apply_toilet_skin(rider, toilet_skin)
+	RiderCosmetics.apply(rider, equipped, COLOURS[equipped])
+	cosmetic_trail = CosmeticTrail.install(self)
+	if level_key() == "level1":
+		dryer_lift = preload("res://DryerLift.gd").new()
+		dryer_lift.name = "DryerLift"
+		add_child(dryer_lift)
+		dryer_lift.build()
 	camera.far = LENGTH + 100
 	hud.get_parent().add_child(menu)
 	menu.setup(self)
@@ -183,8 +211,9 @@ func choose_colour(key: String):
 			if pearls < 1: return
 			pearls -= 1
 		else:
-			if wallet < 100: return
-			wallet -= 100
+			var price: int = RIDER_PRICES.get(key, 0)
+			if wallet < price: return
+			wallet -= price
 		owned_colours.append(key)
 	equipped = key
 	if not save_career():
@@ -192,7 +221,35 @@ func choose_colour(key: String):
 		wallet = old_wallet
 		pearls = old_pearls
 		if not owned: owned_colours.erase(key)
-	else: rider_finish.albedo_color = COLOURS[key]
+	else:
+		rider_finish.albedo_color = COLOURS[key]
+		RiderCosmetics.apply(rider, key, COLOURS[key])
+	menu.show_page("Skins")
+
+
+func build_rider_skin_preview(parent: Node3D, key: String) -> Node3D:
+	# make_passenger ordinarily registers the live ragdoll bones. Use a separate
+	# registry/material for the preview, then restore the live objects intact.
+	var gameplay_silhouette := silhouette
+	var gameplay_sockets := sockets
+	var gameplay_finish := rider_finish
+	silhouette = {}
+	sockets = {}
+	rider_finish = gameplay_finish.duplicate()
+	rider_finish.albedo_color = COLOURS[key]
+	toilet(parent, Vector3.ZERO, true)
+	rider_finish = gameplay_finish
+	silhouette = gameplay_silhouette
+	sockets = gameplay_sockets
+	var preview_rider := parent.get_child(parent.get_child_count() - 1) as Node3D
+	RiderCosmetics.apply(preview_rider, key, COLOURS[key])
+	return preview_rider
+
+
+func toggle_cosmetic_trails():
+	trails_enabled = not trails_enabled
+	if not save_career():
+		trails_enabled = not trails_enabled
 	menu.show_page("Skins")
 
 func apply_toilet_skin(seat: Node3D, key: String):
@@ -225,6 +282,8 @@ func apply_toilet_skin(seat: Node3D, key: String):
 			box(Vector3(0, 0.30, 0.54), Vector3(0.31, 0.33, 0.025), Color("#4198cd"), "", details)
 			box(Vector3(0.10, 0.30, 0.56), Vector3(0.03, 0.035, 0.02), Color("#eadc9b"), "", details)
 
+	ToiletCosmetics.apply(seat, key)
+
 func choose_toilet_skin(key: String):
 	if not TOILET_SKINS.has(key): return
 	var owned := key in owned_toilet_skins
@@ -252,6 +311,7 @@ func save_career() -> bool:
 	data.set_value("player","colours",owned_colours)
 	data.set_value("player","equipped",equipped)
 	data.set_value("player", "toilet_skin", toilet_skin)
+	data.set_value("player", "trails_enabled", trails_enabled)
 	data.set_value("player", "toilet_skins", owned_toilet_skins)
 	data.set_value("store","delivered",transactions)
 	data.set_value(level_key(),"best_ms",best_ms)
@@ -310,7 +370,9 @@ func build_room():
 				var counter_width := reach - 2.5 - (4.5 if small_target else 3.0)
 				box(Vector3(side * (2.5 + counter_width / 2), 21, -depth),
 					Vector3(counter_width, 1, 6), WALL_TILE, "fixture")
-				if not small_target:
+				if small_target:
+					dress_dryer_mount(pos)
+				else:
 					var pipe_base := Vector3(side * 3.05, FLOOR_HEIGHT, pos.z)
 					var elbow := Vector3(pipe_base.x, pos.y - 2, pos.z)
 					var inlet := Vector3(pos.x - side * 1.7, pos.y - 0.2, pos.z)
@@ -323,6 +385,33 @@ func build_room():
 					Vector3(0, side * PI / 2, 0), Vector3(-side * 2.0 if small_target else 0.0, -0.5, 0))
 			for depth in range(int(span.x) + 11, int(span.y), 19):
 				box(Vector3(side * 4, -5, -depth), Vector3(3, 22, 9), GREY, "fixture")
+
+	if level_key() == "level1":
+		build_dryer_return_grille()
+
+# Mounting saddle and a wall-side feed. Use only render trim behind the dryer;
+# the existing visible housing keeps its exact aiming surface.
+func dress_dryer_mount(pos: Vector3):
+	var enamel := Color("#9caaa3")
+	var reach := pos.x - 4.0
+	bathroom_trim(Vector3(2.63, 22, pos.z), Vector3(0.28, 6.0, 3.85), Color("#405d5d"))
+	bathroom_trim(Vector3((2.70 + reach) * 0.5, 22.3, pos.z),
+		Vector3(maxf(0.2, reach - 2.60), 0.65, 3.0), enamel)
+	bathroom_trim(Vector3(2.81, 31.0, pos.z), Vector3(0.32, 13.4, 0.46), enamel)
+
+# The return grille is flush on the existing floor beneath the optional updraft;
+# horizontal matte slats and a short floor surround are not plunger targets.
+func build_dryer_return_grille():
+	var center := Vector3(20.25, FLOOR_HEIGHT + 0.033, -451.0)
+	bathroom_trim(center, Vector3(9.2, 0.065, 17.3), Color("#415b5c"))
+	bathroom_trim(center + Vector3(0, 0.055, 0), Vector3(7.55, 0.032, 15.65), Color("#1f3437"))
+	for i in range(11):
+		bathroom_trim(center + Vector3(0, 0.080, -7.0 + float(i) * 1.4),
+			Vector3(7.50, 0.036, 0.49), Color("#739898"))
+	for side in [-1, 1]:
+		bathroom_trim(center + Vector3(side * 4.35, 0.104, 0), Vector3(0.23, 0.037, 16.75), Color("#e0c989"))
+		bathroom_trim(center + Vector3(0, 0.104, side * 8.35), Vector3(8.74, 0.037, 0.23), Color("#e0c989"))
+
 
 # Thin enamel bands read as signs mounted on the divider, not new catch faces.
 # They are kept flush so the visible route and its collision still agree.
@@ -404,6 +493,24 @@ func build_finish():
 	for y in [-4.5, 21.5]:
 		bathroom_trim(Vector3(0, y, rear_wall + 0.079), Vector3(31.55, 1.35, 0.039), border)
 	bathroom_trim(Vector3(0, 20.32, rear_wall + 0.085), Vector3(31.55, 0.38, 0.043), Color("#88b5a9"))
+	# Give the framed dispenser its own identity without putting another prop
+	# into the roll's airspace. Everything is flush against the rear wall.
+	for side in [-1, 1]:
+		bathroom_trim(Vector3(side * 16.5, -10.4, rear_wall + 0.066),
+			Vector3(1.45, 10.5, 0.11), Color("#657773"))
+		bathroom_trim(Vector3(side * 15.17, 8.47, rear_wall + 0.112),
+			Vector3(0.34, 19.3, 0.042), Color("#71958b"))
+	bathroom_trim(Vector3(0, 16.80, rear_wall + 0.091), Vector3(23, 4.4, 0.052), Color("#233e42"))
+	var plaque := Label3D.new()
+	plaque.name = "PaperSupplyPlaque"
+	add_child(plaque)
+	plaque.position = Vector3(0, 16.82, rear_wall + 0.130)
+	plaque.text = "PAPER SUPPLY"
+	plaque.font = SwingTheme.display_font()
+	plaque.font_size = 42
+	plaque.outline_size = 0
+	plaque.pixel_size = 0.068
+	plaque.modulate = Color("#f3deb1")
 	build_roll()
 	roll.scale = Vector3.ONE*3
 	var pad := box(Vector3(0,-0.09,goal.z),Vector3(29,0.2,21),GREY,"finish_pad") as MeshInstance3D
@@ -426,6 +533,10 @@ func build_finish():
 
 func build_ui():
 	super.build_ui()
+	var skin := SwingTheme.make_theme()
+	var hud_layer := hud.get_parent()
+	for control: Control in hud_layer.find_children("*", "Control", true, false):
+		control.theme = skin
 	var layer := hud.get_parent()
 	layer.add_child(race_bar)
 	race_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -433,16 +544,11 @@ func build_ui():
 	race_bar.offset_right = -116
 	race_bar.offset_top = 36
 	race_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var frame := menu_surface(Color("#174d5bea"), 16)
-	frame.border_color = Color("#76d8ce")
-	frame.set_border_width_all(2)
-	frame.border_width_bottom = 4
-	frame.shadow_color = Color("#10242999")
-	frame.shadow_size = 4
-	frame.content_margin_left = 14
-	frame.content_margin_right = 14
-	frame.content_margin_top = 7
-	frame.content_margin_bottom = 7
+	var frame := SwingTheme.panel("hud")
+	frame.content_margin_left = 10
+	frame.content_margin_right = 10
+	frame.content_margin_top = 5
+	frame.content_margin_bottom = 5
 	race_bar.add_theme_stylebox_override("panel", frame)
 	var stack := VBoxContainer.new()
 	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -453,7 +559,8 @@ func build_ui():
 	for label in [race_time, race_speed, race_rating]:
 		row.add_child(label)
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		label.add_theme_font_size_override("font_size", 20)
+		SwingTheme.label(label, "stat")
+		label.add_theme_font_size_override("font_size", 18)
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	race_rating.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	race_rating.modulate = HONEY
@@ -470,7 +577,7 @@ func build_ui():
 	best_marker.position.y = -4
 	course_progress.add_child(best_marker)
 	layer.add_child(restart_button)
-	style_menu_button(restart_button, Color("#263c40"), Color("#354d50"), Color("#1a3034"), IVORY)
+	SwingTheme.button(restart_button, "quiet")
 	restart_button.text = "Restart"
 	restart_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	restart_button.offset_left = -108
@@ -481,7 +588,7 @@ func build_ui():
 	restart_button.gui_input.connect(handle_menu_touch.bind(restart_button))
 	layer.add_child(home_button)
 	home_button.text = "Levels"
-	style_menu_button(home_button,Color("#265665"),Color("#326774"),Color("#204959"),IVORY)
+	SwingTheme.button(home_button, "quiet")
 	home_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	home_button.offset_left = 16
 	home_button.offset_right = 108
@@ -497,7 +604,8 @@ func build_ui():
 	instruction.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	instruction.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	instruction.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	instruction.add_theme_constant_override("outline_size",6)
+	SwingTheme.label(instruction, "accent")
+	instruction.add_theme_constant_override("outline_size",5)
 	instruction.add_theme_font_size_override("font_size",22)
 
 func ready_to_swing():
@@ -515,8 +623,16 @@ func begin():
 	super.begin()
 	if mode=="play" and learned==0: lesson=ATTACH
 
+func prepare_course_velocity(dt: float):
+	super.prepare_course_velocity(dt)
+	if is_instance_valid(dryer_lift):
+		dryer_lift.before_move(self, dt)
+
+
 func reset():
 	super.reset()
+	if is_instance_valid(dryer_lift):
+		dryer_lift.reset()
 	first_bonus = false
 	attempt_progress = 0.0
 	race_seconds = 0.0

@@ -7,6 +7,13 @@ const ROUTES := {
 	"right_switch": [Vector2i(75, 3), Vector2i(50, 8), Vector2i(50, 8), Vector2i(100, 3), Vector2i(75, 9), Vector2i(90, 4), Vector2i(100, 10), Vector2i(75, 3), Vector2i(65, 3), Vector2i(85, 5)],
 }
 
+func tap(button: Button):
+	for pressed in [true, false]:
+		var event := InputEventScreenTouch.new()
+		event.position = button.get_global_rect().get_center()
+		event.pressed = pressed
+		root.push_input(event, true)
+
 func _initialize(): call_deferred("run")
 func run():
 	var args := OS.get_cmdline_user_args()
@@ -14,10 +21,35 @@ func run():
 	root.size=Vector2i(390,844)
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 	await scene_changed
+	for frame in 5: await process_frame
+	var g = current_scene
+	# The recorded tapes are for a returning player. The fresh tutorial is
+	# exercised separately; it deliberately freezes and changes tape timing.
+	g.learned = 2
+	var launch: Button
+	for candidate: Button in g.menu.find_children("*", "Button", true, false):
+		if candidate.text == "Play level":
+			launch = candidate
+			break
+	if launch == null:
+		push_error("Bathroom play button missing")
+		quit(1)
+		return
+	tap(launch)
+	for tick in range(700):
+		await physics_frame
+		if g.mode == "ready": break
+	await process_frame
+	if g.mode != "ready":
+		push_error("Bathroom intro did not hand off to Start")
+		quit(1)
+		return
+	tap(g.button)
 	await physics_frame
-	var g=current_scene
-	g.ready_to_swing()
-	g.begin()
+	if g.mode != "play":
+		push_error("Bathroom Start did not respond to touch")
+		quit(1)
+		return
 	var anchors: Array[Vector3] = []
 	for node in get_nodes_in_group("course_anchors"):
 		var pos:Vector3=node.position

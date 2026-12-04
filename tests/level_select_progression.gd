@@ -19,7 +19,7 @@ func run():
 	await scene_changed
 	await process_frame
 	var bathroom = current_scene
-	var hook := find_text(bathroom.menu, "840 m  ·  Long swings under crossing slides", "Label")
+	var hook := find_text(bathroom.menu, "840 m  /  Launch slide", "Label")
 	var ok: bool = hook != null and bathroom.level_key() == "level1"
 	bathroom.ready_to_swing()
 	bathroom.begin()

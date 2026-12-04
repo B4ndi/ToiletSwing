@@ -781,6 +781,7 @@ func build_ui():
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	layer.add_child(hud)
+	preload("res://ShitterSpeech.gd").install(layer, self)
 	hud.position = Vector2(26, 28)
 	hud.add_theme_font_size_override("font_size", 15)
 	hud.add_theme_constant_override("outline_size", 5)
@@ -790,10 +791,12 @@ func build_ui():
 	panel.anchor_right = 0.945
 	panel.anchor_top = 0.57
 	panel.anchor_bottom = 0.57
-	var style := menu_surface(Color("#14282cf5"), 22)
-	style.border_color = Color("#91b5ae42")
+	var ui := preload("res://SwingTheme.gd")
+	var style := ui.panel()
+	style.bg_color = Color(ui.PETROL, 0.96)
+	style.border_color = ui.GROUT
 	style.set_border_width_all(1)
-	style.shadow_color = Color("#0a171b66")
+	style.shadow_color = Color("#080c1966")
 	style.shadow_size = 10
 	style.shadow_offset = Vector2(0, 5)
 	for side in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]:
@@ -804,18 +807,18 @@ func build_ui():
 	stack.add_theme_constant_override("separation", 10)
 	stack.add_child(title)
 	title.add_theme_font_size_override("font_size", 36)
-	title.add_theme_color_override("font_color", IVORY)
-	title.add_theme_constant_override("outline_size", 1)
-	title.add_theme_color_override("font_outline_color", Color("#b77635"))
+	title.add_theme_color_override("font_color", ui.IVORY)
+	title.add_theme_font_override("font", ui.display_font())
 	stack.add_child(detail)
 	detail.add_theme_font_size_override("font_size", 17)
-	detail.add_theme_color_override("font_color", Color("#c9dfda"))
+	detail.add_theme_color_override("font_color", ui.MUTED)
 	detail.add_theme_constant_override("line_spacing", 4)
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	stack.add_spacer(false).custom_minimum_size.y = 2
 	stack.add_child(button)
 	button.pressed.connect(begin)
-	style_menu_button(button, Color("#ffbf4a"), Color("#ffda82"), Color("#eb9a31"), Color("#243b3a"))
+	ui.button(button, "primary")
+	button.custom_minimum_size.y = 54
 	button.gui_input.connect(handle_menu_touch.bind(button))
 
 func menu_surface(color: Color, radius: int) -> StyleBoxFlat:
@@ -1201,15 +1204,34 @@ func end_run(won: bool, reason: String):
 	show_card("ROLL SECURED!" if won else "WIPEOUT", reason, "Play again")
 
 func intro_camera(t: float):
-	var eye := goal + Vector3(5, 4.5, 14)
-	var end := spawn_point + Vector3(-0.12, 1, -1.83)
+	var from := goal + Vector3(5, 4.5, 14)
+	var clearance := Vector3(-21, 23, 0)
+	# For a folded course the finish can be beside the start; use the outbound
+	# leg for the intro instead of taking a straight line across the infield.
+	if goal.z > spawn_point.z - 40.0:
+		from = spawn_point + Vector3(-5, 10, -145)
+		clearance = Vector3(-4, 5, 0)
+	var close_up := spawn_point + Vector3(-0.12, 1, -1.83)
 	var u := smoothstep(0, 1, t)
-	camera.position = eye.lerp(end, u)
 	var lane := smoothstep(0, 0.10, u) * (1 - smoothstep(0.88, 1, u))
-	camera.position += Vector3(-21, 23, 0) * lane
-	var first := Basis.looking_at(eye.direction_to(goal), Vector3.UP).get_rotation_quaternion()
-	var last := Basis.looking_at(end.direction_to(spawn_point + Vector3(-0.16,0.68,0)), Vector3.UP).get_rotation_quaternion()
-	camera.quaternion = first.slerp(last, smoothstep(0.84, 1, u))
+	camera.position = from.lerp(close_up, u) + clearance * lane
+	# Face back toward Shitter through the whole pullback, not the goal we
+	# have just left. Use exactly the same target as the first search frame.
+	camera.look_at(spawn_point + Vector3(-0.16, 0.68, 0))
+
+# Optional level-specific paths can steer an explicitly engaged airborne
+# rider. Default courses retain the same shared velocity and collision sweep.
+func prepare_course_velocity(_dt: float):
+	pass
+
+
+func prepare_course_move(_dt: float):
+	pass
+
+
+func finish_course_move(_impact: KinematicCollision3D):
+	pass
+
 
 func _physics_process(dt: float):
 	var wind_speed := smoothstep(4,24,player.velocity.length()) if mode == "play" else 0.0
@@ -1237,7 +1259,6 @@ func _physics_process(dt: float):
 		return
 	if mode == "search":
 		clock += dt
-		hud.text = "PAPER…?" if clock<0.95 else "OH NO. EMPTY."
 		var look := smoothstep(0.15,0.78,clock)*(1-smoothstep(1.6,2.1,clock))
 		silhouette.head.rotation.y = 0.15+look*0.88
 		silhouette.head.rotation.x = -look*0.31
@@ -1266,7 +1287,6 @@ func _physics_process(dt: float):
 		drape_pickup_line()
 		camera.position = player.position+Vector3(0.34+0.46*anticipate,0.94+0.10*lift,-1.84+0.15*extend)
 		camera.look_at(player.position+Vector3(0.30+0.15*extend,0.69,0))
-		hud.text = "THE PLUNGER" if clock > 1.1 else ""
 		if clock > 2.12:
 			clock = 0
 			mode = "reveal"
@@ -1337,6 +1357,7 @@ func _physics_process(dt: float):
 		var speed_weight := 1.0 - smoothstep(16.0, 26.0, tangent.length())
 		var added_speed := minf(1.25 * reeled_in, 8.0 * dt)
 		player.velocity += tangent.limit_length(1.0) * added_speed * load_weight * speed_weight
+	prepare_course_velocity(dt)
 	player.velocity = player.velocity.limit_length(31.0)
 	var pose := Quaternion.from_euler(Vector3(-player.velocity.y * 0.038, 0, -player.velocity.x * 0.045))
 	if attached:
@@ -1346,8 +1367,10 @@ func _physics_process(dt: float):
 		if local_up.length_squared() > 0.001:
 			pose = Quaternion(Vector3.UP, local_up.normalized())
 	rider.quaternion = rider.quaternion.slerp(pose, 1.0 - exp(-dt * (19.0 if attached else 6.0)))
+	prepare_course_move(dt)
 	var before_move := player.position
 	var impact := player.move_and_collide(player.velocity*dt)
+	finish_course_move(impact)
 	if impact:
 		var body := impact.get_collider() as Node3D
 		if body.is_in_group("break_floor"):

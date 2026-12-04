@@ -11,6 +11,7 @@ const CORAL := Color("#bf826e")
 const TEAL := Color("#467a78")
 const DARK_TEAL := Color("#456868")
 const SUNBLEACH := Color("#d6cbaf")
+const PLANTER := Color("#768f77")
 const TRUNK := Color("#8f755d")
 const LEAF := [Color("#537962"), Color("#63856a"), Color("#678d72")]
 const DECK_Y := -14.0
@@ -117,6 +118,12 @@ func tree(x: float, z: float, index: int, scale: float):
 	add_piece("leaf", foot + Vector3(2.25, 8.35, 1.55) * scale, Vector3(4.8, 4.5, 4.3) * scale, LEAF[(index + 1) % LEAF.size()], index * 0.31)
 
 func compose():
+	# A low perimeter apron connects the existing pool-deck sections and seats
+	# the tree line. Y stays under the original coping; nothing enters the pool.
+	for x in [-109.5, 349.5]:
+		block(Vector3(x, DECK_Y - 0.69, -151), Vector3(77, 0.70, 452), PLANTER)
+	for z in [-385.5, 91.0]:
+		block(Vector3(120, DECK_Y - 0.69, z), Vector3(537, 0.70, 51), PLANTER)
 	# Crisp, continuous coping surrounds the original turquoise basin.
 	for x in [-71.25, 311.25]:
 		block(Vector3(x, -14.78, -140), Vector3(2.5, 0.42, 425), COPING)

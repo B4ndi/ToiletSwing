@@ -1,5 +1,40 @@
 extends "res://GiantBathroom.gd"
 
+var slide_shortcut: Node3D
+
+
+func _ready():
+	super._ready()
+	slide_shortcut = preload("res://SlideShortcut.gd").new()
+	slide_shortcut.name = "SlideShortcut"
+	add_child(slide_shortcut)
+	slide_shortcut.build()
+
+
+func reset():
+	super.reset()
+	if is_instance_valid(slide_shortcut):
+		slide_shortcut.reset()
+
+
+func _physics_process(dt: float):
+	super._physics_process(dt)
+	if is_instance_valid(slide_shortcut) and mode != "play":
+		slide_shortcut.cancel()
+
+
+func prepare_course_move(dt: float):
+	super.prepare_course_move(dt)
+	if is_instance_valid(slide_shortcut):
+		slide_shortcut.prepare_move(self, dt)
+
+
+func finish_course_move(impact: KinematicCollision3D):
+	super.finish_course_move(impact)
+	if is_instance_valid(slide_shortcut):
+		slide_shortcut.finish_move(self, impact)
+
+
 func level_key() -> String: return "level2"
 func level_goal() -> Vector3: return Vector3(240, 6, 0)
 

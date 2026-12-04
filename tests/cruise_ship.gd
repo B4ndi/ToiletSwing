@@ -9,7 +9,7 @@ func _initialize(): call_deferred("run")
 func check(ok: bool, what: String):
 	if not ok: issues.append(what)
 
-func tap_for(game, center: Vector3) -> Vector2:
+func tap_for(game, center: Vector3, max_distance := 40.0) -> Vector2:
 	for dx in [0.0, -5.0, 5.0, -9.0, 9.0]:
 		for dy in [-1.7, -0.9, 0.0, 1.2]:
 			for dz in [0.0, -2.8, 2.8]:
@@ -17,7 +17,7 @@ func tap_for(game, center: Vector3) -> Vector2:
 				if not game.camera.is_position_in_frustum(p): continue
 				var tap: Vector2 = game.camera.unproject_position(p)
 				var hit: Dictionary = game.aim_hit(tap)
-				if not game.reachable_hit(hit): continue
+				if not game.reachable_hit(hit) or game.player.position.distance_to(hit.position) > max_distance: continue
 				var surface: Node3D = hit.collider.get_parent()
 				if surface.is_in_group("cruise_gantry") and surface.get_meta("catch_center").is_equal_approx(center):
 					return tap
@@ -45,14 +45,19 @@ func run():
 	var catches := 0
 	var finished := false
 	var peak := 0.0
+	var long_release_tick := -1
+	var bow_release := Vector3.INF
 	var early := "--early" in OS.get_cmdline_user_args()
-	var release_thresholds := [6.0, 9.0, 1.0 if early else 2.0, 6.0, 5.0, 5.0]
-	var down_drag := [75.0, 60.0, 55.0, 53.0, 55.0, 45.0 if early else 35.0]
+	var release_thresholds := [6.0, 9.0, 1.0 if early else 2.0, 6.0, 5.0, 5.0, 7.0 if early else 4.0, 5.0, 4.0 if early else 8.0]
+	var down_drag := [75.0, 60.0, 55.0, 53.0, 55.0, 45.0 if early else 35.0, 55.0, 55.0 if early else 45.0, 45.0]
 	for tick in 3600:
 		await physics_frame
 		if game.roll_secured:
 			finished = true
 			print("finished with %d catches in %.2fs; peak %.2f m/s" % [catches, tick/60.0, peak])
+			check(bow_release.is_finite() and bow_release.distance_to(game.goal) >= 18.0,
+				"Bow must be secured after an actual released glide")
+			print("bow release to ring %.2f m" % bow_release.distance_to(game.goal))
 			break
 		if game.mode != "play": break
 		var p: Vector3 = game.player.position
@@ -67,15 +72,23 @@ func run():
 			game.pointer_move(Vector2(game.touch_start + steer, game.touch_height + down_drag[index]), 0)
 			if p.z < anchors[index].z - release_thresholds[index] or game.shot_time > 3.7:
 				game.pointer_up(0,false)
+				if catches == 7: long_release_tick = tick
+				if catches == anchors.size(): bow_release = p
 				print("release %d at %s, %s" % [catches,str(p),str(velocity)])
 		elif catches < anchors.size():
-			var tap := tap_for(game, target)
+			var reach_cap := 37.7 if catches == 7 else 40.0
+			var tap := tap_for(game, target, reach_cap)
 			if not tap.is_finite(): continue
 			game.pointer_down(tap, 0)
 			if game.attached:
 				catches += 1
 				var reach: float = game.anchor.distance_to(p)
 				check(reach <= game.MAX_ROPE_REACH + 0.01, "catch outside the stock reach")
+				if catches == 8:
+					check(long_release_tick >= 0 and tick-long_release_tick >= 18 and reach < 37.8,
+						"The exposed transfer needs an actual coast and reach margin")
+					print("open-water coast %.2fs, next catch at %.2f m with %.2f m/s forward" %
+						[(tick-long_release_tick)/60.0, reach, -velocity.z])
 				print("catch %d at %s, %s (%.2f m reach)" % [catches,str(p),str(velocity),reach])
 			else: game.pointer_up(0,false)
 	check(finished and catches == anchors.size(), "pilot failed after %d catches at %s mode=%s" %
@@ -97,19 +110,25 @@ func run():
 	quit(0 if issues.is_empty() else 1)
 
 func validate_recovery(game):
-	# Drop onto the middle dry deck and use a real camera/tap to relaunch.
+	await validate_deck(game, Vector3(-8, -0.9, -44), game.RECOVERY_CATCH)
+	await validate_deck(game, Vector3(4, -0.9, -174), Vector3(9, 12, -192))
+	await validate_deck(game, Vector3(-5, -0.9, -248), game.PORT_RECOVERY)
+
+func validate_deck(game, drop: Vector3, recovery_catch: Vector3):
+	# Drop onto each dry deck and use the actual camera/tap to relaunch.
 	game.restart()
 	game.waiting_for_first_shot = false
-	game.player.position = Vector3(-8, -0.9, -44)
+	game.player.position = drop
 	game.player.velocity = Vector3(0, -5, 0)
 	for tick in 45:
 		await physics_frame
 		if game.dry_landing: break
 	check(game.mode == "play" and game.dry_landing,
 		"Promenade could not catch a dropped rider")
-	var tap: Vector2 = tap_for(game, game.RECOVERY_CATCH)
-	check(tap.is_finite(), "promenade had no visible recovery catch")
+	for tick in 22: await physics_frame
+	var tap: Vector2 = tap_for(game, recovery_catch)
+	check(tap.is_finite(), "promenade had no visible recovery catch at %s" % str(recovery_catch))
 	if tap.is_finite():
 		game.pointer_down(tap, 0)
 		check(game.attached, "could not relaunch from the deck via pointer_down")
-	print("dry deck recovery checked")
+	print("dry deck recovery checked at %s" % str(recovery_catch))

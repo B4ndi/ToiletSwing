@@ -1,10 +1,10 @@
 extends SceneTree
 # Scripted mobile input, not a teleport or a simulated physics model.
 # Run with a clean XDG_DATA_HOME when validating progression.
-const LOW := ["EntranceCanopy", "EastArcade", "SkybridgeLow", "WestArcade", "EastBalcony", "WestBalcony", "FinishCanopy"]
-const HIGH := ["EntranceCanopy", "EastArcade", "SkybridgeHigh", "WestArcade", "EastBalcony", "WestBalcony", "FinishCanopy"]
-const LOW_TAPE := [Vector2(75, 3), Vector2(65, 6), Vector2(60, 6), Vector2(60, 5), Vector2(60, 6), Vector2(65, 5), Vector2(91, 8)]
-const HIGH_TAPE := [Vector2(75, 3), Vector2(65, 6), Vector2(72, 7), Vector2(60, 5), Vector2(60, 6), Vector2(65, 5), Vector2(91, 8)]
+const LOW := ["EntranceCanopy", "EastArcade", "SkybridgeLow", "WestArcade", "EastBalcony", "FinishCanopy"]
+const HIGH := ["EntranceCanopy", "EastArcade", "SkybridgeHigh", "WestArcade", "EastBalcony", "FinishCanopy"]
+const LOW_TAPE := [Vector2(75, 3), Vector2(65, 6), Vector2(60, 6), Vector2(60, 5), Vector2(60, 6), Vector2(82, 6)]
+const HIGH_TAPE := [Vector2(75, 3), Vector2(65, 6), Vector2(72, 3), Vector2(60, 5), Vector2(60, 6), Vector2(82, 6)]
 
 func _initialize(): call_deferred("run")
 
@@ -21,7 +21,7 @@ func run():
 	var checks: Array[String] = []
 	game.learned = 2
 	game.ready_to_swing()
-	if game.title.text != "Shopping Atrium" or "233 m" not in game.detail.text:
+	if game.title.text != "Shopping Atrium" or "176 m" not in game.detail.text:
 		checks.append("wrong ready card")
 	game.begin()
 	var initial: Vector3 = game.player.position
@@ -30,20 +30,33 @@ func run():
 		checks.append("first shot did not wait for player")
 	var catches := 0
 	var escaped_catches := 0
+	var bridge_x := INF
+	var westmost := INF
+	var exit_cross_speed := 0.0
 	for tick in range(2900):
 		await physics_frame
 		var p: Vector3 = game.player.position
+		if p.z <= -79.0 and is_inf(bridge_x): bridge_x = p.x
+		if p.z < -102.0 and p.z > -150.0: westmost = minf(westmost, p.x)
+		if p.z < -145.0 and p.z > -161.0: exit_cross_speed = maxf(exit_cross_speed, game.player.velocity.x)
 		if game.roll_secured:
 			if catches != route.size():
 				checks.append("won without prescribed route")
-			print("Shopping Atrium ", "high" if high else ("low-early" if early else "low"), " WIN ", catches, " catches ", float(tick) / 60, " s")
+			print("Shopping Atrium ", "high" if high else ("low-early" if early else "low"),
+				" WIN ", catches, " catches ", float(tick) / 60, " s",
+				"; bridge x=%.2f westmost x=%.2f eastward exit=%.2f" % [bridge_x, westmost, exit_cross_speed])
+			if high and bridge_x < 4.5: checks.append("lofted route did not stay on the east balcony")
+			if not high and (bridge_x < 2.5 or westmost > -4.0 or exit_cross_speed < 4.0):
+				checks.append("low route lost its east-west-east swing")
 			break
 		if game.mode == "crash" or game.mode == "end": break
 		var target: Vector3 = game.CATCHES[route[catches]] if catches < route.size() else game.goal
 		if game.attached:
 			var controls: Vector2 = tape[catches - 1]
 			if early and catches == 2: controls.y -= 4.0
-			var steer := clampf((target.x-p.x)*3-game.player.velocity.x*6,-70,70)
+			var aim_x: float = lerpf(game.anchor.x, target.x, smoothstep(19.0, 0.0, p.z - game.anchor.z))
+			if catches in [3,4]: aim_x = target.x
+			var steer := clampf((aim_x-p.x)*4.6-game.player.velocity.x*4.2,-70,70)
 			game.pointer_move(Vector2(game.touch_start+steer,game.touch_height+controls.x),0)
 			if p.z < game.anchor.z-controls.y or game.shot_time>3.8:
 				if "--trace" in OS.get_cmdline_user_args(): print("RELEASE ",route[catches-1],": ",p," velocity ",game.player.velocity)

@@ -26,14 +26,32 @@ func replay(game: Node, booms: Array[Node], early_underpass: bool) -> bool:
 	if early_underpass: route[1] = Vector2(route[1].x, 4)
 	var count := 0
 	var saw_after_gantry := false
+	var launch := Vector3.INF
+	var launch_speed_y := 0.0
+	var peak := -INF
+	var approach_speed_y := 0.0
+	var saw_delivery := false
+	var stack_clearance := INF
 	for tick in 2400:
 		await physics_frame
 		var p: Vector3 = game.player.position
 		if game.roll_secured:
+			var glide := launch.z - p.z
 			print("Crane Yard early=", early_underpass, " complete in ", tick / 60.0,
-				" seconds, real catches=", count, ", previewed underpass exit=", saw_after_gantry)
+				" seconds, real catches=", count, ", previewed underpass exit=", saw_after_gantry,
+				", delivery visible=", saw_delivery, ", peak=", peak, ", launch=", launch, ", launch y/s=",
+				launch_speed_y, ", capture=", p, ", approach y/s=", approach_speed_y,
+				", forward glide=", glide, ", stack clearance=", stack_clearance)
 			for i in 140: await physics_frame
-			return count == booms.size() and saw_after_gantry and game.menu.page == "Victory"
+			return count == booms.size() and saw_after_gantry and saw_delivery and game.menu.page == "Victory" 				and launch.is_finite() and launch.y > 19 and launch_speed_y > 10 and peak - launch.y > 6 				and p.y < launch.y - 10 and approach_speed_y < -10 and glide > 65 				and is_finite(stack_clearance) and stack_clearance > 8
+		if launch.is_finite():
+			peak = maxf(peak, p.y)
+			approach_speed_y = game.player.velocity.y
+			if p.z < -257 and p.z > -279:
+				stack_clearance = minf(stack_clearance, p.y - 11)
+			if game.camera.is_position_in_frustum(game.goal):
+				var arrival_ray: Dictionary = game.surface_hit(game.camera.position, game.goal, 1)
+				if arrival_ray.is_empty(): saw_delivery = true
 		if game.mode == "crash" or game.mode == "end": break
 		var next: Vector3 = booms[count].position if count < booms.size() else game.goal - Vector3.RIGHT * 8.0
 		if game.attached:
@@ -44,6 +62,9 @@ func replay(game: Node, booms: Array[Node], early_underpass: bool) -> bool:
 			game.pointer_move(Vector2(game.touch_start + steer, game.touch_height + swing.x), 0)
 			if p.z < game.anchor.z - swing.y or game.shot_time > 3.9:
 				game.pointer_up(0, false)
+				if count == booms.size():
+					launch = p
+					launch_speed_y = game.player.velocity.y
 		elif count < booms.size():
 			var point: Vector2 = shot(game, booms[count])
 			if not point.is_finite(): continue

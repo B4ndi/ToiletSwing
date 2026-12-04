@@ -7,29 +7,35 @@ const RED := Color("#b35645")
 const BRASS := Color("#e9b554")
 const LINE_IVORY := Color("#d1c4a6")
 const GLASS := Color("#517d91")
+const SHELTER_MINT := Color("#71b8aa")
+const CANOPY_NAVY := Color("#345773")
+const LIFEBOAT_ORANGE := Color("#d96b37")
 # Catch centers are authored against the actual fore-aft arc. Body trim never
 # gains pointer or player collision: only clean, visible gantries do.
 const CATCHES := [
 	Vector3(0, 26, -25), Vector3(-7, 26, -66),
 	Vector3(-13, 25, -111), Vector3(6, 29, -165),
 	Vector3(12, 28, -203), Vector3(0, 25, -237),
+	# Sweep out beyond the port rail before banking back onto the bow.
+	Vector3(-13, 23, -284), Vector3(-24, 26, -345), Vector3(-9, 27, -394),
 ]
-const BOW_Z := -263.0
+const BOW_Z := -425.0
 const RECOVERY_CATCH := Vector3(-8, 12.0, -63)
+const PORT_RECOVERY := Vector3(-9, 11.0, -270)
 
 func level_key() -> String: return "level4"
-func level_goal() -> Vector3: return Vector3(0, 6, BOW_Z)
+func level_goal() -> Vector3: return Vector3(0, 5, BOW_Z)
 func course_distance() -> float: return clampf(-player.position.z / -BOW_Z, 0, 1) * LENGTH
 
 func stars_for_time(ms: int) -> int:
-	if ms <= 18000: return 3
-	if ms <= 26000: return 2
+	if ms <= 26000: return 3
+	if ms <= 36000: return 2
 	return 1
 
 func ready_to_swing():
 	super.ready_to_swing()
 	title.text = "Cruise Ship"
-	detail.text = "263 m   ·   ★★★ 18 s   ·   ★★ 26 s\nCoins  %d" % wallet
+	detail.text = "425 m   ·   ★★★ 26 s   ·   ★★ 36 s\nCoins  %d" % wallet
 	if best_ms > 0: detail.text += "   ·   Best  %.2f s" % (best_ms / 1000.0)
 
 func configure_environment(environment: Environment):
@@ -40,17 +46,25 @@ func configure_environment(environment: Environment):
 func build_room():
 	course_label = "CRUISE SHIP"
 	spawn_point.y += 4
-	pool_surface(Vector3(0, -17, -123), Vector2(630, 650), 4.0)
+	pool_surface(Vector3(0, -17, -213), Vector2(630, 760), 4.0)
 	# A broad ocean horizon underneath a narrow cantilevered swing route.
 	make_hull()
 	make_superstructure()
 	recovery_deck(Vector3(-1, -0.4, 4), Vector3(23, 1, 23))
 	recovery_deck(Vector3(-8, -4.0, -50), Vector3(29, 1, 30))
 	recovery_deck(Vector3(4, -4.0, -178), Vector3(29, 1, 31))
+	recovery_deck(Vector3(-5, -4.0, -257), Vector3(33, 1, 37))
+	recovery_deck(Vector3(-4, -4.0, -383), Vector3(38, 1, 25))
 	make_recovery_hoop(RECOVERY_CATCH)
 	make_recovery_hoop(Vector3(9, 12.0, -192))
+	make_recovery_hoop(PORT_RECOVERY)
+	make_promenade_awning()
 	for i in range(CATCHES.size()):
-		make_gantry(CATCHES[i], i in [2, 3])
+		make_gantry(CATCHES[i], i in [2, 3, 6, 7, 8])
+	paint_davit(CATCHES[6], "OPEN WATER")
+	paint_davit(CATCHES[7], "KEEP HIGH")
+	paint_davit(CATCHES[8], "BOW")
+	make_foredeck()
 	detail_hull()
 
 func visual_box(center: Vector3, size: Vector3, colour: Color) -> MeshInstance3D:
@@ -72,7 +86,7 @@ func make_hull():
 	# One ship silhouette, with a tapered bow and a blush bootstripe.
 	var stations := [
 		Vector2(20, 19), Vector2(5, 34), Vector2(-210, 34),
-		Vector2(-248, 24), Vector2(-279, 2),
+		Vector2(-369, 34), Vector2(-414, 21), Vector2(-446, 2),
 	]
 	for j in range(stations.size()-1):
 		for stripe in [[-15.0, -12.0, RED], [-12.0, -5.0, HULL], [-5.0, -3.4, LINE_IVORY]]:
@@ -99,8 +113,9 @@ func make_hull():
 	# Leave the port-side approach visually open; the solid recovery decks
 	# are distinct boards rather than a collision blanket over the ocean.
 	visual_box(Vector3(30, -3.5, -103), Vector3(38, 0.9, 230), DECK)
-	visual_box(Vector3(18, -3.6, -236), Vector3(42, 0.8, 31), DECK)
-	visual_box(Vector3(15, -4.0, -258), Vector3(24, 0.7, 19), DECK)
+	visual_box(Vector3(30, -3.6, -294), Vector3(38, 0.8, 152), DECK)
+	visual_box(Vector3(18, -3.6, -397), Vector3(40, 0.8, 59), DECK)
+	visual_box(Vector3(15, -4.0, -427), Vector3(24, 0.7, 19), DECK)
 
 func make_superstructure():
 	visual_box(Vector3(30, 4.8, -92), Vector3(25, 16, 140), LINE_IVORY)
@@ -154,12 +169,16 @@ func recovery_deck(center: Vector3, size: Vector3):
 
 func make_recovery_hoop(center: Vector3):
 	# A lower canopy beam on the deck gets a dropped rider back into motion.
-	var beam := box(center, Vector3(9, 1.65, 3), Color("#91c4ba"), "cruise_catch")
+	var beam := box(center, Vector3(9, 1.65, 3), SHELTER_MINT, "cruise_catch")
 	beam.add_to_group("cruise_gantry")
 	beam.set_meta("catch_center", center)
 	for side in [-1.0, 1.0]:
 		var brace := center + Vector3(side * 5.2, 0, 0)
 		visual_pipe(brace-Vector3.UP*16, brace, 0.44, LINE_IVORY)
+		var wing := center + Vector3(side * 5.15, 0.89, 0)
+		visual_box(wing, Vector3(1.45, 0.28, 3.0), CANOPY_NAVY)
+		visual_box(wing + Vector3(0, -0.07, 1.54), Vector3(1.5, 0.38, 0.1), SHELTER_MINT)
+	mark_panel(center + Vector3(0, -0.04, 1.52), "SAFE DECK", 142, 0.009, DEEP_BLUE)
 
 func make_gantry(center: Vector3, long_commit: bool):
 	var width := 22.0 if long_commit else 23.0
@@ -171,7 +190,9 @@ func make_gantry(center: Vector3, long_commit: bool):
 	catch_surface.set_meta("catch_center", center)
 	for side in [-1.0, 1.0]:
 		var leg_x: float = center.x + side * (width * 0.5 + 4.2)
-		visual_pipe(Vector3(leg_x, -4, center.z), Vector3(leg_x, center.y+3, center.z), 0.68, LINE_IVORY)
+		var exposed := center.z == CATCHES[7].z
+		var leg_tint := HULL if exposed else LINE_IVORY
+		visual_pipe(Vector3(leg_x, -4, center.z), Vector3(leg_x, center.y+3, center.z), 0.68, leg_tint)
 		visual_pipe(Vector3(leg_x, center.y-5, center.z), center + Vector3(side*width*0.34, 2, 0), 0.56, HULL)
 		visual_box(center + Vector3(side * (width * 0.5 + 0.25), 0, 0), Vector3(0.42, 3.6, depth), HULL)
 		for dz in [-0.3, 0.0, 0.3]:
@@ -182,9 +203,93 @@ func make_gantry(center: Vector3, long_commit: bool):
 	for side in [-1.0, 1.0]:
 		visual_box(center + Vector3(0, -0.25, side * (depth * 0.5 + 0.04)), Vector3(width-1.0, 0.23, 0.09), LINE_IVORY)
 
+func mark_panel(at: Vector3, caption: String, font_size: int, pixel_size: float, ink := LINE_IVORY):
+	var label := Label3D.new()
+	label.text = caption
+	label.font_size = font_size
+	label.pixel_size = pixel_size
+	label.outline_size = 0
+	label.modulate = ink
+	label.position = at
+	add_child(label)
+
+func paint_davit(center: Vector3, caption: String):
+	var front := center + Vector3(0, 0.73, 4.15)
+	visual_box(front, Vector3(12.0, 1.45, 0.12), DEEP_BLUE)
+	mark_panel(front + Vector3(0, 0.0, 0.075), caption, 128, 0.01)
+	# Broad painted chevrons, visible even before the lettering resolves.
+	for side in [-1.0, 1.0]:
+		for index in 2:
+			for bend in [-1.0, 1.0]:
+				var stripe := visual_box(front + Vector3(side*(7.2 + index*0.90), bend*0.29, 0.09),
+					Vector3(0.25, 0.84, 0.06), LINE_IVORY)
+				stripe.rotation.z = side*bend*0.53
+
+func make_promenade_awning():
+	# Put a deep fabric wing beside the actual mint hoop. The open center
+	# remains visible from the deck and the main flight line stays clear.
+	visual_box(Vector3(0.95, 5.65, -266.0), Vector3(5.2, 0.38, 14.0), CANOPY_NAVY)
+	visual_box(Vector3(-1.66, 5.48, -266.0), Vector3(0.15, 0.56, 14.0), SHELTER_MINT)
+	visual_box(Vector3(0.95, 5.49, -258.98), Vector3(5.3, 0.53, 0.16), SHELTER_MINT)
+	for z in [-260.0, -271.8]:
+		visual_pipe(Vector3(-1.55, -3.36, z), Vector3(-1.55, 5.48, z), 0.18, LINE_IVORY)
+		visual_pipe(Vector3(3.40, -3.36, z), Vector3(3.40, 5.48, z), 0.18, LINE_IVORY)
+	# Shelter the outer edge of the recovery deck rather than the fast line.
+	# The mint edge is decorative, not a grind or a new collision surface.
+	visual_box(Vector3(10.5, 3.4, -253), Vector3(5.2, 0.32, 28), Color("#37607b"))
+	visual_box(Vector3(7.86, 3.26, -253), Vector3(0.14, 0.33, 28), LINE_IVORY)
+	visual_box(Vector3(10.7, -2.15, -256), Vector3(0.23, 0.18, 21), Color("#91c4ba"))
+	for offset in [-8.0, -3.0, 3.0, 8.0]:
+		visual_box(Vector3(10.7, -2.83, -256+offset), Vector3(0.22, 1.14, 0.26), HULL)
+
+func make_foredeck():
+	# The steel-blue promenade gives way to the lifeboat gap and open ocean.
+	# All details here are silhouette only; only the named gantries and decks
+	# above participate in player or plunger collision.
+	visual_box(Vector3(27, 3.5, -246), Vector3(22, 14.0, 49), LINE_IVORY)
+	visual_box(Vector3(26, 10.65, -246), Vector3(25, 0.9, 51), HULL)
+	for z in [-229.0, -240.0, -251.0, -262.0]:
+		visual_box(Vector3(15.92, 5.3, z), Vector3(0.15, 3.0, 7.0), GLASS)
+	for z in [-289.0, -310.0, -332.0]:
+		visual_box(Vector3(19, -1.5, z), Vector3(7.0, 1.7, 14.0), HULL)
+		visual_box(Vector3(17.6, -0.57, z), Vector3(6.6, 0.22, 12.2), Color("#ca7657"))
+		visual_pipe(Vector3(22, 0.5, z-5), Vector3(25, 4.7, z-5), 0.20, LINE_IVORY)
+		visual_pipe(Vector3(22, 0.5, z+5), Vector3(25, 4.7, z+5), 0.20, LINE_IVORY)
+	# The last real davit overhangs two broad orange lifeboats. Their cradles
+	# stay to starboard while the actual gold underside remains the swing cue.
+	for station in [Vector2(6.6, -387.8), Vector2(6.6, -398.7), Vector2(13.4, -429.2)]:
+		var x: float = station.x
+		var z: float = station.y
+		var rescue_boat := SphereMesh.new()
+		rescue_boat.radial_segments = 12
+		rescue_boat.rings = 6
+		var launch := part(self, Vector3(x, 0.84 if z < -420.0 else -1.38, z), rescue_boat, LIFEBOAT_ORANGE)
+		launch.scale = Vector3(5.8, 3.1, 10.2)
+		launch.set_meta("solid_fixture", true)
+		var rise := 2.22 if z < -420.0 else 0.0
+		visual_box(Vector3(x, rise - 0.24, z), Vector3(3.6, 0.23, 7.4), LINE_IVORY)
+		for window in [-2.35, 0.0, 2.35]:
+			visual_box(Vector3(x - 2.31, rise - 0.96, z+window), Vector3(0.22, 0.42, 1.20), DEEP_BLUE)
+		for side in [-1.0, 1.0]:
+			if rise > 0.0:
+				# The bow tender sits in an actual deck cradle, not on flying davit wires.
+				var crib := Vector3(x + 0.3, -2.0, z + side * 2.4)
+				visual_box(crib, Vector3(3.9, 0.34, 0.66), HULL)
+				for end in [-1.0, 1.0]:
+					visual_pipe(crib + Vector3(end * 1.6, -1.5, 0),
+						crib + Vector3(end * 0.8, 2.23, 0), 0.14, LINE_IVORY)
+			else:
+				visual_pipe(Vector3(x + 0.9, -1.0, z + side * 3.7),
+					Vector3(x + 3.4, 6.0, z + side * 3.7), 0.15, HULL)
+	# Center the mast behind the bow reading, away from the actual flight arc.
+	visual_pipe(Vector3(15, -3.8, -414), Vector3(15, 25.0, -414), 0.36, LINE_IVORY)
+	visual_pipe(Vector3(9, 18.0, -414), Vector3(21, 18.0, -414), 0.24, HULL)
+	visual_box(Vector3(17.8, 22.2, -414), Vector3(5.2, 1.95, 0.18), RED)
+	visual_box(Vector3(17.8, 22.2, -413.9), Vector3(5.2, 0.44, 0.08), LINE_IVORY)
+
 func detail_hull():
 	# Portholes and railing on the starboard perimeter, outside the flight arc.
-	for z in range(-220, 11, 10):
+	for z in range(-350, 11, 10):
 		var lamp := CylinderMesh.new()
 		lamp.top_radius = 0.66
 		lamp.bottom_radius = 0.66
@@ -195,12 +300,14 @@ func detail_hull():
 		item.set_meta("solid_fixture", true)
 		visual_box(Vector3(49, -2.35, z), Vector3(0.15, 2.0, 0.15), LINE_IVORY)
 	for y in [-1.35, -1.95]:
-		visual_pipe(Vector3(49, y, -225), Vector3(49, y, 12), 0.10, LINE_IVORY)
+		visual_pipe(Vector3(49, y, -355), Vector3(49, y, 12), 0.10, LINE_IVORY)
 
 func build_finish():
 	build_roll()
 	roll.scale = Vector3.ONE * 3
 	box(Vector3(goal.x, -0.10, goal.z), Vector3(24, 0.2, 17), HULL, "finish_pad")
+	for end in [-7.2, 7.2]:
+		visual_box(Vector3(goal.x, 0.04, goal.z + end), Vector3(20.5, 0.08, 0.32), LINE_IVORY)
 	for side in [-1.0, 1.0]:
 		var outboard := Vector3(side * 11.7, 1.9, goal.z + 4.5)
 		var bow := Vector3(side * 3.4, 1.9, goal.z - 11.0)
@@ -211,9 +318,15 @@ func build_finish():
 		visual_pipe(Vector3(side * 11.5, 0.1, goal.z-7.2), Vector3(side * 11.5, 4.8, goal.z-7.2), 0.27, LINE_IVORY)
 	visual_pipe(Vector3(-11.5, 4.8, goal.z-7.2), Vector3(11.5, 4.8, goal.z-7.2), 0.28, LINE_IVORY)
 
+	# Ship-style race pennants make the goal read above the deck edge.
+	for side in [-1.0, 1.0]:
+		var stanchion := Vector3(side * 9.8, 0.05, goal.z - 6.85)
+		visual_pipe(stanchion, stanchion + Vector3.UP * 5.45, 0.16, HULL)
+		visual_box(stanchion + Vector3(side * 0.7, 5.05, 0), Vector3(1.42, 0.93, 0.09), RED)
+		visual_box(stanchion + Vector3(side * 0.7, 5.05, 0.061), Vector3(1.42, 0.25, 0.04), LINE_IVORY)
 	var aura_mesh := QuadMesh.new()
 	aura_mesh.size = Vector2(13, 17)
-	var marker := part(self, goal + Vector3.DOWN * 5.91, aura_mesh, BRASS)
+	var marker := part(self, Vector3(goal.x, 0.09, goal.z), aura_mesh, BRASS)
 	marker.rotation.x = -PI * 0.5
 	marker.set_meta("solid_fixture", true)
 	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
