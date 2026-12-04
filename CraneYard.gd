@@ -13,6 +13,9 @@ const CEMENT := Color("#a8a49a")
 const DUST := Color("#a49c8e")
 const SIGNAL := Color("#e5823d")
 const PALE_SIGN := Color("#f2cf8b")
+const RAIL_START := Vector3(0.35, 11.10, -58.0)
+const RAIL_END := Vector3(0.35, 14.45, -69.20)
+const RAIL_WIDTH := 3.20
 const GRIND_GOLD := Color("#f0ca64")
 const SIGNAL_INK := Color("#29343b")
 const DISPATCH_BLUE := Color("#375e69")
@@ -23,13 +26,34 @@ var rail_grind: Node
 func _ready():
 	super._ready()
 	rail_grind = preload("res://RailGrind.gd").install(self)
-	rail_grind.add_ledge(Vector3(1.75, 12.55, -54), Vector3(1.75, 12.55, -67), -16.0)
+	rail_grind.add_ledge(RAIL_START, RAIL_END, -16.0, RAIL_WIDTH)
 
 
 func prepare_course_move(dt: float):
 	super.prepare_course_move(dt)
 	if is_instance_valid(rail_grind):
 		rail_grind.before_move(dt)
+
+
+func finish_course_move(impact: KinematicCollision3D):
+	super.finish_course_move(impact)
+	if is_instance_valid(rail_grind):
+		rail_grind.finish_move(impact)
+
+func pointer_down(point: Vector2, id: int):
+	if is_instance_valid(rail_grind) and not rail_grind.active.is_empty():
+		return # Free aim resumes at the mapped end, not before.
+	super.pointer_down(point, id)
+
+func restart():
+	if is_instance_valid(rail_grind):
+		rail_grind.clear()
+	super.restart()
+
+func crash(normal: Vector3, pool := AABB()):
+	if is_instance_valid(rail_grind):
+		rail_grind.clear()
+	super.crash(normal, pool)
 
 
 func level_key() -> String: return "level3"
@@ -143,6 +167,50 @@ func build_boom(index: int, at: Vector3):
 		for x in [-7.5, 7.5]:
 			yard_trim(at + Vector3(x, -0.4, 2.605), Vector3(0.9, 1.05, 0.03), PALE_SIGN)
 
+	if index == 1:
+		build_hanging_load(Vector3(-4.55, truss_y, at.z), -4.5, Vector3(5.6, 4.7, 5.1),
+			Color("#7e5957"), -0.18, true)
+	elif index == 3:
+		build_hanging_load(Vector3(15.0, truss_y, at.z), 18.0, Vector3(7.0, 4.8, 5.8),
+			Color("#52787c"), 0.20, false)
+
+func build_hanging_load(hoist: Vector3, height: float, size: Vector3, paint: Color, yaw: float, crossed: bool):
+	# Cargo has no body/aim surface. Dark corner frame and steel line read
+	# differently from the orange swing bars and the gold driveable rails.
+	var center := Vector3(hoist.x, height, hoist.z)
+	var rotate := Basis(Vector3.UP, yaw)
+	var frame := Color("#333b41")
+	var straps := Color("#727778")
+	var trolley := yard_trim(hoist + Vector3.DOWN * 0.84, Vector3(1.90, 1.25, 4.65), frame)
+	trolley.name = "Cargo Hoist"
+	var body := yard_trim(center, size, paint)
+	body.rotation.y = yaw
+	body.name = "Suspended Cargo"
+	body.add_to_group("yard_hanging_loads")
+	var top := height + size.y * 0.5
+	var hook := Vector3(center.x, top + 3.2, center.z)
+	# A straight cable drops from the trolley into a block with four slings.
+	var cable_top := hoist.y - 1.45
+	yard_trim(Vector3(hoist.x, (cable_top + hook.y) * 0.5, hoist.z),
+		Vector3(0.21, cable_top - hook.y, 0.21), frame)
+	yard_trim(hook, Vector3(0.86, 0.74, 0.75), straps)
+	for side in [-1.0, 1.0]:
+		for end in [-1.0, 1.0]:
+			var corner := center + rotate * Vector3(side * (size.x * 0.5 - 0.22), 0, end * (size.z * 0.5 - 0.22))
+			var post := yard_trim(corner, Vector3(0.37, size.y + 0.16, 0.37), frame)
+			post.rotation.y = yaw
+			yard_diagonal(hook - Vector3.UP * 0.21, corner + Vector3.UP * (size.y * 0.5 + 0.10), 0.15, straps)
+		for edge in [-1.0, 1.0]:
+			var rail := yard_trim(center + rotate * Vector3(0, side * size.y * 0.46, edge * size.z * 0.5),
+				Vector3(size.x, 0.30, 0.28), frame)
+			rail.rotation.y = yaw
+	for n in [-1.0, 0.0, 1.0]:
+		if crossed and is_zero_approx(n): continue
+		var brace := yard_trim(center + rotate * Vector3(0 if crossed else n * size.x * 0.23, 0, size.z * 0.5 + 0.045),
+			Vector3(0.32, size.y * (1.30 if crossed else 0.83), 0.19), paint.darkened(0.23))
+		brace.basis = rotate * Basis(Vector3.BACK, 0.74 * n if crossed else 0.0)
+
+
 const FOOT_ELEVATION := -15.0
 
 func build_container(at: Vector3, index: int):
@@ -187,27 +255,24 @@ func yard_sign_text(at: Vector3, words: String, size: float, tint: Color) -> Lab
 	return label
 
 func mark_grind_lane():
-	# The narrow gold strip is a real ledge. Its bracket-mounted sign sits
-	# below the entry height, so it cannot read as a wider surface to land on.
-	var front_z := -53.83
-	# Real portrait captures showed a centered sign get hidden by Shitter
-	# as the prompt arrives. Cantilever the plate away from the ride line.
-	var sign_x := 4.45
-	var board := yard_trim(Vector3(sign_x, 11.4, front_z), Vector3(3.5, 1.53, 0.13), SIGNAL_INK)
+	# No floating action button: the cantilevered sign teaches the gold landing.
+	var front_z := RAIL_START.z + 0.15
+	var sign_x := RAIL_START.x + 2.95
+	var sign_y := RAIL_START.y - 1.1
+	var board := yard_trim(Vector3(sign_x, sign_y, front_z), Vector3(3.35, 1.55, 0.13), SIGNAL_INK)
 	board.add_to_group("yard_grind_cues")
-	yard_trim(Vector3(sign_x, 12.03, front_z + 0.071), Vector3(3.33, 0.13, 0.016), GRIND_GOLD)
-	yard_trim(Vector3(sign_x, 10.68, front_z + 0.071), Vector3(3.33, 0.10, 0.016), GRIND_GOLD)
-	var label := yard_sign_text(Vector3(sign_x, 11.56, front_z + 0.081), "GRIND", 0.013, GRIND_GOLD)
+	yard_trim(Vector3(sign_x, sign_y + 0.63, front_z + 0.071), Vector3(3.17, 0.13, 0.016), GRIND_GOLD)
+	yard_trim(Vector3(sign_x, sign_y - 0.63, front_z + 0.071), Vector3(3.17, 0.10, 0.016), GRIND_GOLD)
+	var label := yard_sign_text(Vector3(sign_x, sign_y + 0.16, front_z + 0.081), "LAND HERE", 0.0095, GRIND_GOLD)
 	label.add_to_group("yard_grind_cues")
-	yard_sign_text(Vector3(sign_x, 10.98, front_z + 0.081), "OPTIONAL", 0.0085, Color("#ebdfba"))
-	yard_trim(Vector3(1.75, 11.8, -54.56), Vector3(0.32, 0.22, 1.47), STEEL)
-	yard_trim(Vector3(3.10, 11.8, -53.98), Vector3(2.94, 0.21, 0.18), STEEL)
-	yard_diagonal(Vector3(1.75, 10.6, -54.14), Vector3(3.70, 11.65, -54.14), 0.16, STEEL)
-	for z in [-56.0, -58.6, -61.2, -63.8, -66.1]:
+	yard_sign_text(Vector3(sign_x, sign_y - 0.39, front_z + 0.081), "AUTO GRIND", 0.0085, Color("#ebdfba"))
+	yard_trim(Vector3(RAIL_START.x + 1.5, sign_y - 0.2, front_z - 0.4), Vector3(3.4, 0.24, 0.22), STEEL)
+	for i in range(1, 5):
 		for side in [-1.0, 1.0]:
-			# Thin reflectors follow the real ledge edge but leave the top
-			# surface and its precise alignment stencil untouched.
-			yard_trim(Vector3(1.75 + side * 0.49, 12.25, z), Vector3(0.05, 0.20, 0.67), GRIND_GOLD)
+			var edge := RAIL_START.lerp(RAIL_END, i * 0.2)
+			yard_trim(edge + Vector3(side * RAIL_WIDTH * 0.5, -0.28, 0),
+				Vector3(0.05, 0.2, 0.7), GRIND_GOLD)
+	yard_trim(RAIL_END + Vector3(0, -0.17, 0.30), Vector3(RAIL_WIDTH, 0.38, 0.5), PALE_SIGN)
 
 func build_underpass():
 	# Steer under the dim crosshead in the open central bay; no new system or moving hazard.

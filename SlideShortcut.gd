@@ -1,12 +1,14 @@
 extends Node3D
-## One Water Park-only, optional contact route. A descending, unroped rider
-## can enter the open chute; all standard swings use the unchanged movement path.
+## One Water Park-only contact route. Landing on the open chute automatically
+## locks the rider into its path; ordinary swings never use this movement.
 ## While riding, the same player collider is swept through the original world.
 
 const ENTRY_Z := -136.0
-const ENTRY_LENGTH := 18.0
+const CAPTURE_STEPS := 8
+const EDGE_ALLOWANCE := 0.12
 const EXIT_S := 104.0
 const RIDE_CLEARANCE := 0.42
+const KICKER_MIN_CARRY := 23.5
 const HALF_WIDTH := 5.0
 const SEGMENTS := 78
 
@@ -28,6 +30,7 @@ const SIDING := Color("#677f76")
 const LINER := Color("#e2dab9")
 const RUNOFF := Color("#72a99a")
 const GRIP := Color("#537b70")
+const SIGN_INK := Color("#2c5149")
 const LANE_PAINT := Color("#79ac9c")
 const STRIPE := Color("#bd705b")
 const STRUCTURE := Color("#6d7d73")
@@ -92,37 +95,73 @@ func bank_height(x: float, s: float) -> float:
 func tangent(s: float) -> Vector3:
 	return (course_point(s + 0.18) - course_point(s - 0.18)).normalized()
 
+func chute_gap(pos: Vector3) -> float:
+	var s := ENTRY_Z - pos.z
+	var center := course_point(s)
+	return pos.y - center.y - bank_height(pos.x - center.x, s) - RIDE_CLEARANCE
+
+func over_chute(pos: Vector3) -> bool:
+	var s := ENTRY_Z - pos.z
+	if s < 0.0 or s > EXIT_S: return false
+	return absf(pos.x - course_point(s).x) <= HALF_WIDTH * lane_width(s) - EDGE_ALLOWANCE
+
 func try_enter(player: CharacterBody3D, dt: float) -> bool:
-	var pos := player.position
-	var from_s := ENTRY_Z - pos.z
-	var to_s := from_s - player.velocity.z * dt
-	if to_s < 0.0 or from_s > ENTRY_LENGTH: return false
-	if player.velocity.z >= -10.0 or player.velocity.y >= -0.7: return false
-	if absf(player.velocity.x) > -player.velocity.z * 0.70: return false
-	var from_center := course_point(from_s)
-	var to_center := course_point(to_s)
-	var local_x := pos.x - from_center.x
-	if absf(local_x) > HALF_WIDTH * lane_width(from_s) - 0.82: return false
-	var offset_after := pos.x + player.velocity.x * dt - to_center.x
-	var gap_now := pos.y - from_center.y - bank_height(local_x, from_s) - RIDE_CLEARANCE
-	var gap_next := pos.y + player.velocity.y * dt - to_center.y - bank_height(offset_after, to_s) - RIDE_CLEARANCE
-	if gap_now < -0.12 or gap_next > 0.0 or gap_next > gap_now: return false
-	active = true
-	entry_count += 1
-	travel = clampf(from_s, 0.0, ENTRY_LENGTH)
-	bank_offset = local_x
-	entry_clearance = maxf(0.0, gap_now)
-	carry = clampf(player.velocity.dot(tangent(travel)), 12.0, 28.0)
-	return true
+	var origin := player.position
+	var motion := player.velocity * dt
+	var end := origin + motion
+	# Cheap broadphase before sampling the curve. A reverse approach cannot
+	# trigger an involuntary U-turn into the ramp; nearly vertical landings can.
+	if player.velocity.z > 1.0 or dt <= 0.0 or motion.length_squared() < 0.000001: return false
+	if maxf(origin.z, end.z) < ENTRY_Z - EXIT_S or minf(origin.z, end.z) > ENTRY_Z: return false
+	if maxf(origin.x, end.x) < -38.0 or minf(origin.x, end.x) > -6.0: return false
+	if minf(origin.y, end.y) > 14.5 or maxf(origin.y, end.y) < 0.35: return false
+	var previous := chute_gap(origin)
+	for i in range(1, CAPTURE_STEPS + 1):
+		var right := float(i) / CAPTURE_STEPS
+		var gap := chute_gap(origin + motion * right)
+		# Contact must cross the top relative to the real bank profile. Coming
+		# up from below or clipping the outside wall is not a valid landing.
+		if previous >= -0.001 and gap <= 0.0 and gap < previous - 0.00001:
+			var left := float(i - 1) / CAPTURE_STEPS
+			for step in 8:
+				var mid := (left + right) * 0.5
+				if chute_gap(origin + motion * mid) > 0.0:
+					left = mid
+				else:
+					right = mid
+			var approach := motion * right
+			var contact := origin + approach
+			if over_chute(contact) and not player.test_move(player.global_transform, approach):
+				active = true
+				entry_count += 1
+				travel = clampf(ENTRY_Z - contact.z, 0.0, EXIT_S)
+				next_travel = travel
+				bank_offset = contact.x - course_point(travel).x
+				next_offset = bank_offset
+				entry_clearance = 0.0
+				next_gap = 0.0
+				carry = clampf(player.velocity.dot(tangent(travel)), 12.0, 28.0)
+				# Stop this movement sweep at the measured contact, then use
+				# the guided path next tick. No snap or unswept relocation.
+				player.velocity = approach / dt
+				return true
+		previous = gap
+	return false
 
 ## Writes velocity only for the optional slide. The base game still does the
-## single capsule sweep and keeps sole responsibility for all impacts.
+## single player sweep and keeps sole responsibility for all impacts.
 func prepare_move(game, dt: float) -> void:
-	if game.mode != "play" or game.attached or game.grinding:
+	if game.mode != "play" or game.grinding:
 		cancel()
 		return
 	var player := game.player as CharacterBody3D
-	if not active and not try_enter(player, dt): return
+	if not active:
+		if try_enter(player, dt):
+			# Tethered riders who physically hit the bed can land, but the
+			# rope continues untouched when it passes anywhere else.
+			game.release()
+			game.gesture_pointer = -2
+		return
 	var flow := tangent(travel)
 	carry = clampf(carry + (3.2 - flow.y * 13.0) * dt, 13.0, 30.0)
 	next_travel = minf(EXIT_S, travel + carry * absf(flow.z) * dt)
@@ -142,7 +181,9 @@ func finish_move(game, impact: KinematicCollision3D) -> void:
 	bank_offset = next_offset
 	entry_clearance = next_gap
 	if travel >= EXIT_S - 0.025:
-		var launch := tangent(EXIT_S) * minf(carry, 29.0)
+		# Late or near-vertical landings skipped most of the downhill run;
+		# give them the same useful springboard exit rather than a limp drop.
+		var launch := tangent(EXIT_S) * clampf(carry, KICKER_MIN_CARRY, 29.0)
 		launch.y = maxf(7.0, launch.y + 1.8)
 		player.velocity = launch.limit_length(31.0)
 		active = false
@@ -275,15 +316,16 @@ func build() -> void:
 	var lip := course_point(1.1)
 	var sign_at := lip + Vector3(-5.1, 3.12, 1.65)
 	support(sign_at - Vector3.UP * 1.33, Vector3(0.24, 2.67, 0.3), STRUCTURE, "Slide sign post")
-	support(sign_at, Vector3(4.40, 1.44, 0.23), GRIP, "Slide sign face")
+	support(sign_at, Vector3(5.42, 2.12, 0.23), SIGN_INK, "Slide sign face")
 	var plaque := Label3D.new()
-	plaque.name = "Drop slide plaque"
-	plaque.text = "DROP SLIDE"
+	plaque.name = "Rideable slide plaque"
+	plaque.text = "LAND HERE\nDROP SLIDE"
 	plaque.font_size = 60
-	plaque.pixel_size = 0.013
-	plaque.outline_size = 3
+	plaque.pixel_size = 0.014
+	plaque.line_spacing = -11.0
+	plaque.outline_size = 2
 	plaque.modulate = LINER
-	plaque.outline_modulate = GRIP
+	plaque.outline_modulate = SIGN_INK
 	plaque.no_depth_test = false
 	add_child(plaque)
 	plaque.position = sign_at + Vector3(0, 0, 0.136)

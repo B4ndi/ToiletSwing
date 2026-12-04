@@ -1,6 +1,6 @@
 extends RefCounted
-## Visual-only park perimeter. All dimensions stay outside the primary pool and
-## away from the outbound, turn and return catch sightlines.
+## Visual-only park architecture. Batched scenery never registers collision
+## or an aim target and does not intrude on the marked flight lanes.
 const SAND := Color("#b0916c")
 const COPING := Color("#e8dfc4")
 const GROUT := Color("#87785d")
@@ -15,6 +15,13 @@ const PLANTER := Color("#768f77")
 const TRUNK := Color("#8f755d")
 const LEAF := [Color("#537962"), Color("#63856a"), Color("#678d72")]
 const DECK_Y := -14.0
+const ISLAND_Y := 30.0
+const PAVERS := Color("#bcab8a")
+const PAVER_JOINT := Color("#a18f73")
+const TERRACE := Color("#778b77")
+const LIMESTONE := Color("#baaa8c")
+const BRIDGE_INK := Color("#576968")
+const BRIDGE_WOOD := Color("#ad8669")
 
 var batches: Dictionary = {}
 
@@ -23,15 +30,15 @@ static func build(park: Node3D) -> Node3D:
 	dresser.compose()
 	return dresser.install(park)
 
-func add_piece(shape: String, at: Vector3, size: Vector3, tint: Color, yaw := 0.0, pitch := 0.0):
+func add_piece(shape: String, at: Vector3, size: Vector3, tint: Color, yaw := 0.0, pitch := 0.0, roll := 0.0):
 	var key := "%s:%s" % [shape, tint.to_html()]
 	if not batches.has(key):
 		batches[key] = {"shape": shape, "color": tint, "pieces": []}
-	var transform := Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0.0)).scaled_local(size), at)
+	var transform := Transform3D(Basis.from_euler(Vector3(pitch, yaw, roll)).scaled_local(size), at)
 	batches[key].pieces.append(transform)
 
-func block(at: Vector3, size: Vector3, tint: Color, yaw := 0.0, pitch := 0.0):
-	add_piece("box", at, size, tint, yaw, pitch)
+func block(at: Vector3, size: Vector3, tint: Color, yaw := 0.0, pitch := 0.0, roll := 0.0):
+	add_piece("box", at, size, tint, yaw, pitch, roll)
 
 func deck(x: float, z: float, width: float, length: float):
 	block(Vector3(x, DECK_Y - 0.45, z), Vector3(width, 0.9, length), SAND)
@@ -117,7 +124,118 @@ func tree(x: float, z: float, index: int, scale: float):
 	add_piece("leaf", foot + Vector3.UP * (9.6 * scale), Vector3(7.7, 8.4, 7.1) * scale, LEAF[index % LEAF.size()], index * 0.43)
 	add_piece("leaf", foot + Vector3(2.25, 8.35, 1.55) * scale, Vector3(4.8, 4.5, 4.3) * scale, LEAF[(index + 1) % LEAF.size()], index * 0.31)
 
+func shoreline(cx: float, cz: float, width: float, length: float):
+	# Sloped-looking skirts stay close to the existing walls, leaving both
+	# blue arms and the channel between the islands unobstructed.
+	for side in [-1.0, 1.0]:
+		block(Vector3(cx + side * (width * 0.5 + 1.05), -14.68, cz),
+			Vector3(2.1, 0.52, length + 4.2), PAVERS)
+		block(Vector3(cx + side * (width * 0.5 + 2.86), -14.945, cz),
+			Vector3(1.55, 0.05, length + 4.8), WATER_EDGE)
+		block(Vector3(cx, -14.67, cz + side * (length * 0.5 + 1.05)),
+			Vector3(width, 0.53, 2.1), PAVERS)
+		block(Vector3(cx, -14.945, cz + side * (length * 0.5 + 2.86)),
+			Vector3(width + 5.4, 0.05, 1.55), WATER_EDGE)
+
+func shade_pocket(x: float, z: float, shade: Color):
+	# The pavilion sits between the central walk and the planted perimeter.
+	for ox in [-3.45, 3.45]:
+		for oz in [-4.4, 4.4]:
+			block(Vector3(x + ox, ISLAND_Y + 2.2, z + oz), Vector3(0.30, 4.4, 0.30), BRIDGE_INK)
+	for piece in 6:
+		block(Vector3(x - 3.63 + piece * 1.45, ISLAND_Y + 4.39, z),
+			Vector3(1.46, 0.34, 9.8), COPING if piece % 2 == 0 else shade)
+	for side in [-1.0, 1.0]:
+		block(Vector3(x + side * 2.24, ISLAND_Y + 0.64, z), Vector3(1.25, 0.21, 4.15), BRIDGE_WOOD)
+		for oz in [-1.3, 1.3]:
+			block(Vector3(x + side * 2.24, ISLAND_Y + 0.28, z + oz), Vector3(0.93, 0.62, 0.36), BRIDGE_INK)
+
+func walking_island():
+	shoreline(120.0, -110.0, 56.0, 260.0)
+	shoreline(120.0, -300.0, 48.0, 24.0)
+	block(Vector3(120, ISLAND_Y + 0.11, -110), Vector3(55.6, 0.23, 259.7), PAVERS)
+	block(Vector3(120, ISLAND_Y + 0.245, -110), Vector3(13.6, 0.05, 257), COPING)
+	for x in [98.0, 142.0]:
+		block(Vector3(x, ISLAND_Y + 0.237, -110), Vector3(6.7, 0.045, 257), COPING)
+	for i in 26:
+		var z := -234.5 + i * 9.8
+		block(Vector3(120, ISLAND_Y + 0.28, z), Vector3(13.6, 0.025, 0.16), PAVER_JOINT)
+	for side in [-1.0, 1.0]:
+		var x: float = 120.0 + side * 27.4
+		rail(Vector3(x, ISLAND_Y + 0.2, -110), 258.0, 0.0)
+		# Horizontal footing courses and a soft lower waterline band give the
+		# stone retaining wall dimension from the lower player camera.
+		block(Vector3(x + side * 0.7, -5.0, -110), Vector3(0.36, 1.28, 259), LIMESTONE)
+		block(Vector3(x + side * 0.66, 12.2, -110), Vector3(0.2, 0.42, 259), PAVER_JOINT)
+	for x in [111.0, 129.0]:
+		for z in [-214.0, -166.0, -59.0, -4.0]:
+			block(Vector3(x, ISLAND_Y + 0.27, z), Vector3(3.7, 0.56, 11.4), LIMESTONE)
+			block(Vector3(x, ISLAND_Y + 0.57, z), Vector3(3.2, 0.15, 10.8), TERRACE)
+			for oz in [-3.4, 0.0, 3.4]:
+				add_piece("leaf", Vector3(x, ISLAND_Y + 1.12, z + oz), Vector3(2.8, 1.35, 2.5), LEAF[(int(z) + int(oz)) % LEAF.size()])
+	shade_pocket(135.5, -184.0, CORAL)
+	shade_pocket(104.5, -41.0, SEAFOAM)
+	for x in [105.0, 135.0]:
+		rail(Vector3(x, ISLAND_Y + 0.18, 19.6), 18.0, PI / 2.0)
+	rail(Vector3(120, ISLAND_Y + 0.18, -239.6), 54.0, PI / 2.0)
+	# The detached block is a small belvedere, never a dam across the bend.
+	block(Vector3(120, ISLAND_Y + 0.14, -300), Vector3(47.8, 0.29, 23.8), PAVERS)
+	block(Vector3(120, ISLAND_Y + 0.31, -300), Vector3(26.0, 0.48, 12), LIMESTONE)
+	block(Vector3(120, ISLAND_Y + 0.56, -300), Vector3(23.0, 0.14, 9), TERRACE)
+	for x in [113.0, 120.0, 127.0]:
+		add_piece("leaf", Vector3(x, ISLAND_Y + 1.48, -300), Vector3(5.8, 2.55, 6.5), LEAF[int(x) % LEAF.size()])
+	for z in [-311.2, -288.8]:
+		rail(Vector3(120, ISLAND_Y, z), 47.0, PI / 2.0)
+	for x in [97.0, 143.0]:
+		rail(Vector3(x, ISLAND_Y, -300), 22.0, 0.0)
+
+func pedestrian_bridge():
+	# Bridge spans only the cap of water behind both race lanes. The lower
+	# shore path reaches it via three visible stair flights on dry ground.
+	var bridge_mid := 49.0
+	block(Vector3(120, 29.35, bridge_mid), Vector3(12.6, 1.61, 60.0), BRIDGE_INK)
+	block(Vector3(120, 30.24, bridge_mid), Vector3(11.95, 0.19, 60.4), BRIDGE_WOOD)
+	for i in 14:
+		block(Vector3(120, 30.346, 20.5 + 4.12 * i), Vector3(11.8, 0.03, 0.18), PAVER_JOINT)
+	for side in [-1.0, 1.0]:
+		rail(Vector3(120 + side * 5.75, 30.28, bridge_mid), 59.0, 0.0)
+		block(Vector3(120 + side * 5.67, 28.58, bridge_mid), Vector3(0.65, 1.38, 59.0), LIMESTONE)
+	for z in [21.5, 70.9]:
+		# Tall paired piers along the bank ends preserve the open water span.
+		for x in [115.8, 124.2]:
+			block(Vector3(x, 6.6, z), Vector3(2.6, 43.26, 3.1), LIMESTONE)
+			block(Vector3(x, 27.62, z), Vector3(3.2, 1.4, 3.9), BRIDGE_INK)
+	block(Vector3(120, DECK_Y - 0.47, 99), Vector3(69, 0.9, 53), SAND)
+	# Three stair runs cross the shore face rather than ending in mid-air.
+	var upper_top := 30.26
+	var stair_rise := (upper_top - DECK_Y) / 3.0
+	for run in 3:
+		var direction := 1.0 if run % 2 == 0 else -1.0
+		var z := 84.7 + run * 9.5
+		var begin_x := 120 - direction * 26.0
+		var y := upper_top - run * stair_rise
+		block(Vector3(begin_x - direction * 2.9, y - 0.28, z - 3.4), Vector3(5.8, 0.56, 12.8), LIMESTONE)
+		if run == 0:
+			block(Vector3(108.3, y - 0.28, 79.4), Vector3(36.4, 0.56, 6.8), LIMESTONE)
+			rail(Vector3(103.0, y, 76.2), 25.0, PI / 2.0)
+		for step in 26:
+			var x := begin_x + direction * (1.0 + step * 2.0)
+			var tread := y - stair_rise * float(step + 1) / 26.0
+			block(Vector3(x, tread - 0.38, z), Vector3(2.04, 0.76, 5.9), LIMESTONE)
+			if step % 4 == 0:
+				for side in [-1.0, 1.0]:
+					block(Vector3(x, tread + 0.71, z + side * 2.76), Vector3(0.18, 1.42, 0.18), BRIDGE_INK)
+			if step in [3, 12, 22] and tread > DECK_Y + 2.0:
+				var h := tread - DECK_Y
+				block(Vector3(x, DECK_Y + h * 0.5, z), Vector3(1.28, h, 1.64), LIMESTONE)
+		for side in [-1.0, 1.0]:
+			var slope := atan2(stair_rise, 52.0)
+			block(Vector3(120, y - stair_rise * 0.5 + 1.36, z + side * 2.76),
+				Vector3(54.1, 0.2, 0.27), BRIDGE_INK, 0.0, 0.0, -direction * slope)
+
 func compose():
+	walking_island()
+	pedestrian_bridge()
 	# A low perimeter apron connects the existing pool-deck sections and seats
 	# the tree line. Y stays under the original coping; nothing enters the pool.
 	for x in [-109.5, 349.5]:

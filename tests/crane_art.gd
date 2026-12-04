@@ -37,9 +37,9 @@ func run():
 	if digest != BASELINE_FINGERPRINT:
 		failures.append("Course-art pass changed one or more physical/aim colliders")
 	var guide = game.rail_grind
-	if guide.ledges.size() != 1 or not guide.ledges[0].start.is_equal_approx(Vector3(1.75, 12.55, -54)):
+	if guide.ledges.size() != 1 or not guide.ledges[0].start.is_equal_approx(Vector3(0.35, 11.10, -58.0)):
 		failures.append("The single authored rail entry moved")
-	elif not guide.ledges[0].direction.is_equal_approx(Vector3.FORWARD) or not is_equal_approx(guide.ledges[0].length, 13):
+	elif not (guide.ledges[0].start + guide.ledges[0].direction * guide.ledges[0].length).is_equal_approx(Vector3(0.35, 14.45, -69.20)):
 		failures.append("The ledge length or tangent changed")
 	if game.MAX_ROPE_REACH != 40.0 or game.level_goal() != Vector3(0, 6, -317):
 		failures.append("The stock 40m reach or existing finish moved")

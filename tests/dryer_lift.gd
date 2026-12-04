@@ -40,39 +40,78 @@ func run():
 		push_error("Dryer leaked outside its visible footprint.")
 		quit(1)
 		return
+	# The stronger volume is still low and changes only the vertical component.
+	g.player.position = Vector3(20.0, 13.0, -450.0)
+	g.player.velocity = Vector3(-1.0, -10.0, -31.0)
+	var fast_entry: Vector3 = g.player.velocity
+	lift.before_move(g, 1.0 / 60.0)
+	if g.player.velocity != fast_entry:
+		push_error("Dryer interfered with an ordinary high swing.")
+		quit(1)
+		return
+	g.player.position.y = -5.0
+	lift.before_move(g, 1.0 / 60.0)
+	if g.player.velocity.x != fast_entry.x or g.player.velocity.z != fast_entry.z or g.player.velocity.y <= fast_entry.y:
+		push_error("Dryer did not add strictly local vertical acceleration.")
+		quit(1)
+		return
 	# A/B: same low trajectory and the actual stock camera/aim. With the lift,
 	# take the real gold pipe after the fork; with it disabled, the same fall is lost.
-	for assisted in [false, true]:
-		lift.process_mode = Node.PROCESS_MODE_INHERIT if assisted else Node.PROCESS_MODE_DISABLED
-		g.ready_to_swing()
-		g.begin()
-		g.waiting_for_first_shot = false
-		g.player.position = Vector3(20.0, -4.0, -441.5)
-		g.player.velocity = Vector3(-2.0, -3.0, -18.0)
-		var peak_y := -100.0
-		var caught := false
-		for i in 215:
-			await physics_frame
-			if g.mode != "play":
+	var entries := [
+		["original", Vector3(20.0, -4.0, -441.5), Vector3(-2.0, -3.0, -18.0)],
+		["quick descent", Vector3(20.0, -5.0, -441.5), Vector3(-1.0, -10.0, -29.0)],
+		["outer fast fall", Vector3(23.1, -5.5, -441.5), Vector3(-1.8, -12.0, -33.0)],
+		["inner fast fall", Vector3(17.3, -5.0, -441.5), Vector3(0.3, -9.0, -30.0)],
+	]
+	var failures := 0
+	for entry: Array in entries:
+		for assisted in [false, true]:
+			var result: Dictionary = await replay(g, lift, entry[1], entry[2], assisted)
+			print(entry[0], " assisted=", assisted, " ", result)
+			if (result.caught != assisted or (not assisted and result.mode != "crash")
+					or (assisted and (result.catch_y < 6.0 or result.catch_m > 40.0))):
+				push_error("Unexpected rescue outcome for " + String(entry[0]))
+				failures += 1
+	quit(int(failures > 0))
+
+func replay(g, lift, entry: Vector3, speed: Vector3, assisted: bool) -> Dictionary:
+	lift.process_mode = Node.PROCESS_MODE_INHERIT if assisted else Node.PROCESS_MODE_DISABLED
+	g.ready_to_swing()
+	g.begin()
+	g.waiting_for_first_shot = false
+	g.player.position = entry
+	g.player.velocity = speed
+	var peak_y := -100.0
+	var nearest := INF
+	var caught := false
+	var catch_y := -INF
+	var catch_m := INF
+	for i in 215:
+		await physics_frame
+		if g.mode != "play": break
+		var p: Vector3 = g.player.position
+		peak_y = maxf(peak_y, p.y)
+		var target := Vector3(4.7, 19.5, -507.0)
+		nearest = minf(nearest, p.distance_to(target))
+		for offset: Vector2 in [Vector2(4.7, 19.5), Vector2(5.3, 19.5), Vector2(6.0, 20.0), Vector2(5.65, 21.0), Vector2(5.3, 22.0), Vector2(4.0, 20.0), Vector2(4.7, 18.9)]:
+			var goal := Vector3(offset.x, offset.y, -507.0)
+			if not g.camera.is_position_in_frustum(goal): continue
+			var screen: Vector2 = g.camera.unproject_position(goal)
+			var hit: Dictionary = g.aim_hit(screen)
+			if not g.reachable_hit(hit) or not hit.collider.get_parent().is_in_group("course_anchors"): continue
+			if hit.collider.get_parent().position.distance_to(Vector3(0, 20, -507)) > 0.1: continue
+			var touch := InputEventScreenTouch.new()
+			touch.position = screen
+			touch.pressed = true
+			root.push_input(touch, true)
+			caught = g.attached
+			touch.pressed = false
+			root.push_input(touch, true)
+			if caught:
+				catch_y = p.y
+				catch_m = p.distance_to(hit.position)
 				break
-			var p: Vector3 = g.player.position
-			peak_y = maxf(peak_y, p.y)
-			var target := Vector3(4.7, 19.5, -507.0)
-			var hit: Dictionary = g.aim_hit(g.camera.unproject_position(target))
-			if i % 12 == 0 and OS.get_cmdline_user_args().has("--trace"):
-				print(assisted, " ", i, " pos=", p, " v=",g.player.velocity," vis=",g.camera.is_position_in_frustum(target), " hit=", hit.get("position"))
-			if not g.camera.is_position_in_frustum(target) or not g.reachable_hit(hit):
-				continue
-			if not hit.collider.get_parent().is_in_group("course_anchors"):
-				continue
-			if hit.collider.get_parent().position.distance_to(Vector3(0, 20, -507)) > 0.1:
-				continue
-			g.pointer_down(g.camera.unproject_position(target), 0)
-			if g.attached:
-				caught = true
-				break
-		print("Dryer rescue ", assisted, " best Y=", peak_y, " caught=", caught, " mode=", g.mode, " pos=", g.player.position)
-		if caught != assisted or (not assisted and g.mode != "crash"):
-			quit(1)
-			return
-	quit(0)
+		if caught: break
+	return {"peak_y": snappedf(peak_y, 0.01), "min_target_m": snappedf(nearest, 0.01),
+		"catch_y": snappedf(catch_y, 0.01) if caught else "-",
+		"catch_m": snappedf(catch_m, 0.01) if caught else "-", "caught": caught, "mode": g.mode}

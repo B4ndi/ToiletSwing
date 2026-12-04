@@ -1,22 +1,25 @@
 extends SceneTree
-## 390 × 844 Crane Yard test: opt-in rail through a real gui touch, then pan/aim as usual.
-const DRAG := [Vector2(80, 3), Vector2(90, 8), Vector2(60, 6), Vector2(75, 8), Vector2(75, 3), Vector2(90, 12)]
+## Portrait touch replay and swept top-contact cases for the authored Crane Yard rail.
+const DRAG := [Vector2(80, 3), Vector2(75, 6), Vector2(60, 6), Vector2(75, 8), Vector2(75, 3), Vector2(75, 8)]
 var issues: Array[String] = []
 
 func _initialize(): call_deferred("run")
 
-func check(passed: bool, description: String):
-	if not passed: issues.append(description)
+func check(condition: bool, description: String):
+	if not condition: issues.append(description)
 
-func touch(button: Button):
-	var press := InputEventScreenTouch.new()
-	press.index = 2
-	press.position = button.get_global_rect().get_center()
-	press.pressed = true
-	root.push_input(press, true)
-	var up := press.duplicate() as InputEventScreenTouch
-	up.pressed = false
-	root.push_input(up, true)
+func touch(point: Vector2, pressed: bool):
+	var event := InputEventScreenTouch.new()
+	event.index = 0
+	event.position = point
+	event.pressed = pressed
+	root.push_input(event, true)
+
+func drag(point: Vector2):
+	var event := InputEventScreenDrag.new()
+	event.index = 0
+	event.position = point
+	root.push_input(event, true)
 
 func shot(game: Node, target: MeshInstance3D) -> Vector2:
 	for delta in [Vector3(0, -1.28, 1.2), Vector3(0, -0.2, 2.57),
@@ -29,145 +32,168 @@ func shot(game: Node, target: MeshInstance3D) -> Vector2:
 		return point
 	return Vector2.INF
 
-func play(game: Node, booms: Array[Node], variant: String):
+func capture(name: String):
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("/tmp/Crane-AutoRail-%s.png" % name)
+
+func play(game: Node, booms: Array[Node], first_release: float, last_release: float, capture_frames: bool, stop_after_recatch := false):
 	game.restart()
 	var guide = game.rail_grind
+	var route := DRAG.duplicate()
+	route[0].y = first_release
+	route[5].y = last_release
 	var count := 0
-	var selected := false
 	var rode := false
-	var prompted := false
-	var prompt_frames := 0
-	var entry_speed := 0.0
-	var captures := OS.get_environment("RAIL_CAPTURE") == "1"
+	var launch := Vector3.INF
+	var mount := Vector3.INF
+	var prompt_seen := false
+	var approach_captured := false
+	var active_frames := 0
 	for tick in 1600:
 		await physics_frame
 		var p: Vector3 = game.player.global_position
-		if game.mode == "crash" or game.mode == "end": break
 		if game.roll_secured:
-			check(variant == "auto" and rode and count == 6, "Expected six catches and optional grind before finish")
-			print("Grind route finished after %s seconds and %s catches." % [tick / 60.0, count])
+			check(rode and launch.is_finite() and count == 6, "Expected one hands-free ride and six catches before finish")
+			print("Auto rail finished in %.2fs, release +%.1fm; mount %s, end %s, catches %d" % [
+				tick/60.0, first_release, mount, launch, count])
 			return
-		if count == 1 and not game.attached:
-			if guide.button.visible: prompt_frames += 1
-			if guide.button.visible and not prompted:
-				prompted = true
-				var bounds: Rect2 = root.get_final_transform() * guide.button.get_global_rect()
-				check(bounds.end.x <= 374 and bounds.end.y <= 810 and bounds.size.y >= 46, "Action outside portrait safe margins: %s" % bounds)
-				check(guide.active.is_empty(), "Proximity activated grind without input")
-				if captures and variant == "auto":
-					await RenderingServer.frame_post_draw
-					root.get_texture().get_image().save_png("/tmp/Crane-Grind-available.png")
-				if variant != "ignore":
-					entry_speed = -game.player.velocity.z
-					check(guide._candidate().is_empty(), "First prompt was not advanced ahead of the strict entry")
-					touch(guide.button)
-					selected = true
-					check(game.gesture_pointer == -2 and game.held == -2, "Grind touch leaked into aiming")
-					continue
-			if not guide.active.is_empty():
-				if not rode:
-					rode = true
-					check(is_equal_approx(entry_speed, -game.player.velocity.z), "Grind changed forward momentum")
-				check(p.x > -0.1 and p.x < 2.1 and game.player.velocity.length() <= 31.001, "Rider moved outside the rail envelope")
-				if captures and variant == "auto" and p.z < -60 and not FileAccess.file_exists("/tmp/Crane-Grind-active.png"):
-					await RenderingServer.frame_post_draw
-					root.get_texture().get_image().save_png("/tmp/Crane-Grind-active.png")
-				if variant == "restart":
-					game.restart()
-					await process_frame
-					await physics_frame
-					check(guide.active.is_empty() and not guide.button.visible, "Restart did not clear active grind")
-					check(game.waiting_for_first_shot and game.player.position.distance_to(game.spawn_point) < 0.01, "Restart moved off the normal start")
-					return
-				if variant == "crash":
-					game.crash(Vector3.UP)
-					await process_frame
-					await physics_frame
-					check(guide.active.is_empty() and not guide.button.visible, "Crash did not clear active grind")
-					return
-				if variant == "manual" and p.z < -58.0: touch(guide.button)
-				continue
-			if variant == "ignore":
-				check(not rode and not selected, "Ignored ledge incorrectly started")
-				if p.z < -66.0:
-					check(prompted and prompt_frames >= 33 and p.x < 0.6, "Unselected line was steered or prompt was too brief")
-					print("Action available for ", prompt_frames, " frames along nominal coast.")
-					return
-			if variant == "manual" and rode:
-				check(p.z > -63.0 and game.player.velocity.y > 0.0 and absf(entry_speed + game.player.velocity.z) < 0.15, "Manual dismount lost carry")
-				return
-			if rode:
-				check(-p.z >= 66.0 and -p.z < 68.0 and game.player.velocity.y > 0.0, "Rail did not kick cleanly at the end")
-			else:
-				if tick > 650: break
-				continue
+		if game.mode != "play": break
+		if capture_frames and count == 1 and not game.attached and p.z < -56 and not approach_captured:
+			await capture("approach")
+			approach_captured = true
+		if not guide.active.is_empty():
+			active_frames += 1
+			if not rode:
+				mount = p
+				check(count == 1 and not game.attached and game.held == -2, "Mount required a held input")
+				check(root.find_child("GrindAction", true, false) == null, "Old action button still mounted")
+				# A real tap on the next boom can't pull us off half-way.
+				var attempt := shot(game, booms[1])
+				if attempt.is_finite():
+					touch(attempt, true)
+					touch(attempt, false)
+					prompt_seen = true
+					check(not game.attached and not guide.active.is_empty(), "Touch broke rail lock")
+			if capture_frames and active_frames == 4: await capture("riding")
+			rode = true
+			check(game.player.velocity.length() <= 31.001 and p.y >= game.RAIL_START.y, "Rail movement escaped gameplay envelope")
+			continue
+		elif rode and not launch.is_finite():
+			launch = p
+			check(p.distance_to(game.RAIL_END + Vector3.UP * guide.ABOVE) < 0.25, "Did not lock to the authored end")
+			check(game.player.velocity.y > 3.9 and game.player.velocity.z < -19.0, "Missing forward/upward end throw")
+			if capture_frames: await capture("launch")
 		var next: Vector3 = booms[count].position if count < booms.size() else game.goal - Vector3.RIGHT * 8.0
 		if game.attached:
-			var swing: Vector2 = DRAG[count - 1]
+			var swing: Vector2 = route[count - 1]
 			var steer := clampf((next.x - p.x) * 2.5 - game.player.velocity.x * 6.0, -65.0, 65.0)
-			game.pointer_move(Vector2(game.touch_start + steer, game.touch_height + swing.x), 0)
-			if p.z < game.anchor.z - swing.y or game.shot_time > 3.9: game.pointer_up(0, false)
+			drag(Vector2(game.touch_start + steer, game.touch_height + swing.x))
+			if p.z < game.anchor.z - swing.y or game.shot_time > 3.9: touch(Vector2.ZERO, false)
 		elif count < booms.size():
+			if count == 1 and not rode: continue
 			var point := shot(game, booms[count])
 			if not point.is_finite(): continue
-			game.pointer_down(point, 0)
+			touch(point, true)
 			if game.attached:
 				count += 1
-				if count == 2: check(game.length_now < 16.0, "Grind didn't lead to the easy second catch")
+				if count == 2:
+					check(game.length_now < 12.0, "Next boom unreadable/out of reach after the throw")
+					check(prompt_seen, "Did not verify a plausible rope tap during lock")
+					print("Post-rail real touch catch within %.2fm (+%.1fm first release)" % [game.length_now, first_release])
+					if stop_after_recatch: return
 			else:
-				game.pointer_up(0, true)
-	check(false, "%s did not complete (catches %s, %s, %s)" % [variant, count, game.mode, game.player.position])
+				touch(point, false)
+	check(false, "Auto grind %.1f did not complete (catches %s, %s, %s)" % [
+		first_release, count, game.mode, game.player.position])
 
-func negative_checks(game: Node):
+func contacts(game: Node):
 	var guide = game.rail_grind
-	var mount := Vector3(1.75, 12.97, -55)
-	game.set_physics_process(false)
+	var rail: Dictionary = guide.ledges[0]
+	var samples := [
+		["straight down", 4.5, 0.0, 0.75, Vector3(0,-26,0), true],
+		["diagonal", 5.0, 0.35, 1.08, Vector3(-2,-10,-14), true],
+		["fast near end", 8.0, 0.0, 1.08, Vector3(0,-23,-15), true],
+		["near far tip", rail.length - 0.35, 0.24, 0.64, Vector3(0,-21,0), true],
+		["off the side", 5.0, 2.1, 0.75, Vector3(0,-17,-9), false],
+		["from below", 4.5, 0.0, -0.65, Vector3(0,0,-20), false],
+		["ascending through", 4.5, 0.0, -0.65, Vector3(0,15,-2), false],
+		["backwards", 5.0, 0.0, 0.75, Vector3(0,-14,17), false],
+	]
+	for item in samples:
+		game.restart()
+		game.waiting_for_first_shot = false
+		game.player.global_position = rail.start + rail.direction * item[1] + Vector3(item[2], item[3], 0)
+		game.player.velocity = item[4]
+		var rode := false
+		var launch := false
+		for tick in 100:
+			await physics_frame
+			rode = rode or not guide.active.is_empty() or guide.suspended_ledge == rail
+			if game.mode != "play": break
+			if rode and guide.active.is_empty():
+				launch = game.player.velocity.y > 3.9 and game.player.velocity.z < -12.0
+				break
+		check(rode == item[5], "Wrong top-contact result for %s" % item[0])
+		if item[5]: check(launch, "No safe launch for %s" % item[0])
+		print("Rail contact ",item[0],": ",rode,", launch=",launch)
+	# A genuinely slack, arrived tether behind the ledge can touch down.
 	game.restart()
 	game.waiting_for_first_shot = false
-	for bad in [
-		[mount, Vector3(0,0,-6), false],
-		[mount, Vector3(0,0,20), false],
-		[mount, Vector3(15,0,-18), false],
-		[mount + Vector3(2,0,0), Vector3(0,0,-25), false],
-		[mount - Vector3.UP * 0.7, Vector3(0,0,-25), false],
-		[mount, Vector3(0,0,-25), true],
-	]:
-		game.player.global_position = bad[0]
-		game.player.velocity = bad[1]
-		game.attached = bad[2]
-		check(guide._candidate().is_empty(), "Grind available for unsuitable entry: %s" % [bad])
-	game.attached = false
-	game.player.global_position = mount - Vector3.RIGHT * 0.9
-	game.player.velocity = Vector3(0, 0, -25)
-	var obstacle := StaticBody3D.new()
-	game.add_child(obstacle)
-	obstacle.global_position = mount - Vector3.RIGHT * 0.45
-	var shape := CollisionShape3D.new()
-	var solid := BoxShape3D.new()
-	solid.size = Vector3(0.1, 1, 1)
-	shape.shape = solid
-	obstacle.add_child(shape)
-	await physics_frame
-	await physics_frame
-	check(guide._candidate().is_empty(), "Rail allowed lateral alignment across a collider")
-	obstacle.queue_free()
-	game.set_physics_process(true)
+	game.player.global_position = rail.start + rail.direction * 3.0 + Vector3.UP * 0.65
+	game.player.velocity = Vector3(0,-18,-13)
+	game.anchor = rail.start + Vector3.UP * 7.0
+	game.shot_time = 1.0
+	game.flight = 0.2
+	game.length_now = 26.0
+	game.attached = true
+	game.held = 0
+	for i in 10:
+		await physics_frame
+		if not guide.active.is_empty(): break
+	check(not guide.active.is_empty() and not game.attached and game.held == -2, "Physical top contact did not clear permissible slack tether")
+	# Restart and crash clear a genuinely mounted ride immediately.
+	for should_crash in [false, true]:
+		game.restart()
+		game.waiting_for_first_shot = false
+		game.player.global_position = rail.start + rail.direction * 3.0 + Vector3.UP * 0.7
+		game.player.velocity = Vector3(0,-18,-18)
+		for i in 10:
+			await physics_frame
+			if not guide.active.is_empty(): break
+		check(not guide.active.is_empty(), "Reset probe never rode")
+		if should_crash: game.crash(Vector3.UP)
+		else: game.restart()
+		check(guide.active.is_empty(), "Restart/crash failed to clear ride")
+	# The real swept movement must not grab through a blocker at contact.
+	game.restart()
+	game.waiting_for_first_shot = false
+	var station: Vector3 = rail.start + rail.direction * 4.0
+	game.player.global_position = station + Vector3.UP * 1.7
+	game.player.velocity = Vector3(0,-18,0)
+	var solid := StaticBody3D.new()
+	var contact := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(4.0,0.2,2.0)
+	contact.shape = box
+	solid.add_child(contact)
+	game.add_child(solid)
+	solid.global_position = station + Vector3.UP * 0.68
+	for i in 12: await physics_frame
+	check(guide.active.is_empty() and guide.suspended_ledge.is_empty(), "Swept contact crossed a blocker")
+	solid.queue_free()
 
 func run():
 	root.size = Vector2i(390, 844)
 	change_scene_to_file("res://CraneYard.tscn")
 	await scene_changed
+	for i in 3: await physics_frame
 	var game := current_scene
 	game.learned = 2
-	var guide = game.get("rail_grind")
-	if guide == null or guide.ledges.size() != 1:
-		push_error("Expected exactly one authored Crane Yard ledge")
-		quit(1)
-		return
 	var booms: Array[Node] = get_nodes_in_group("course_anchors")
 	booms.sort_custom(func(a, b): return int(a.get_meta("yard_index")) < int(b.get_meta("yard_index")))
-	for variant in ["ignore", "manual", "restart", "crash", "auto"]:
-		await play(game, booms, variant)
-	await negative_checks(game)
+	check(game.rail_grind.ledges.size() == 1, "Expected exactly one automatic rail")
+	await play(game, booms, 3.0, 8.0, OS.get_environment("RAIL_CAPTURE") == "1")
+	await play(game, booms, 2.4, 8.0, false, true)
+	await contacts(game)
 	for issue in issues: push_error(issue)
 	quit(0 if issues.is_empty() else 1)

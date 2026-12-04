@@ -58,6 +58,12 @@ func before_move(game, dt: float) -> void:
 	weight *= smoothstep(MIN_Z, MIN_Z + 3.0, p.z) * (1.0 - smoothstep(MAX_Z - 3.0, MAX_Z, p.z))
 	weight *= smoothstep(MIN_Y, MIN_Y + 2.0, p.y) * (1.0 - smoothstep(MAX_Y - 2.0, MAX_Y, p.y))
 	var velocity: Vector3 = game.player.velocity
-	if velocity.y < UP_SPEED:
-		velocity.y = minf(UP_SPEED, velocity.y + UP_ACCEL * dt * weight)
+	# A rider crossing the grille faster has less time in the airflow.
+	# Give the greatest push to low, descending falls, then taper into ascent.
+	var crossing := smoothstep(18.0, 32.0, absf(velocity.z))
+	var rise_speed := UP_SPEED + crossing * 4.0
+	if velocity.y < rise_speed:
+		var falling := smoothstep(0.0, 12.0, -velocity.y)
+		var acceleration := UP_ACCEL + crossing * (52.0 + falling * 55.0)
+		velocity.y = minf(rise_speed, velocity.y + acceleration * dt * weight)
 		game.player.velocity = velocity

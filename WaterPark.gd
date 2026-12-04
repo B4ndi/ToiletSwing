@@ -35,6 +35,14 @@ func finish_course_move(impact: KinematicCollision3D):
 		slide_shortcut.finish_move(self, impact)
 
 
+func pointer_down(point: Vector2, pointer: int):
+	# A launched rider regains normal aim immediately; an active slide is a
+	# committed path and a stray phone touch cannot pull them back off it.
+	if is_instance_valid(slide_shortcut) and slide_shortcut.active:
+		return
+	super.pointer_down(point, pointer)
+
+
 func level_key() -> String: return "level2"
 func level_goal() -> Vector3: return Vector3(240, 6, 0)
 
@@ -62,12 +70,13 @@ func build_room():
 	box(Vector3(120, -16.5, -140), Vector3(380, 1, 420), Color("#389aab"), "break_floor")
 	var apron := box(Vector3(0, -6, 4), Vector3(30, 20, 18), Color("#e2cfaa"), "break_floor") as MeshInstance3D
 	apron.material_override = park_matte(Color("#baa68b"))
-	# Keep the backdrop quieter than the existing cream and gold catches.
+	# Existing solid bodies now read as the island's retaining wall and the
+	# smaller turnaround lookout. Their original collision and aim stay put.
 	var plinth := box(Vector3(120, 7, -110), Vector3(56, 46, 260), Color("#8bacc1"), "fixture") as MeshInstance3D
-	plinth.material_override = park_matte(Color("#708582"))
+	plinth.material_override = park_matte(Color("#a3947d"))
 	# The turnaround splits around a simple obstacle, then the routes rejoin.
 	var divide := box(Vector3(120, 7, -300), Vector3(48, 46, 24), Color("#7093aa"), "fixture") as MeshInstance3D
-	divide.material_override = park_matte(Color("#687c84"))
+	divide.material_override = park_matte(Color("#968c75"))
 	paint_park_structure()
 	build_slide_tower()
 	# Tall fixtures are spaced for larger swings along each leg and both forks.
@@ -156,15 +165,14 @@ func build_park_fixture(origin: Vector3, kind: String):
 			conduit(origin + Vector3(side * 5, 25, 0), origin + Vector3(0, 32, 0), 0.8, coral, true)
 
 func paint_park_structure():
-	# A continuous color band makes the old gray divider read as the tower's
-	# raised service plinth rather than an unrelated wall.
+	# Recessed lines and cool caps make the warm stone read as a retaining wall.
 	var trim := Color("#50716e")
 	var split_inside := Color("#7e9f90")
 	var split_outside := Color("#b37e6b")
 	for side in [-1.0, 1.0]:
 		park_trim_box(Vector3(120 + side * 28.03, 28.2, -110), Vector3(0.08, 1.35, 255), trim)
 		for z in [-214.0, -178.0, -142.0, -106.0, -70.0, -34.0, 2.0]:
-			park_trim_box(Vector3(120 + side * 28.04, 8.0, z), Vector3(0.10, 36, 0.36), Color("#697f7b"))
+			park_trim_box(Vector3(120 + side * 28.04, 8.0, z), Vector3(0.10, 36, 0.36), Color("#8b806c"))
 		park_trim_box(Vector3(120 + side * 24.04, 27.5, -300), Vector3(0.1, 1.4, 22), trim)
 		var side_colour := split_inside if side > 0 else split_outside
 		# These are painted into existing island faces, not new obstacles or catches.

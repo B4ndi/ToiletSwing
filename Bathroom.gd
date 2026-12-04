@@ -256,7 +256,9 @@ func toilet(parent: Node3D, pos: Vector3, rider: bool):
 var silhouette := {}
 var wreck: Node3D
 var rag_center: RigidBody3D
+var rag_head: RigidBody3D
 var impact_view := Vector3.ZERO
+var crash_view_offset := Vector3.ZERO
 
 @export var rider_finish: Material = preload("res://Vermilion.tres")
 var sockets := {}
@@ -389,6 +391,7 @@ func crash(normal: Vector3, pool := AABB()):
 		body.angular_velocity = Vector3(2.8,0.4,1.5)
 		bodies[key] = body
 	rag_center = bodies.body
+	rag_head = bodies.head
 	joint(bodies.body,bodies.head,rider.to_global(sockets.head))
 	for side in [-1,1]:
 		var id := str(side)
@@ -412,8 +415,52 @@ func crash(normal: Vector3, pool := AABB()):
 		piece.angular_velocity = Vector3(3,2,1)
 	rider.hide()
 	player.collision_layer = 0
-	impact_view = Vector3(-2.4,1.4,-3.4)
+	# Use the open side of a wall impact, or retain the camera's side on
+	# floor/water impacts. The offset is relative to Shitter, never the spawn.
+	var side := Vector3(normal.x, 0, normal.z)
+	if side.length_squared() < 0.25:
+		var from_body := camera.global_position - rag_center.global_position
+		side = Vector3(from_body.x, 0, from_body.z)
+		if side.length_squared() < 0.01: side = Vector3.BACK
+	impact_view = side.normalized() * 3.65 + Vector3.UP * 1.65
+	crash_view_offset = impact_view
+	update_crash_camera(1.0)
 	hud.text = "WIPEOUT"
+
+func crash_focus() -> Vector3:
+	var torso := rag_center.global_position
+	# A loose limb or piece of the toilet cannot pull the shot off Shitter.
+	return torso + (rag_head.global_position - torso).limit_length(0.75) * 0.30
+
+func clear_crash_view(focus: Vector3, offset: Vector3) -> Vector3:
+	var eye := focus + offset
+	if wreck_water.has_volume():
+		eye.y = maxf(eye.y, wreck_water.end.y + 0.45)
+	var hit := surface_hit(focus, eye, 1 | START_STALL_LAYER | PLUNGE_SURFACE_LAYER)
+	if hit.is_empty(): return eye - focus
+	var direction := focus.direction_to(eye)
+	var clearance := maxf(0.22, focus.distance_to(hit.position) - 0.24)
+	return direction * clearance
+
+func update_crash_camera(weight: float) -> void:
+	if not is_instance_valid(rag_center) or not is_instance_valid(rag_head): return
+	var focus := crash_focus()
+	var desired := clear_crash_view(focus, impact_view)
+	if desired.length_squared() < 2.8 * 2.8:
+		# Find space beside or above Shitter if the first angle is against a
+		# stall or pool wall. Only the lens moves; all debris keeps tumbling.
+		for angle in [PI * 0.33, -PI * 0.33, PI * 0.66, -PI * 0.66]:
+			var attempt := clear_crash_view(focus, impact_view.rotated(Vector3.UP, angle) + Vector3.UP * 0.45)
+			if attempt.length_squared() > desired.length_squared(): desired = attempt
+			if desired.length_squared() >= 3.65 * 3.65: break
+	crash_view_offset = crash_view_offset.lerp(desired, weight)
+	# Dampen the offset, not Shitter's position: a fast crash stays centered.
+	var clear_offset := clear_crash_view(focus, crash_view_offset)
+	if clear_offset.length_squared() < 1.15 * 1.15 and desired.length_squared() > 2.7 * 2.7:
+		crash_view_offset = desired
+		clear_offset = desired
+	camera.global_position = focus + clear_offset
+	camera.look_at(focus)
 
 func float_wreck():
 	if not wreck_water.has_volume():
@@ -869,6 +916,8 @@ func reset():
 		pivot.rotation.y = 0
 		pivot.set_meta("omega",0.0)
 	if is_instance_valid(wreck): wreck.queue_free()
+	rag_center = null
+	rag_head = null
 	wreck_water = AABB()
 	rider.show()
 	player.collision_layer = 1
@@ -1243,11 +1292,7 @@ func _physics_process(dt: float):
 		plunger.hide()
 		coil.hide()
 		clock += dt
-		var target := rag_center.global_position
-		var eye := target+impact_view
-		eye.y = maxf(eye.y,0.65)
-		camera.position = camera.position.lerp(eye,1-exp(-5*dt))
-		camera.look_at(target)
+		update_crash_camera(1.0 - exp(-9.0 * dt))
 		if clock >= 3.0: end_run(false,"The porcelain took the hit.")
 		return
 	if mode == "pullback":
