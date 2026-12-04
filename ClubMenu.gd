@@ -10,6 +10,40 @@ const TEAL := Color("#265665")
 var game
 var page := "Levels"
 var column: VBoxContainer
+var scroller: ScrollContainer
+var touch_id := -1
+var touch_start := Vector2.ZERO
+var touch_dragged := false
+var previous_scroll := 0
+
+func _input(event: InputEvent):
+	if not visible or not is_instance_valid(scroller): return
+	if event is InputEventScreenTouch:
+		if event.pressed and touch_id == -1 and scroller.get_global_rect().has_point(event.position):
+			touch_id = event.index
+			touch_start = event.position
+			touch_dragged = false
+		elif not event.pressed and event.index == touch_id:
+			touch_id = -1
+			call_deferred("clear_drag")
+	elif event is InputEventScreenDrag and event.index == touch_id:
+		if event.position.distance_to(touch_start) > 8:
+			touch_dragged = true
+		if touch_dragged:
+			scroller.scroll_vertical -= roundi(event.relative.y)
+			get_viewport().set_input_as_handled()
+
+func clear_drag():
+	touch_dragged = false
+
+func handle_touch(event: InputEvent, control: Button):
+	if event is InputEventScreenTouch and not event.pressed and not event.canceled and not touch_dragged:
+		if Rect2(Vector2.ZERO, control.size).has_point(event.position) and not control.disabled:
+			control.accept_event()
+			control.pressed.emit()
+
+func restore_scroll():
+	if is_instance_valid(scroller): scroller.scroll_vertical = previous_scroll
 
 func _draw():
 	if page == "Victory":
@@ -58,7 +92,7 @@ func action(parent: Control, words: String, tint: Color, callback: Callable) -> 
 	game.style_menu_button(b,tint,tint.lightened(.08),tint.darkened(.18),Color.WHITE)
 	b.add_theme_font_size_override("font_size",18)
 	b.pressed.connect(callback)
-	b.gui_input.connect(game.handle_menu_touch.bind(b))
+	b.gui_input.connect(handle_touch.bind(b))
 	parent.add_child(b)
 	return b
 
@@ -101,6 +135,7 @@ func toilet_preview(parent: Control, key: String):
 	camera.current = true
 
 func show_page(tab: String):
+	previous_scroll = scroller.scroll_vertical if tab == page and is_instance_valid(scroller) else 0
 	page = tab
 	queue_redraw()
 	show()
@@ -113,7 +148,9 @@ func show_page(tab: String):
 	add_child(margin)
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["left","right"]: margin.add_theme_constant_override("margin_"+side,22)
-	margin.add_theme_constant_override("margin_top",48)
+	var window_height := maxf(float(DisplayServer.window_get_size().y), 1.0)
+	var safe_top := float(DisplayServer.get_display_safe_area().position.y) * get_viewport_rect().size.y / window_height
+	margin.add_theme_constant_override("margin_top", maxi(80, ceili(safe_top + 16)))
 	margin.add_theme_constant_override("margin_bottom",28)
 	var layout := VBoxContainer.new()
 	layout.add_theme_constant_override("separation",12)
@@ -125,7 +162,7 @@ func show_page(tab: String):
 		layout.add_child(wallet_row)
 		coin_row(wallet_row,str(game.wallet),CREAM,21)
 		label_on(wallet_row,"◆  %d Pearls" % game.pearls,19,Color("#87ede4"))
-	var scroller := ScrollContainer.new()
+	scroller = ScrollContainer.new()
 	scroller.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroller.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	layout.add_child(scroller)
@@ -249,3 +286,4 @@ func show_page(tab: String):
 		for destination in ["Levels","Skins","Shop"]:
 			var b := action(nav,destination,PINK if tab==destination else TEAL,show_page.bind(destination))
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	call_deferred("restore_scroll")
