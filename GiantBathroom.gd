@@ -21,6 +21,7 @@ const CORAL := Color("#dc856f")
 const CREAM := Color("#e8dfbd")
 const GREY := Color("#949a9c")
 const CAREER := "user://career.cfg"
+const CourseProgression := preload("res://CourseProgression.gd")
 const SwingTheme := preload("res://SwingTheme.gd")
 const RiderCosmetics := preload("res://RiderCosmetics.gd")
 const ToiletCosmetics := preload("res://ToiletCosmetics.gd")
@@ -66,6 +67,7 @@ var prices := {}
 var shop_status := "Coin packs are available through the App Store."
 var race_seconds := 0.0
 var best_ms := 0
+var cleared_courses: Dictionary = {}
 var wallet := 0
 var earned_stars := 0
 var reward_saved := false
@@ -85,10 +87,11 @@ var instruction := Label.new()
 func _ready():
 	var career := ConfigFile.new()
 	if career.load(CAREER) == OK:
+		cleared_courses = CourseProgression.cleared_courses(career)
 		wallet = maxi(0, career.get_value("player", "coins", career.get_value("player", "cash", 0)))
 		best_ms = maxi(0, career.get_value(level_key(), "best_ms", 0))
 		best_attempt = clampf(career.get_value(level_key(), "best_attempt", 0.0), 0.0, LENGTH)
-		pearls = maxi(0, career.get_value("player","pearls", 1 if best_ms > 0 else 0))
+		pearls = maxi(0, career.get_value("player","pearls", 1 if not cleared_courses.is_empty() else 0))
 		owned_colours = career.get_value("player","colours",owned_colours)
 		equipped = career.get_value("player","equipped","Original")
 		toilet_skin = career.get_value("player", "toilet_skin", "Classic")
@@ -122,8 +125,9 @@ func _ready():
 	menu.setup(self)
 	open_levels()
 	if get_tree().has_meta("launch_selected_level"):
+		var request = get_tree().get_meta("launch_selected_level")
 		get_tree().remove_meta("launch_selected_level")
-		launch_level()
+		if request == level_key(): launch_level()
 	if ClassDB.class_exists("GodotIap"):
 		shop_native = ClassDB.instantiate("GodotIap")
 		shop_native.connect("products_fetched", products_fetched)
@@ -132,20 +136,33 @@ func _ready():
 		shop_native.call("initConnection")
 		shop_native.call("fetchProducts",JSON.stringify({"skus":PACKS.keys()}))
 
+func course_is_unlocked(key: String) -> bool:
+	var index := CourseProgression.index_of(key)
+	if index < 0: return false
+	return index == 0 or cleared_courses.has(key) or cleared_courses.has(CourseProgression.COURSES[index - 1].key)
+
+func launch_course(key: String) -> bool:
+	if not course_is_unlocked(key): return false
+	if key == level_key(): return launch_level()
+	var target: String = CourseProgression.COURSES[CourseProgression.index_of(key)].scene
+	if not ResourceLoader.exists(target): return false
+	var tree := get_tree()
+	tree.set_meta("launch_selected_level", key)
+	if tree.change_scene_to_file(target) == OK: return true
+	tree.remove_meta("launch_selected_level")
+	return false
+
 func launch_water_park():
-	get_tree().set_meta("launch_selected_level", true)
-	get_tree().change_scene_to_file("res://WaterPark.tscn")
+	launch_course("level2")
 
 func launch_bathroom():
-	if level_key() == "level1":
-		launch_level()
-	else:
-		get_tree().set_meta("launch_selected_level", true)
-		get_tree().change_scene_to_file("res://GiantBathroom.tscn")
+	launch_course("level1")
 
-func launch_level():
+func launch_level() -> bool:
+	if not course_is_unlocked(level_key()): return false
 	menu.hide()
 	start_intro()
+	return true
 
 func open_levels():
 	mode = "home"
@@ -577,7 +594,7 @@ func build_ui():
 	best_marker.position.y = -4
 	course_progress.add_child(best_marker)
 	layer.add_child(restart_button)
-	SwingTheme.button(restart_button, "quiet")
+	SwingTheme.button(restart_button, "hud")
 	restart_button.text = "Restart"
 	restart_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	restart_button.offset_left = -108
@@ -588,7 +605,7 @@ func build_ui():
 	restart_button.gui_input.connect(handle_menu_touch.bind(restart_button))
 	layer.add_child(home_button)
 	home_button.text = "Levels"
-	SwingTheme.button(home_button, "quiet")
+	SwingTheme.button(home_button, "hud")
 	home_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	home_button.offset_left = 16
 	home_button.offset_right = 108
@@ -647,7 +664,7 @@ func stars_for_time(ms: int) -> int:
 func collect_roll():
 	if roll_secured: return
 	super.collect_roll()
-	var ms := roundi(race_seconds * 1000)
+	var ms := maxi(1, roundi(race_seconds * 1000))
 	earned_stars = stars_for_time(ms)
 	var previous_best := best_ms
 	first_bonus = best_ms == 0
@@ -655,7 +672,9 @@ func collect_roll():
 	best_ms = ms if first_bonus else mini(best_ms, ms)
 	wallet += PAYOUT[earned_stars]
 	reward_saved = save_career()
-	if not reward_saved:
+	if reward_saved:
+		cleared_courses[level_key()] = true
+	else:
 		wallet -= PAYOUT[earned_stars]
 		best_ms = previous_best
 		if first_bonus: pearls -= 1

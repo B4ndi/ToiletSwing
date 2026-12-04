@@ -811,7 +811,7 @@ func build_ui():
 	title.add_theme_font_override("font", ui.display_font())
 	stack.add_child(detail)
 	detail.add_theme_font_size_override("font_size", 17)
-	detail.add_theme_color_override("font_color", ui.MUTED)
+	detail.add_theme_color_override("font_color", ui.HUD_MUTED)
 	detail.add_theme_constant_override("line_spacing", 4)
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	stack.add_spacer(false).custom_minimum_size.y = 2

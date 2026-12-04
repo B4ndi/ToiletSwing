@@ -19,10 +19,36 @@ func check(ok: bool, what: String):
 
 func run():
 	root.size = Vector2i(390, 844)
+	if FileAccess.file_exists("user://career.cfg"):
+		push_error("Use an empty Godot user-data directory")
+		quit(1)
+		return
+	var data := ConfigFile.new()
+	data.set_value("level1", "best_ms", 24000)
+	data.save("user://career.cfg")
 	change_scene_to_file("res://GiantBathroom.tscn")
 	await scene_changed
-	current_scene.launch_water_park()
-	await scene_changed
+	for frame in range(4): await process_frame
+	var menu: ColorRect = current_scene.menu
+	var park := menu.find_child("level2CourseButton", true, false) as Button
+	if park == null or park.disabled:
+		push_error("Water Park button missing or unexpectedly locked")
+		quit(1)
+		return
+	menu.scroller.ensure_control_visible(park)
+	for frame in range(3): await process_frame
+	for pressed in [true, false]:
+		var tap := InputEventScreenTouch.new()
+		tap.position = park.get_global_rect().get_center()
+		tap.pressed = pressed
+		root.push_input(tap, true)
+	for frame in range(16):
+		await process_frame
+		if current_scene != null and current_scene.scene_file_path == "res://WaterPark.tscn": break
+	if current_scene == null or current_scene.scene_file_path != "res://WaterPark.tscn":
+		push_error("Portrait tap did not enter Water Park")
+		quit(1)
+		return
 	await physics_frame
 	var game = current_scene
 	check(game.level_key() == "level2", "Levels menu entry did not load the Water Park")

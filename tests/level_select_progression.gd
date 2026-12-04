@@ -1,55 +1,128 @@
 extends SceneTree
+## Use empty XDG_DATA_HOME: validates the real save/scene/menu before seeding legacy data.
+const Progression := preload("res://CourseProgression.gd")
+const CAREER := "user://career.cfg"
 
 func _initialize(): call_deferred("run")
 
-func find_text(parent: Node, text: String, type: String) -> Control:
-	for child: Control in parent.find_children("*", type, true, false):
-		if child.text == text: return child
+func check(ok: bool, message: String) -> bool:
+	if not ok:
+		push_error(message)
+		quit(1)
+	return ok
+
+func find_button(parent: Node, caption: String) -> Button:
+	for button: Button in parent.find_children("*", "Button", true, false):
+		if button.text == caption: return button
 	return null
 
-func tap_at(point: Vector2, pressed: bool):
-	var tap := InputEventScreenTouch.new()
-	tap.position = point
-	tap.pressed = pressed
-	root.push_input(tap, true)
+func tap(button: Button):
+	for pressed in [true, false]:
+		var event := InputEventScreenTouch.new()
+		event.position = button.get_global_rect().get_center()
+		event.pressed = pressed
+		root.push_input(event, true)
+
+func load_home(index: int = 0):
+	change_scene_to_file(Progression.COURSES[index].scene)
+	await scene_changed
+	for n in range(4): await process_frame
+
+func roster_states(game, expected: Array) -> bool:
+	for index in Progression.COURSES.size():
+		var course: Dictionary = Progression.COURSES[index]
+		var button := game.menu.find_child(course.key + "CourseButton", true, false) as Button
+		if not check(button != null and button.disabled != expected[index] and
+			game.course_is_unlocked(course.key) == expected[index], "Incorrect menu/gate state: " + String(course.title)):
+			return false
+	return true
 
 func run():
 	root.size = Vector2i(390, 844)
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
-	await scene_changed
-	await process_frame
-	var bathroom = current_scene
-	var hook := find_text(bathroom.menu, "840 m  /  Launch slide", "Label")
-	var ok: bool = hook != null and bathroom.level_key() == "level1"
-	bathroom.ready_to_swing()
-	bathroom.begin()
-	bathroom.race_seconds = 24.0
-	bathroom.collect_roll()
-	bathroom.end_run(true, "")
-	for n in 4: await process_frame
-	var next := find_text(bathroom.menu, "Next: Water Park", "Button")
-	ok = ok and bathroom.menu.page == "Victory" and next != null
-	ok = ok and find_text(bathroom.menu, "Play again", "Button") != null
-	ok = ok and find_text(bathroom.menu, "Levels", "Button") != null
-	if not ok:
-		push_error("Bathroom victory or level card unexpectedly missing")
-		quit(1)
-		return
-	var point := next.get_global_rect().get_center()
-	if not bathroom.menu.scroller.get_global_rect().has_point(point):
-		push_error("Next level button is offscreen at portrait resolution")
-		quit(1)
-		return
-	tap_at(point, true)
-	tap_at(point, false)
-	for n in 16:
-		await process_frame
-		if current_scene != null and current_scene.scene_file_path == "res://WaterPark.tscn": break
-	var park = current_scene
-	ok = park != null and park.scene_file_path == "res://WaterPark.tscn"
-	ok = ok and park.level_key() == "level2" and park.mode == "pullback" and not park.menu.visible
-	if ok:
-		park.menu.show_page("Victory")
-		ok = find_text(park.menu, "Next: Water Park", "Button") == null
-	print("Level cards and portrait victory touch handoff: ", ok)
-	quit(0 if ok else 1)
+	if not check(not FileAccess.file_exists(CAREER), "Use an empty Godot user-data directory"): return
+	await load_home()
+	var game = current_scene
+	if not roster_states(game, [true, false, false, false, false]): return
+	var locked := game.menu.find_child("level2CourseButton", true, false) as Button
+	game.menu.scroller.ensure_control_visible(locked)
+	for n in range(3): await process_frame
+	tap(locked)
+	locked.pressed.emit() # Even a direct activation must be gated.
+	if not check(not game.launch_course("level2") and not game.launch_course("level5") and
+		not game.launch_course("missing"), "Locked launch passed the shared gate"): return
+	for n in range(3): await process_frame
+	if not check(game == current_scene and game.mode == "home", "Locked button navigated"): return
+	# Pretend a stale transition marker points to an inaccessible destination.
+	set_meta("launch_selected_level", "level5")
+	await load_home(4)
+	if not check(current_scene.mode == "home" and not current_scene.launch_level(),
+		"A direct scene transition started a locked course"): return
+	await load_home()
+	game = current_scene
+	var first := game.menu.find_child("level1CourseButton", true, false) as Button
+	tap(first)
+	if not check(game.mode == "pullback", "First level failed a portrait touch"): return
+	var earned := 0
+	for index in Progression.COURSES.size():
+		var course: Dictionary = Progression.COURSES[index]
+		if not check(game.level_key() == course.key, "Wrong course scene"): return
+		game.ready_to_swing()
+		game.begin()
+		game.race_seconds = 24.0
+		# Same ordinary roll collection and rewards path used by collision.
+		game.collect_roll()
+		for n in range(155): await physics_frame
+		if not check(game.menu.page == "Victory" and game.reward_saved and game.first_bonus,
+			"Real victory reward did not persist: " + String(course.title)): return
+		earned += game.PAYOUT[game.stars_for_time(24000)]
+		var save := ConfigFile.new()
+		if not check(save.load(CAREER) == OK and save.get_value(course.key, "best_ms", 0) == 24000 and
+			save.get_value("player", "pearls", 0) == index + 1 and save.get_value("player", "coins", 0) == earned,
+			"Clear or first-win reward not preserved"): return
+		var next := Progression.next_after(course.key)
+		if next.is_empty():
+			for button: Button in game.menu.find_children("*", "Button", true, false):
+				if not check(not button.text.begins_with("Next:"), "Final victory exposes nonexistent next level"): return
+			break
+		var go := find_button(game.menu, "Next: " + String(next.title))
+		if not check(go != null, "Missing next course from victory"): return
+		game.menu.scroller.ensure_control_visible(go)
+		for n in range(3): await process_frame
+		tap(go)
+		for n in range(16):
+			await process_frame
+			if current_scene != null and current_scene.scene_file_path == next.scene: break
+		game = current_scene
+		if not check(game != null and game.scene_file_path == next.scene and game.mode == "pullback",
+			"Portrait Next did not open intro: " + String(next.title)): return
+		var allowed: Array = []
+		for slot in Progression.COURSES.size(): allowed.append(slot <= index + 1)
+		game.open_levels()
+		if not roster_states(game, allowed): return
+		print("PASS ", course.title, " unlocks ", next.title)
+	await load_home()
+	if not roster_states(current_scene, [true, true, true, true, true]): return
+
+	# A pre-gate profile cleared Cruise only. Preserve its real credit and rewards,
+	# open Atrium, and keep unplayed Park and Crane locked.
+	var legacy := ConfigFile.new()
+	legacy.set_value("level4", "best_ms", 19500)
+	legacy.set_value("level2", "best_attempt", 330.0)
+	legacy.set_value("player", "coins", 1234)
+	legacy.set_value("player", "pearls", 5)
+	legacy.set_value("player", "toilet_skins", ["Classic", "Porcelain Pop"])
+	legacy.set_value("player", "toilet_skin", "Porcelain Pop")
+	legacy.set_value("store", "delivered", ["existing-item"])
+	legacy.save(CAREER)
+	var before := FileAccess.get_file_as_string(CAREER)
+	await load_home()
+	game = current_scene
+	if not roster_states(game, [true, false, false, true, true]): return
+	if not check(game.wallet == 1234 and game.pearls == 5 and game.toilet_skin == "Porcelain Pop" and
+		game.transactions == ["existing-item"] and FileAccess.get_file_as_string(CAREER) == before,
+		"Migration rewrote an existing save, balance, selection, or receipt"): return
+	await load_home(3)
+	game = current_scene
+	if not check(game.best_ms == 19500 and game.launch_level(), "Previously cleared Cruise was not replayable"): return
+	print("PASS all five persisted progression states, denied bypass, final cap, and sparse legacy save")
+	quit()

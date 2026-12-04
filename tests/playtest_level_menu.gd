@@ -1,15 +1,10 @@
 extends SceneTree
 
+const Progression := preload("res://CourseProgression.gd")
+
 
 func _initialize():
 	call_deferred("run")
-
-
-func find_button(parent: Node, words: String) -> Button:
-	for child: Button in parent.find_children("*", "Button", true, false):
-		if child.text == words:
-			return child
-	return null
 
 
 func tap_at(point: Vector2, pressed: bool):
@@ -22,7 +17,14 @@ func tap_at(point: Vector2, pressed: bool):
 func run():
 	root.size = Vector2i(390, 844)
 	var checked := 0
-	for entry: Dictionary in preload("res://ClubMenu.gd").PLAYTEST_LEVELS:
+	var data := ConfigFile.new()
+	if FileAccess.file_exists("user://career.cfg"):
+		push_error("Use an empty Godot user-data directory")
+		quit(1)
+		return
+	for index in range(4): data.set_value(Progression.COURSES[index].key, "best_ms", 20000)
+	data.save("user://career.cfg")
+	for entry: Dictionary in Progression.COURSES.slice(1):
 		if not ResourceLoader.exists(entry.scene):
 			continue
 		change_scene_to_file("res://GiantBathroom.tscn")
@@ -30,8 +32,8 @@ func run():
 		for n in 4:
 			await process_frame
 		var home = current_scene
-		var launch := find_button(home.menu, "Playtest " + String(entry.title))
-		if launch == null:
+		var launch := home.menu.find_child(entry.key + "CourseButton", true, false) as Button
+		if launch == null or launch.disabled:
 			push_error("Missing level selector button for " + String(entry.title))
 			quit(1)
 			return

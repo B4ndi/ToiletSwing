@@ -3,18 +3,17 @@ extends ColorRect
 const SwingTheme := preload("res://SwingTheme.gd")
 const COIN := preload("res://assets/menu/coin.png")
 const LEVEL_ART := preload("res://assets/menu/bathroom-hero.png")
-const CREAM := SwingTheme.IVORY
+const CREAM := SwingTheme.INK
 const INK := SwingTheme.INK
 const PINK := Color("#cb3378")
 const GREEN := Color("#428442")
 const TEAL := Color("#265665")
-const PLAYTEST_LEVELS := [
-	{"slot": 3, "key": "level3", "title": "Crane Yard", "scene": "res://CraneYard.tscn",
-	 "hook": "317 m  ·  Climb, grind a beam, then glide over the yard.", "card": Color("#f6d8a0"), "edge": Color("#a76024")},
-	{"slot": 4, "key": "level4", "title": "Cruise Ship", "scene": "res://CruiseShip.tscn",
-	 "hook": "425 m  ·  Carry speed across open water.", "card": Color("#c4e3ed"), "edge": Color("#356c99")},
-	{"slot": 5, "key": "level5", "title": "Shopping Atrium", "scene": "res://ShoppingAtrium.tscn",
-	 "hook": "176 m  ·  Cross low or carry high.", "card": Color("#f2dfcf"), "edge": Color("#9b5b83")},
+const CourseProgression := preload("res://CourseProgression.gd")
+const COURSE_DETAILS := [
+	{"hook": "840 m  /  Launch slide", "accent": Color("#64e6e1")},
+	{"hook": "317 m  /  Beam grind", "accent": Color("#f6d8a0")},
+	{"hook": "425 m  /  Long glides", "accent": Color("#c4e3ed")},
+	{"hook": "176 m  /  Quick cuts", "accent": Color("#f2dfcf")},
 ]
 var game
 var page := "Levels"
@@ -73,7 +72,7 @@ func card(parent: Control, tint: Color, edge: Color) -> VBoxContainer:
 	var p := PanelContainer.new()
 	var style := SwingTheme.panel()
 	style.border_color = SwingTheme.GROUT.lerp(edge, 0.26)
-	style.bg_color = SwingTheme.PANEL.lerp(tint, 0.055)
+	style.bg_color = SwingTheme.PANEL.lerp(tint, 0.06)
 	p.add_theme_stylebox_override("panel", style)
 	parent.add_child(p)
 	var box := VBoxContainer.new()
@@ -98,6 +97,29 @@ func action(parent: Control, words: String, tint: Color, callback: Callable) -> 
 	b.gui_input.connect(handle_touch.bind(b))
 	parent.add_child(b)
 	return b
+
+func center_icon_caption(control: Button, glyph: String, light: bool = false):
+	# Keep Button.text as the accessible label and render the centered
+	# glyph and caption together so they never overlap in a narrow tab.
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		control.add_theme_color_override(state, Color.TRANSPARENT)
+	var center := CenterContainer.new()
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	control.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var group := HBoxContainer.new()
+	group.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	group.add_theme_constant_override("separation", 6)
+	center.add_child(group)
+	var mark := TextureRect.new()
+	mark.texture = SwingTheme.icon(glyph, light)
+	mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	mark.custom_minimum_size = Vector2(20, 20)
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	group.add_child(mark)
+	var caption := label_on(group, control.text, 17, SwingTheme.WHITE if light else INK)
+	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 func coin_row(parent: Control, words: String, text_color: Color, size: int):
 	var row := HBoxContainer.new()
@@ -148,24 +170,16 @@ func cosmetic_preview(parent: Control, key: String, rider_preview := false):
 	camera.size = 2.16 if rider_preview else 1.63
 	camera.current = true
 
-func launch_playtest_level(scene_path: String, key: String):
-	if game.level_key() == key:
-		game.launch_level()
-		return
-	if not ResourceLoader.exists(scene_path):
-		return
-	var tree := get_tree()
-	tree.set_meta("launch_selected_level", true)
-	if tree.change_scene_to_file(scene_path) != OK:
-		tree.remove_meta("launch_selected_level")
-
-
-func course_row(slot: int, name_text: String, subtitle: String, accent: Color, callback: Callable, playtest: bool = false):
+func course_row(index_in_roster: int, course: Dictionary, subtitle: String, accent: Color):
+	var key: String = course.key
+	var name_text: String = course.title
+	var slot := index_in_roster + 1
+	var unlocked: bool = game.course_is_unlocked(key)
 	var c := card(column, accent, accent)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	c.add_child(row)
-	var index := label_on(row, "%02d" % slot, 23, accent)
+	var index := label_on(row, "%02d" % slot, 23, accent.darkened(0.57))
 	index.custom_minimum_size.x = 36
 	index.add_theme_font_override("font", SwingTheme.display_font())
 	var info := VBoxContainer.new()
@@ -174,9 +188,20 @@ func course_row(slot: int, name_text: String, subtitle: String, accent: Color, c
 	row.add_child(info)
 	var name_label := aligned_label(info, name_text, 21, CREAM, true)
 	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var meta := aligned_label(info, subtitle, 14, SwingTheme.MUTED)
+	var status := subtitle if unlocked else "Clear " + String(CourseProgression.COURSES[index_in_roster - 1].title) + " to unlock"
+	var meta := aligned_label(info, status, 14, SwingTheme.MUTED)
 	meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var play := action(row, "Playtest " + name_text if playtest else "Play level", TEAL, callback)
+	var play := action(row, ("Play " if unlocked else "Locked: ") + name_text, TEAL, game.launch_course.bind(key))
+	play.name = key + "CourseButton"
+	play.disabled = not unlocked
+	if not unlocked:
+		play.focus_mode = Control.FOCUS_NONE
+		play.custom_minimum_size.x = 50
+		play.tooltip_text = status
+		play.text = ""
+		play.icon = SwingTheme.icon("lock")
+		play.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		return
 	# Draw a compact arrow; keep the full label for keyboard and automated navigation.
 	play.add_theme_color_override("font_color", Color.TRANSPARENT)
 	play.add_theme_color_override("font_hover_color", Color.TRANSPARENT)
@@ -204,7 +229,7 @@ func feature_course():
 	hero.add_child(art)
 	var stops := Gradient.new()
 	stops.offsets = PackedFloat32Array([0.0, 0.23, 0.62, 1.0])
-	stops.colors = PackedColorArray([Color("#080c1982"), Color("#080c1900"), Color("#080c19c9"), Color("#080c19")])
+	stops.colors = PackedColorArray([Color("#0b312f9c"), Color("#0b312f00"), Color("#0b312fd1"), Color("#0b312f")])
 	var gradient := GradientTexture2D.new()
 	gradient.gradient = stops
 	gradient.fill_from = Vector2(0.5, 0)
@@ -228,16 +253,18 @@ func feature_course():
 	open_space.custom_minimum_size.y = 140
 	open_space.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(open_space)
-	var hero_title := aligned_label(content, "GIANT PUBLIC\nBATHROOM", 38, CREAM, true)
+	var hero_title := aligned_label(content, "GIANT PUBLIC\nBATHROOM", 38, SwingTheme.IVORY, true)
 	hero_title.add_theme_constant_override("line_spacing", -8)
 	var career := ConfigFile.new()
 	career.load(game.CAREER)
 	var best: int = game.best_ms if game.level_key() == "level1" else career.get_value("level1", "best_ms", 0)
 	var rating: int = (3 if best <= game.GOLD_MS else (2 if best <= game.SILVER_MS else 1)) if best > 0 else 0
 	var finish := "Best %.2f s  %s" % [best / 1000.0, "★".repeat(rating)] if rating else "1 Pearl on first clear"
-	aligned_label(content, "600 m  /  " + finish, 16, SwingTheme.MUTED)
+	aligned_label(content, "600 m  /  " + finish, 16, SwingTheme.HUD_MUTED)
 	var play := action(content, "Play level", GREEN, game.launch_bathroom)
 	play.custom_minimum_size.y = 58
+	center_icon_caption(play, "play")
+	play.name = "level1CourseButton"
 
 func show_page(tab: String):
 	previous_scroll = scroller.scroll_vertical if tab == page and is_instance_valid(scroller) else 0
@@ -247,7 +274,7 @@ func show_page(tab: String):
 		remove_child(child)
 		child.queue_free()
 	var victory := tab in ["Victory", "Wipeout"]
-	color = Color("#12232acc") if victory else SwingTheme.PETROL
+	color = Color("#113d37d4") if victory else SwingTheme.SKY
 	var margin := MarginContainer.new()
 	add_child(margin)
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -266,7 +293,7 @@ func show_page(tab: String):
 		var logo := aligned_label(masthead, "TOILET SWING", 25, CREAM, true)
 		logo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		coin_row(masthead, str(game.wallet), CREAM, 18)
-		label_on(masthead, "◆ %d" % game.pearls, 17, Color("#8ae6fa"))
+		label_on(masthead, "◆ %d" % game.pearls, 17, SwingTheme.PETROL)
 	scroller = ScrollContainer.new()
 	scroller.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroller.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -279,12 +306,10 @@ func show_page(tab: String):
 		"Levels":
 			feature_course()
 			aligned_label(column, "MORE COURSES", 15, SwingTheme.MUTED, true)
-			var park_launch: Callable = game.launch_level if game.level_key() == "level2" else game.launch_water_park
-			course_row(2, "Water Park", "840 m  /  Launch slide", Color("#64e6e1"), park_launch)
-			for entry: Dictionary in PLAYTEST_LEVELS:
-				if not ResourceLoader.exists(entry.scene): continue
-				var detail: String = ["317 m  /  Beam grind", "425 m  /  Long glides", "176 m  /  Quick cuts"][int(entry.slot) - 3]
-				course_row(entry.slot, entry.title, detail, entry.card, launch_playtest_level.bind(entry.scene, entry.key), true)
+			for index in range(1, CourseProgression.COURSES.size()):
+				var course: Dictionary = CourseProgression.COURSES[index]
+				var description: Dictionary = COURSE_DETAILS[index - 1]
+				course_row(index, course, description.hook, description.accent)
 		"Skins":
 			aligned_label(column, "LOCKER", 36, CREAM, true)
 			aligned_label(column, "SHITTER", 15, SwingTheme.MUTED, true)
@@ -350,7 +375,7 @@ func show_page(tab: String):
 			column.add_child(gap)
 			var c := card(column,Color("#eaddba"),Color("#b7604f"))
 			var ribbon := card(c,Color("#204345"),Color("#a75a45"))
-			label_on(ribbon,"WIPEOUT!",35,Color.WHITE)
+			label_on(ribbon,"WIPEOUT!",35,CREAM)
 			label_on(c,"THIS ATTEMPT",17,CREAM)
 			label_on(c,"%d%%" % roundi(game.attempt_progress / game.LENGTH * 100),36,CREAM)
 			label_on(c,"BEST ATTEMPT  %d%%" % roundi(game.best_attempt / game.LENGTH * 100),20,CREAM)
@@ -377,10 +402,11 @@ func show_page(tab: String):
 				if game.first_bonus: label_on(c,"◆  +1 Pearl · First clear",18,CREAM)
 				label_on(c,"Personal best   %.2f s" % (game.best_ms/1000.0),16,CREAM)
 			else: label_on(c,"Reward could not be saved",16,CREAM)
-			var bathroom_victory: bool = game.level_key() == "level1"
-			if bathroom_victory:
-				action(c,"Next: Water Park",GREEN,game.launch_water_park)
-			action(c,"Play again",TEAL if bathroom_victory else GREEN,game.restart)
+			var next := CourseProgression.next_after(game.level_key())
+			var next_available: bool = game.roll_secured and not next.is_empty() and game.course_is_unlocked(next.key)
+			if next_available:
+				action(c,"Next: " + String(next.title),GREEN,game.launch_course.bind(next.key))
+			action(c,"Play again",TEAL if next_available else GREEN,game.restart)
 			action(c,"Levels",TEAL,game.open_levels)
 	if not victory:
 		var nav := HBoxContainer.new()
@@ -389,4 +415,5 @@ func show_page(tab: String):
 		for destination in ["Levels","Skins","Shop"]:
 			var b := action(nav,destination,PINK if tab==destination else TEAL,show_page.bind(destination))
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			center_icon_caption(b, String(destination).to_lower(), tab == destination)
 	call_deferred("restore_scroll")

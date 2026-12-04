@@ -36,22 +36,18 @@ func run():
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--capture="): capture = arg.trim_prefix("--capture=")
 	root.size = Vector2i(390, 844)
+	var save := ConfigFile.new()
+	if not expect(not FileAccess.file_exists("user://career.cfg"), "Use an empty Godot user-data directory"): return
+	save.set_value("level1", "best_ms", 24000)
+	if not expect(save.save("user://career.cfg") == OK, "Could not seed cleared Bathroom"): return
 	for index in range(2):
 		change_scene_to_file(HOME)
 		await scene_changed
 		for n in range(4): await process_frame
 		var game = current_scene
-		var launch: Button
-		var play_buttons: Array[Button] = []
 		var label := "bathroom" if index == 0 else "park"
-		for button: Button in game.menu.find_children("*", "Button", true, false):
-			if button.text == "Play level":
-				play_buttons.append(button)
-			elif index == 1 and button.text == "Playtest Water Park":
-				launch = button
-		if launch == null and play_buttons.size() > index:
-			launch = play_buttons[index]
-		if not expect(launch != null, "Missing actual portrait launch button: " + label): return
+		var launch := game.menu.find_child("level%dCourseButton" % (index + 1), true, false) as Button
+		if not expect(launch != null and not launch.disabled, "Missing actual portrait launch button: " + label): return
 		game.menu.scroller.ensure_control_visible(launch)
 		for n in range(3): await process_frame
 		portrait_tap(launch.get_global_rect().get_center())
