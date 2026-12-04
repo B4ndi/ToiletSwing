@@ -26,33 +26,95 @@ func build_room():
 	box(Vector3(120, 7, -110), Vector3(56, 46, 260), Color("#8bacc1"), "fixture")
 	# The turnaround splits around a simple obstacle, then the routes rejoin.
 	box(Vector3(120, 7, -300), Vector3(48, 46, 24), Color("#7093aa"), "fixture")
-	# Two routes around the turnaround share the outbound and return legs.
-	var paths := [
-		[Vector3(0,20,-25), Vector3(0,20,-100), Vector3(0,20,-198), Vector3(0,20,-274)],
-		[Vector3(0,20,-274), Vector3(56,20,-330), Vector3(100,20,-352), Vector3(150,20,-352), Vector3(190,20,-330), Vector3(240,20,-274)],
-		[Vector3(0,20,-274), Vector3(56,20,-260), Vector3(110,20,-250), Vector3(170,20,-260), Vector3(240,20,-274)],
-		[Vector3(240,20,-274), Vector3(240,20,-198), Vector3(240,20,-100), Vector3(240,20,-25)]
+	build_slide_tower()
+	# Tall fixtures are spaced for larger swings along each leg and both forks.
+	var fixtures := [
+		[Vector3(0, 0, -25), "shower"],
+		[Vector3(0, 0, -105), "bucket"],
+		[Vector3(0, 0, -185), "lifeguard"],
+		[Vector3(0, 0, -265), "shower"],
+		[Vector3(65, 0, -340), "bucket"],
+		[Vector3(155, 0, -340), "ring"],
+		[Vector3(70, 0, -260), "ring"],
+		[Vector3(155, 0, -260), "bucket"],
+		[Vector3(240, 0, -265), "shower"],
+		[Vector3(240, 0, -185), "bucket"],
+		[Vector3(240, 0, -105), "ring"],
+		[Vector3(240, 0, -25), "shower"]
 	]
-	var colours := [Color("#f4b64c"), Color("#f17a76"), Color("#6ecac5")]
-	var count := 0
-	var placed := {}
-	for path in paths:
-		for segment in range(path.size() - 1):
-			var a: Vector3 = path[segment]
-			var b: Vector3 = path[segment + 1]
-			var steps := ceili(a.distance_to(b) / 50.0)
-			for step in range(steps):
-				if segment == 0 and step == 0 and count > 0: continue
-				var point := a.lerp(b, float(step) / steps)
-				if placed.has(point): continue
-				placed[point] = true
-				box(point, Vector3(12, 8, 12), colours[count % colours.size()], "fixture")
-				count += 1
-		var endpoint: Vector3 = path.back()
-		if not placed.has(endpoint):
-			placed[endpoint] = true
-			box(endpoint, Vector3(12, 8, 12), colours[count % colours.size()], "fixture")
-			count += 1
+	for fixture in fixtures:
+		build_park_fixture(fixture[0], fixture[1])
+
+func build_park_fixture(origin: Vector3, kind: String):
+	var teal := Color("#53938d")
+	var yellow := Color("#e6ad50")
+	var coral := Color("#dc856f")
+	var ivory := Color("#e8dfbd")
+	if kind == "lifeguard":
+		for x in [-12.0, 12.0]:
+			for z in [-6.0, 6.0]:
+				box(origin + Vector3(x, 7, z), Vector3(3, 46, 3), ivory, "fixture")
+		box(origin + Vector3(0, 29, 0), Vector3(30, 4, 18), coral, "fixture")
+		box(origin + Vector3(0, 25, 0), Vector3(22, 2, 14), yellow, "fixture")
+		return
+	if kind == "shower":
+		var column := origin + Vector3(-18, 0, 0)
+		box(column + Vector3(0, 8, 0), Vector3(4, 48, 4), teal, "fixture")
+		box(origin + Vector3(-9, 31, 0), Vector3(22, 4, 4), teal, "fixture")
+		var head := CylinderMesh.new()
+		head.top_radius = 7
+		head.bottom_radius = 8
+		head.height = 3
+		head.radial_segments = 12
+		part(self, origin + Vector3(0, 28, 0), head, ivory)
+		return
+	# Supports stand outside the swing lane; the broad overhead frame is a target.
+	for side in [-1, 1]:
+		box(origin + Vector3(side * 16, 9, 0), Vector3(3, 50, 3), teal, "fixture")
+	box(origin + Vector3(0, 32, 0), Vector3(35, 4, 4), yellow, "fixture")
+	if kind == "bucket":
+		var bucket := CylinderMesh.new()
+		bucket.top_radius = 6
+		bucket.bottom_radius = 4
+		bucket.height = 8
+		bucket.radial_segments = 12
+		part(self, origin + Vector3(0, 24, 0), bucket, yellow)
+		for side in [-1, 1]:
+			box(origin + Vector3(side * 6, 29, 0), Vector3(1.5, 5, 1.5), coral, "fixture")
+	else:
+		var ring := TorusMesh.new()
+		ring.inner_radius = 4
+		ring.outer_radius = 8
+		ring.rings = 16
+		ring.ring_segments = 8
+		part(self, origin + Vector3(0, 24, 0), ring, ivory)
+		for side in [-1, 1]:
+			conduit(origin + Vector3(side * 5, 25, 0), origin + Vector3(0, 32, 0), 0.8, coral, true)
+
+func build_slide_tower():
+	var center := Vector3(120, 0, -110)
+	var support := Color("#aeb6b5")
+	for x in [-19.0, 19.0]:
+		for z in [-19.0, 19.0]:
+			box(center + Vector3(x, 30, z), Vector3(4, 92, 4), support, "fixture")
+	for height in [35.0, 52.0, 69.0]:
+		box(center + Vector3(0, height, 0), Vector3(44, 2, 44), Color("#e8dfbd"), "fixture")
+	build_slide(center + Vector3(-22, 70, -10), Vector3(-18, 29, -200), Color("#cf668a"))
+	build_slide(center + Vector3(-22, 66, 10), Vector3(-22, 29, -55), Color("#e6ad50"))
+	build_slide(center + Vector3(22, 70, -10), Vector3(260, 29, -200), Color("#53938d"))
+	build_slide(center + Vector3(22, 66, 10), Vector3(262, 29, -55), Color("#dc856f"))
+
+func build_slide(start: Vector3, end: Vector3, colour: Color):
+	var previous := start
+	for i in range(1, 17):
+		var t := float(i) / 16.0
+		var point := start.lerp(end, t)
+		point.z += sin(t * TAU * 1.5) * 18 * sin(PI * t)
+		conduit(previous, point, 4.4, colour, true)
+		if i % 4 == 0:
+			var height := point.y + 16.0
+			box(Vector3(point.x, (point.y - 16) / 2, point.z), Vector3(2.5, height, 2.5), Color("#aeb6b5"), "fixture")
+		previous = point
 
 func stars_for_time(ms: int) -> int:
 	if ms <= 50000: return 3
