@@ -24,6 +24,19 @@ const CAREER := "user://career.cfg"
 const GOLD_MS := 25000
 const SILVER_MS := 35000
 const PAYOUT := [0, 50, 75, 100]
+const COLOURS := {"Original": Color("#d91c1f"), "Ocean": Color("#277fc0"), "Mint": Color("#32bda2"), "Plum": Color("#9851ae"), "Pearl": Color("#f5e1ab")}
+const PACKS := {"com.b4ndi.toiletswing.coins250": 250, "com.b4ndi.toiletswing.coins1000": 1000}
+var menu := preload("res://ClubMenu.gd").new()
+var home_button := Button.new()
+var pearls := 0
+var first_bonus := false
+var owned_colours: Array = ["Original","Ocean"]
+var equipped := "Original"
+var transactions: Array = []
+var shop_native
+var payment_pending := false
+var prices := {}
+var shop_status := "Coin packs are available through the App Store."
 var race_seconds := 0.0
 var best_ms := 0
 var wallet := 0
@@ -42,8 +55,15 @@ var instruction := Label.new()
 func _ready():
 	var career := ConfigFile.new()
 	if career.load(CAREER) == OK:
-		wallet = maxi(0, career.get_value("player", "cash", 0))
+		wallet = maxi(0, career.get_value("player", "coins", career.get_value("player", "cash", 0)))
 		best_ms = maxi(0, career.get_value("level1", "best_ms", 0))
+		pearls = maxi(0, career.get_value("player","pearls", 1 if best_ms > 0 else 0))
+		owned_colours = career.get_value("player","colours",owned_colours)
+		equipped = career.get_value("player","equipped","Original")
+		transactions = career.get_value("store","delivered",[])
+	if not COLOURS.has(equipped) or not equipped in owned_colours: equipped = "Original"
+	rider_finish = rider_finish.duplicate()
+	rider_finish.albedo_color = COLOURS[equipped]
 	var saved := ConfigFile.new()
 	if saved.load(PROGRESS)==OK: learned = clampi(saved.get_value("controls","completed",0),0,2)
 	spawn_point = Vector3(0, 0.38, 0)
@@ -55,6 +75,107 @@ func _ready():
 	launch_tutorial = false
 	super._ready()
 	camera.far = LENGTH + 100
+	hud.get_parent().add_child(menu)
+	menu.setup(self)
+	open_levels()
+	if ClassDB.class_exists("GodotIap"):
+		shop_native = ClassDB.instantiate("GodotIap")
+		shop_native.connect("products_fetched", products_fetched)
+		shop_native.connect("purchase_updated", deliver_purchase)
+		shop_native.connect("purchase_error", purchase_error)
+		shop_native.call("initConnection")
+		shop_native.call("fetchProducts",JSON.stringify({"skus":PACKS.keys()}))
+
+func launch_level():
+	menu.hide()
+	start_intro()
+
+func open_levels():
+	mode = "home"
+	lesson = ""
+	release()
+	panel.hide()
+	menu.show_page("Levels")
+
+func refresh_shop():
+	if menu.visible and menu.page == "Shop": menu.show_page("Shop")
+
+func products_fetched(result: Dictionary):
+	if result.get("method") != "fetchProducts": return
+	var list = JSON.parse_string(result.get("productsJson","[]"))
+	if list is Array:
+		for product in list:
+			if PACKS.has(product.get("id")): prices[product.id] = product.displayPrice
+	shop_status = "Purchases use your App Store account." if prices else "Coin packs are unavailable in this storefront."
+	refresh_shop()
+
+func buy_pack(sku: String):
+	if payment_pending or not prices.has(sku) or not shop_native: return
+	payment_pending = true
+	shop_status = "Waiting for the App Store…"
+	refresh_shop()
+	shop_native.call("requestPurchaseWithPayload",JSON.stringify({"requestPurchase":{"apple":{"sku":sku}}}))
+
+func purchase_error(info: Dictionary):
+	payment_pending = false
+	match info.get("code"):
+		"user-cancelled": shop_status = "Purchase cancelled."
+		"deferred": shop_status = "Purchase awaiting approval."
+		_: shop_status = "Purchase unavailable. Try again later."
+	refresh_shop()
+
+func deliver_purchase(purchase: Dictionary):
+	var sku: String = purchase.get("productId","")
+	var id: String = purchase.get("transactionId","")
+	if not PACKS.has(sku) or id.is_empty() or purchase.get("purchaseState") != "purchased": return
+	payment_pending = false
+	if not id in transactions:
+		var grant: int = PACKS[sku] * maxi(1,int(purchase.get("quantity",1)))
+		transactions.append(id)
+		wallet += grant
+		if not save_career():
+			wallet -= grant
+			transactions.erase(id)
+			shop_status = "Could not save purchase. Delivery pending."
+			refresh_shop()
+			return
+	if shop_native: shop_native.call("finishTransaction",JSON.stringify({"purchase":purchase,"isConsumable":true}))
+	shop_status = "Coins added to your wallet."
+	refresh_shop()
+
+func choose_colour(key: String):
+	if not COLOURS.has(key): return
+	var previous := equipped
+	var old_wallet := wallet
+	var old_pearls := pearls
+	var owned := key in owned_colours
+	if not owned:
+		if key == "Pearl":
+			if pearls < 1: return
+			pearls -= 1
+		else:
+			if wallet < 100: return
+			wallet -= 100
+		owned_colours.append(key)
+	equipped = key
+	if not save_career():
+		equipped = previous
+		wallet = old_wallet
+		pearls = old_pearls
+		if not owned: owned_colours.erase(key)
+	else: rider_finish.albedo_color = COLOURS[key]
+	menu.show_page("Skins")
+
+func save_career() -> bool:
+	var data := ConfigFile.new()
+	data.set_value("player","coins",wallet)
+	data.set_value("player","pearls",pearls)
+	data.set_value("player","colours",owned_colours)
+	data.set_value("player","equipped",equipped)
+	data.set_value("store","delivered",transactions)
+	data.set_value("level1","best_ms",best_ms)
+	return data.save(CAREER + ".tmp") == OK and DirAccess.rename_absolute(CAREER + ".tmp",CAREER) == OK
+
 
 func configure_environment(env: Environment):
 	env.ambient_light_color = Color("#c9deeb")
@@ -236,6 +357,16 @@ func build_ui():
 	restart_button.offset_bottom = 88
 	restart_button.pressed.connect(restart)
 	restart_button.gui_input.connect(handle_menu_touch.bind(restart_button))
+	layer.add_child(home_button)
+	home_button.text = "Levels"
+	style_menu_button(home_button,Color("#265665"),Color("#326774"),Color("#204959"),IVORY)
+	home_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	home_button.offset_left = 16
+	home_button.offset_right = 108
+	home_button.offset_top = -80
+	home_button.offset_bottom = -28
+	home_button.pressed.connect(open_levels)
+	home_button.gui_input.connect(handle_menu_touch.bind(home_button))
 	layer.add_child(instruction)
 	instruction.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	instruction.offset_left = -195
@@ -248,10 +379,11 @@ func build_ui():
 	instruction.add_theme_font_size_override("font_size",22)
 
 func ready_to_swing():
+	menu.hide()
 	super.ready_to_swing()
 	title.modulate = Color.WHITE
 	title.text = "Giant Public Bathroom"
-	detail.text = "600 m   ·   ★★★ 25 s   ·   ★★ 35 s\nWallet  $%d" % wallet
+	detail.text = "600 m   ·   ★★★ 25 s   ·   ★★ 35 s\nCoins  %d" % wallet
 	if best_ms > 0: detail.text += "   ·   Best  %.2f s" % (best_ms / 1000.0)
 
 func begin():
@@ -263,6 +395,7 @@ func begin():
 
 func reset():
 	super.reset()
+	first_bonus = false
 	race_seconds = 0.0
 	earned_stars = 0
 	reward_saved = false
@@ -277,26 +410,23 @@ func collect_roll():
 	super.collect_roll()
 	var ms := roundi(race_seconds * 1000)
 	earned_stars = stars_for_time(ms)
-	var total: int = wallet + PAYOUT[earned_stars]
-	var record := ms if best_ms == 0 else mini(best_ms, ms)
-	var career := ConfigFile.new()
-	career.set_value("player", "cash", total)
-	career.set_value("level1", "best_ms", record)
-	if career.save(CAREER + ".tmp") == OK and DirAccess.rename_absolute(CAREER + ".tmp", CAREER) == OK:
-		wallet = total
-		best_ms = record
-		reward_saved = true
+	var previous_best := best_ms
+	first_bonus = best_ms == 0
+	if first_bonus: pearls += 1
+	best_ms = ms if first_bonus else mini(best_ms, ms)
+	wallet += PAYOUT[earned_stars]
+	reward_saved = save_career()
+	if not reward_saved:
+		wallet -= PAYOUT[earned_stars]
+		best_ms = previous_best
+		if first_bonus: pearls -= 1
+		first_bonus = false
 
 func end_run(won: bool, reason: String):
 	super.end_run(won, reason)
 	if won and earned_stars > 0:
-		title.text = "★".repeat(earned_stars) + "☆".repeat(3 - earned_stars)
-		title.modulate = HONEY
-		detail.text = "Finish  %.2f s" % race_seconds
-		if reward_saved:
-			detail.text += "   ·   Best  %.2f s\n+$%d   ·   Wallet  $%d" % [best_ms / 1000.0, PAYOUT[earned_stars], wallet]
-		else:
-			detail.text += "\nReward save failed"
+		panel.hide()
+		menu.show_page("Victory")
 
 func restart():
 	lesson=""
@@ -337,6 +467,7 @@ func ride_contact(body: Node3D, normal: Vector3) -> bool:
 	return true
 
 func _physics_process(dt: float):
+	home_button.visible = mode in ["ready","play"]
 	race_bar.visible = mode == "play"
 	hud.visible = mode != "play" or (lesson == "" and (aim_message_time > 0 or trick_remaining > 0 or trick_feedback > 0 or waiting_for_first_shot))
 	hud.position = Vector2(18, 103) if mode == "play" else Vector2(26, 28)

@@ -758,7 +758,11 @@ func _ready():
 	rope.hide()
 	make_tool()
 	build_ui()
+	start_intro()
+
+func start_intro():
 	reset()
+	pickup_line.show()
 	mode = "pullback"
 	hud.text = ""
 	intro_camera(0.0)

@@ -1,0 +1,169 @@
+extends ColorRect
+
+const COIN := preload("res://assets/menu/coin.png")
+const LEVEL_ART := preload("res://assets/menu/bathroom.png")
+const CREAM := Color("#fff1cf")
+const INK := Color("#533326")
+const PINK := Color("#cb3378")
+const GREEN := Color("#428442")
+const TEAL := Color("#265665")
+var game
+var page := "Levels"
+var column: VBoxContainer
+
+func setup(owner_game):
+	game = owner_game
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	show_page("Levels")
+
+func label_on(parent: Control, words: String, size: int, tint: Color) -> Label:
+	var l := Label.new()
+	l.text = words
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", tint)
+	parent.add_child(l)
+	return l
+
+func card(parent: Control, tint: Color, edge: Color) -> VBoxContainer:
+	var p := PanelContainer.new()
+	var style: StyleBoxFlat = game.menu_surface(tint, 18)
+	style.border_color = edge
+	style.set_border_width_all(3)
+	style.border_width_bottom = 6
+	for side in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]: style.set_content_margin(side, 12)
+	p.add_theme_stylebox_override("panel",style)
+	parent.add_child(p)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	p.add_child(box)
+	return box
+
+func action(parent: Control, words: String, tint: Color, callback: Callable) -> Button:
+	var b := Button.new()
+	b.text = words
+	game.style_menu_button(b,tint,tint.lightened(.08),tint.darkened(.18),Color.WHITE)
+	b.add_theme_font_size_override("font_size",18)
+	b.pressed.connect(callback)
+	b.gui_input.connect(game.handle_menu_touch.bind(b))
+	parent.add_child(b)
+	return b
+
+func coin_row(parent: Control, words: String, text_color: Color, size: int):
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	parent.add_child(row)
+	var icon := TextureRect.new()
+	icon.texture = COIN
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.custom_minimum_size = Vector2(size+8,size+8)
+	row.add_child(icon)
+	label_on(row,words,size,text_color)
+
+func show_page(tab: String):
+	page = tab
+	show()
+	for child in get_children():
+		remove_child(child)
+		child.queue_free()
+	var victory := tab == "Victory"
+	color = Color("#142831ad") if victory else Color("#193744fa")
+	var margin := MarginContainer.new()
+	add_child(margin)
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side in ["left","right"]: margin.add_theme_constant_override("margin_"+side,22)
+	margin.add_theme_constant_override("margin_top",48)
+	margin.add_theme_constant_override("margin_bottom",28)
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation",12)
+	margin.add_child(layout)
+	if not victory:
+		var wallet_row := HBoxContainer.new()
+		wallet_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		wallet_row.add_theme_constant_override("separation",24)
+		layout.add_child(wallet_row)
+		coin_row(wallet_row,str(game.wallet),CREAM,21)
+		label_on(wallet_row,"◆  %d Pearls" % game.pearls,19,Color("#87ede4"))
+	var scroller := ScrollContainer.new()
+	scroller.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroller.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	layout.add_child(scroller)
+	column = VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_theme_constant_override("separation",12)
+	scroller.add_child(column)
+	match tab:
+		"Levels":
+			label_on(column,"TOILET SWING",38,CREAM)
+			var c := card(column,Color("#f4cfa6"),Color("#ac7142"))
+			var art := TextureRect.new()
+			art.texture = LEVEL_ART
+			art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			art.custom_minimum_size.y = 136
+			c.add_child(art)
+			label_on(c,"LEVEL 1",15,INK)
+			label_on(c,"Giant Public Bathroom",25,INK)
+			var rating: int = game.stars_for_time(game.best_ms) if game.best_ms > 0 else 0
+			label_on(c,"★".repeat(rating)+"☆".repeat(3-rating),29,Color("#99591e"))
+			label_on(c,"Best   %.2f s" % (game.best_ms/1000.0) if rating else "First clear   ◆ 1 Pearl",18,INK)
+			action(c,"Play level",GREEN,game.launch_level)
+		"Skins":
+			label_on(column,"Shitter skins",32,CREAM)
+			for key in game.COLOURS:
+				var c := card(column,TEAL,game.COLOURS[key])
+				var line := HBoxContainer.new()
+				c.add_child(line)
+				var preview := TextureRect.new()
+				preview.texture = load("res://assets/menu/%s.png" % key.to_lower())
+				preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				preview.custom_minimum_size = Vector2(88, 88)
+				line.add_child(preview)
+				var info := VBoxContainer.new()
+				info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				line.add_child(info)
+				var owned: bool = key in game.owned_colours
+				label_on(info,key,23,game.COLOURS[key].lightened(.4))
+				var equipped: bool = key == game.equipped
+				var caption := "Equipped" if equipped else ("Equip" if owned else ("Unlock · 1 Pearl" if key == "Pearl" else "Unlock · 100 coins"))
+				var b := action(info,caption,GREEN,game.choose_colour.bind(key))
+				b.disabled = equipped or (not owned and (game.pearls < 1 if key == "Pearl" else game.wallet < 100))
+		"Shop":
+			label_on(column,"Coin shop",32,CREAM)
+			for sku in game.PACKS:
+				var c := card(column,TEAL,Color("#d5a64d"))
+				coin_row(c,"%d coins" % game.PACKS[sku],CREAM,26)
+				var b := action(c,game.prices.get(sku,"Unavailable"),GREEN,game.buy_pack.bind(sku))
+				b.disabled = not game.prices.has(sku) or game.payment_pending
+			label_on(column,game.shop_status,15,CREAM).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		"Victory":
+			var gap := Control.new()
+			gap.custom_minimum_size.y = 55
+			column.add_child(gap)
+			var c := card(column,Color("#ffdbb4"),Color("#ab285f"))
+			var stars := HBoxContainer.new()
+			stars.alignment = BoxContainer.ALIGNMENT_CENTER
+			c.add_child(stars)
+			for i in 3:
+				var star := label_on(stars,"★",74 if i==1 else 57,Color("#ffbd3f") if i<game.earned_stars else Color("#bca699"))
+				star.add_theme_color_override("font_outline_color",Color("#8b492b"))
+				star.add_theme_constant_override("outline_size",5)
+			var ribbon := card(c,PINK,Color("#a62260"))
+			label_on(ribbon,"VICTORY",35,Color.WHITE)
+			label_on(c,"FINISH TIME",15,INK)
+			label_on(c,"%.2f s" % game.race_seconds,36,INK)
+			if game.reward_saved:
+				coin_row(c,"+%d" % game.PAYOUT[game.earned_stars],INK,26)
+				if game.first_bonus: label_on(c,"◆  +1 Pearl · First clear",18,INK)
+				label_on(c,"Personal best   %.2f s" % (game.best_ms/1000.0),16,INK)
+			else: label_on(c,"Reward could not be saved",16,INK)
+			action(c,"Play again",GREEN,game.restart)
+			action(c,"Levels",TEAL,game.open_levels)
+	if not victory:
+		var nav := HBoxContainer.new()
+		layout.add_child(nav)
+		for destination in ["Levels","Skins","Shop"]:
+			var b := action(nav,destination,PINK if tab==destination else TEAL,show_page.bind(destination))
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
