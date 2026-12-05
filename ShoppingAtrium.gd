@@ -1,5 +1,7 @@
 extends "res://GiantBathroom.gd"
 
+const Rounded := preload("res://RoundedCourseMesh.gd")
+
 const ATRIUM_LENGTH := 176.0
 const STONE := Color("#dbc9a8")
 const RIM_STONE := Color("#b4a58b")
@@ -60,21 +62,11 @@ func build_room():
 	box(Vector3(0, -0.5, 3), Vector3(31, 1, 15), STONE.darkened(0.14), "break_floor")
 	box(Vector3(0, -16.5, -85), Vector3(76, 1, 218), STONE.darkened(0.14), "break_floor")
 	# The two solid balcony rims bow out around the atrium and pinch at the storefront exit.
-	box(Vector3(-37, 20, -87), Vector3(2, 72, 213), JADE, "fixture")
-	box(Vector3(37, 20, -87), Vector3(2, 72, 213), DUSK, "fixture")
 	box(Vector3(0, 20, -189), Vector3(76, 72, 2), CONCRETE, "fixture")
 	for side in [-1.0, 1.0]:
+		arcade_shell(side)
 		arcades(side)
-		var tint := JADE if side < 0 else DUSK
-		for z in [-10.0, -50.0, -90.0, -130.0, -170.0, -185.0]:
-			box(Vector3(side * 33.5, 16, z), Vector3(2.2, 64, 2.6), STONE, "fixture")
-			trim(Vector3(side * 32.29, 19, z), Vector3(0.14, 50, 0.7), tint)
-	# Long warm luminous skylight with visible ribs and framed glass panels.
-	trim(Vector3(0, 52, -87), Vector3(75, 0.55, 213), SUNLIGHT)
-	for x in [-23.0, 0.0, 23.0]:
-		trim(Vector3(x, 51.2, -87), Vector3(1.35, 1.25, 212), CONCRETE)
-	for z in range(-186, 15, 16):
-		trim(Vector3(0, 51.5, z), Vector3(75, 0.65, 0.85), STONE)
+	vaulted_skylight()
 	for z in range(-183, 7, 12):
 		trim(Vector3(0, -15.98, z), Vector3(72, 0.035, 0.18), Color("#9fa49d"))
 		var shade := JADE if int(z / 12.0) % 2 == 0 else DUSK
@@ -108,9 +100,87 @@ func storefront_arch():
 		var y := Vector3(radius * cos(b), transom + radius * sin(b), z)
 		var piece := box((x + y)*0.5, Vector3(2.2,x.distance_to(y) + 0.24,2.20), STONE, "fixture")
 		piece.basis = Basis(Quaternion(Vector3.UP, (y - x).normalized()))
+		piece.hide()
 	for side in [-1.0, 1.0]:
 		box(Vector3(side * radius, (transom - 16.0) * 0.5, z), Vector3(2.2, transom + 16.0, 2.2), STONE, "fixture")
 		trim(Vector3(side * radius, 14.0, z + 1.13), Vector3(0.85, 13.0, 0.08), LOW_INK if side < 0.0 else HIGH_PLUM)
+
+	var crown := SurfaceTool.new()
+	crown.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 44:
+		var a := PI * i / 44.0
+		var b := PI * (i+1) / 44.0
+		var inner_a := Vector3(cos(a)*11.9, transom+sin(a)*11.9, z+1.1)
+		var inner_b := Vector3(cos(b)*11.9, transom+sin(b)*11.9, z+1.1)
+		var outer_a := Vector3(cos(a)*14.1, transom+sin(a)*14.1, z+1.1)
+		var outer_b := Vector3(cos(b)*14.1, transom+sin(b)*14.1, z+1.1)
+		var depth := Vector3.BACK * -2.2
+		quad(crown, inner_a, outer_a, outer_b, inner_b, false)
+		quad(crown, inner_b + depth, outer_b + depth, outer_a + depth, inner_a + depth, false)
+		quad(crown, inner_b, inner_b + depth, inner_a + depth, inner_a, false)
+		quad(crown, outer_a, outer_a + depth, outer_b + depth, outer_b, false)
+	atrium_skin(crown, STONE, "Continuous storefront arch")
+
+func outer_at(side: float, z: float) -> float:
+	# Walls flare around the open atrium, then pinch around its entry and exit.
+	return side * (29.8 + 6.3 * pow(maxf(0.0, sin(PI*clampf((18.0-z)/209.0,0,1))),1.8)) + 0.09 * rim_at(side, z)
+
+func atrium_skin(st: SurfaceTool, tint: Color, label: String) -> MeshInstance3D:
+	st.index()
+	st.generate_normals()
+	var finish := StandardMaterial3D.new()
+	finish.albedo_color = tint
+	finish.roughness = 0.82
+	finish.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return Rounded.place(self, Vector3.ZERO, st.commit(), finish, label)
+
+func arcade_shell(side: float):
+	var skin := SurfaceTool.new()
+	skin.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 100:
+		var z := lerpf(18,-191,float(i)/100.0)
+		var end := lerpf(18,-191,float(i+1)/100.0)
+		var a := Vector3(outer_at(side,z),-16,z)
+		var b := Vector3(outer_at(side,end),-16,end)
+		quad(skin,a,b,b+Vector3.UP*64,a+Vector3.UP*64,side > 0)
+	var wall := atrium_skin(skin, JADE if side < 0 else DUSK, "Bowed arcade exterior")
+	var collider := StaticBody3D.new()
+	collider.add_to_group("fixture")
+	wall.add_child(collider)
+	var surface := CollisionShape3D.new()
+	var shape := wall.mesh.create_trimesh_shape()
+	shape.backface_collision = true
+	surface.shape = shape
+	collider.add_child(surface)
+
+func canopy_at(z: float, angle: float) -> Vector3:
+	var left := outer_at(-1.0,z)
+	var right := outer_at(1.0,z)
+	return Vector3(lerpf(left,right,(1+cos(angle))*0.5), 47.95 + 10.8*sin(angle), z)
+
+func vaulted_skylight():
+	# One low, shallow barrel vault with curved brass ribs.
+	for row in 2:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in range(row, 24, 2):
+			var angle_a := float(i)*PI/24.0
+			var angle_b := float(i+1)*PI/24.0
+			for j in 60:
+				var z := lerpf(18,-191,float(j)/60.0)
+				var end := lerpf(18,-191,float(j+1)/60.0)
+				quad(st,canopy_at(z,angle_a),canopy_at(end,angle_a),canopy_at(end,angle_b),canopy_at(z,angle_b),false)
+		atrium_skin(st, SUNLIGHT if row == 0 else Color("#d4e4cf"), "Arched skylight glazing")
+	var ribs := SurfaceTool.new()
+	ribs.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for z in range(-187,21,15):
+		for i in 36:
+			var a := float(i)*PI/36.0
+			var b := float(i+1)*PI/36.0
+			var drop := Vector3.DOWN*0.26
+			quad(ribs, canopy_at(z-0.34,a)+drop,canopy_at(z-0.34,b)+drop,
+				canopy_at(z+0.34,b)+drop,canopy_at(z+0.34,a)+drop,false)
+	atrium_skin(ribs, BRASS, "Continuous curved roof ribs")
 
 func bridge_panel(p: Vector3, width: float, plate: Color, inlay: Color, rise: float):
 	# Paired enamel route plaques: one descends to the broad underpass,
@@ -150,8 +220,8 @@ func ribbon(side: float, y: float, half_height: float, offset: float, width: flo
 		var z2 := lerpf(16.0, -191.0, float(i + 1) / 72.0)
 		var x1 := rim_at(side, z1) + offset * side
 		var x2 := rim_at(side, z2) + offset * side
-		var out1 := 36.4 * side if physical else x1 + width * side
-		var out2 := 36.4 * side if physical else x2 + width * side
+		var out1 := outer_at(side,z1) if physical else x1 + width * side
+		var out2 := outer_at(side,z2) if physical else x2 + width * side
 		var a := Vector3(x1, y + half_height, z1)
 		var b := Vector3(out1, y + half_height, z1)
 		var c := Vector3(out2, y + half_height, z2)
@@ -189,7 +259,7 @@ func arcades(side: float):
 			trim(Vector3(rim_at(side, z) + side * 0.14, y + 1.7, z), Vector3(0.26, 1.8, 0.26), BRASS)
 	for y in [-8.0, 14.6, 36.4]:
 		for z in range(-181, 18, 19):
-			storefront(Vector3(side * 35.65, y, z), side, lane_tint)
+			storefront(Vector3(outer_at(side,z) - side*0.9, y, z), side, lane_tint)
 
 func storefront(center: Vector3, side: float, tint: Color):
 	trim(center, Vector3(0.46, 11.5, 15.5), tint)

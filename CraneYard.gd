@@ -20,6 +20,8 @@ const GRIND_GOLD := Color("#f0ca64")
 const SIGNAL_INK := Color("#29343b")
 const DISPATCH_BLUE := Color("#375e69")
 
+const Rounded := preload("res://RoundedCourseMesh.gd")
+
 var rail_grind: Node
 
 
@@ -103,7 +105,7 @@ func build_room():
 	course_label = "CRANE YARD"
 	# Low launch deck and a stepped concrete cut, open sky above.
 	box(Vector3(0, -0.55, 6), Vector3(30, 1.0, 24), CEMENT.darkened(0.13), "break_floor")
-	box(Vector3(0, FLOOR_HEIGHT - 0.5, -155), Vector3(106, 1, 364), DUST, "break_floor")
+	build_yard_floor()
 	build_cargo_channel()
 	build_dispatch_yard()
 	for i in BOOMS.size():
@@ -115,36 +117,70 @@ func build_room():
 # the rail approach, bend below the gantry, open in the west loading basin,
 # then squeeze back toward the high crane and existing delivery approach.
 const CHANNEL := [
-	Vector3(1, 30, -7), Vector3(2, 28, -28), Vector3(4, 24, -47),
+	Vector3(0, 22, 22), Vector3(1, 30, -7), Vector3(2, 28, -28), Vector3(4, 24, -47),
 	Vector3(5, 22, -67), Vector3(2, 21, -86), Vector3(-4, 19, -101),
-	Vector3(-10, 18, -117), Vector3(-15, 18, -134), Vector3(-17, 23, -151),
-	Vector3(-14, 29, -169), Vector3(-9, 27, -187), Vector3(-4, 22, -205),
+	Vector3(-10, 18, -117), Vector3(-15, 18, -134), Vector3(-18.5, 25, -151),
+	Vector3(-16, 29.5, -169), Vector3(-9, 27, -187), Vector3(-4, 22, -205),
 	Vector3(1, 20, -225), Vector3(4, 22, -247), Vector3(3, 25, -265),
 	Vector3(0, 24, -288), Vector3(0, 23, -318), Vector3(0, 23, -337)
 ]
 
+func quay_outside(side: float, z: float) -> float:
+	# The actual outer outline swells around the staging bays. A narrow throat
+	# at each end keeps the whole yard from reading as a rectangular slab.
+	var t := clampf((22.0-z)/359.0,0,1)
+	var swell := 16.0 * pow(maxf(0.0,sin(PI*t)),1.25)
+	var loading_lobe := 6.0 * exp(-pow((z + (156.0 if side < 0 else 219.0))/54.0,2))
+	return side * (38.0 + swell + loading_lobe)
+
+func build_yard_floor():
+	var dirt := SurfaceTool.new()
+	dirt.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 120:
+		var z := lerpf(22,-337,float(i)/120.0)
+		var n := lerpf(22,-337,float(i+1)/120.0)
+		channel_quad(dirt, Vector3(quay_outside(-1,z),FLOOR_HEIGHT,z), Vector3(quay_outside(-1,n),FLOOR_HEIGHT,n),
+			Vector3(quay_outside(1,n),FLOOR_HEIGHT,n),Vector3(quay_outside(1,z),FLOOR_HEIGHT,z), 1.0)
+	var layer := MeshInstance3D.new()
+	layer.name = "Quarry floor footprint"
+	layer.mesh = channel_mesh(dirt,DUST)
+	layer.set_meta("solid_fixture", true)
+	add_child(layer)
+	add_channel_collision(layer, "break_floor")
+
 func build_cargo_channel():
 	for side in [-1.0, 1.0]:
+		var stations := PackedVector3Array()
+		for i in CHANNEL.size():
+			var knot: Vector3 = CHANNEL[i]
+			stations.append(Vector3(knot.x + side * knot.y, channel_bank_top(i), knot.z))
+		var shoreline := Rounded.sample_line(stations, 6)
 		var wall := SurfaceTool.new()
 		var cap := SurfaceTool.new()
-		wall.begin(Mesh.PRIMITIVE_TRIANGLES)
-		cap.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for i in range(CHANNEL.size() - 1):
-			var a: Vector3 = CHANNEL[i]
-			var b: Vector3 = CHANNEL[i + 1]
-			var inner_a := Vector3(a.x + side * a.y, channel_bank_top(i), a.z)
-			var inner_b := Vector3(b.x + side * b.y, channel_bank_top(i + 1), b.z)
-			var toe_a := Vector3(inner_a.x - side * 2.4, FLOOR_HEIGHT - 0.03, inner_a.z)
-			var toe_b := Vector3(inner_b.x - side * 2.4, FLOOR_HEIGHT - 0.03, inner_b.z)
-			var far_a := Vector3(side * 53.0, inner_a.y, inner_a.z)
-			var far_b := Vector3(side * 53.0, inner_b.y, inner_b.z)
-			channel_quad(wall, toe_a, toe_b, inner_b, inner_a, side)
-			channel_quad(cap, inner_a, inner_b, far_b, far_a, side)
-			# A segmented bevel follows the same envelope as the retaining wall.
-			var lip := inner_b - inner_a
-			var trim := yard_trim((inner_a + inner_b) * 0.5 + Vector3(side * 0.35, 0.04, 0),
-				Vector3(0.68, 0.14, lip.length() + 0.16), Color("#c7ad79"))
-			trim.look_at(trim.position + lip)
+		var trim := SurfaceTool.new()
+		var shoulder := SurfaceTool.new()
+		for surface: SurfaceTool in [wall, cap, trim, shoulder]:
+			surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in range(shoreline.size() - 1):
+			var a := shoreline[i]
+			var b := shoreline[i + 1]
+			var toe_a := Vector3(a.x - side * 3.3, FLOOR_HEIGHT - 0.03, a.z)
+			var toe_b := Vector3(b.x - side * 3.3, FLOOR_HEIGHT - 0.03, b.z)
+			channel_quad(wall, toe_a, toe_b, b, a, side)
+			var trim_a := a + Vector3(side*1.05, 0.0, 0.0)
+			var trim_b := b + Vector3(side*1.05, 0.0, 0.0)
+			channel_quad(trim, a, b, trim_b, trim_a, side)
+			var outer_a := Vector3(quay_outside(side,a.z),a.y,a.z)
+			var outer_b := Vector3(quay_outside(side,b.z),b.y,b.z)
+			channel_quad(cap, trim_a, trim_b, outer_b, outer_a, side)
+			channel_quad(shoulder, outer_b,outer_a,Vector3(outer_a.x,FLOOR_HEIGHT-0.05,a.z),
+				Vector3(outer_b.x,FLOOR_HEIGHT-0.05,b.z),side)
+		var coping := MeshInstance3D.new()
+		coping.name = "Continuous cast quay coping"
+		coping.mesh = channel_mesh(trim, Color("#c7ad79"))
+		coping.set_meta("solid_fixture", true)
+		add_child(coping)
+		add_channel_collision(coping)
 		var shaped := MeshInstance3D.new()
 		shaped.name = "West retaining bank" if side < 0 else "East retaining bank"
 		shaped.mesh = channel_mesh(wall, Color("#596765"))
@@ -157,6 +193,12 @@ func build_cargo_channel():
 		apron.set_meta("solid_fixture", true)
 		add_child(apron)
 		add_channel_collision(apron)
+		var outside := MeshInstance3D.new()
+		outside.name = "Rounded outer quarry shoulder"
+		outside.mesh = channel_mesh(shoulder, Color("#68736b"))
+		outside.set_meta("solid_fixture", true)
+		add_child(outside, true)
+		add_channel_collision(outside)
 	# Loading piles belong to actual widenings, rather than repeating down both
 	# edges. Along the outer quay they frame, not obstruct, a real swing line.
 	build_container(Vector3(39, -3.4, -36), 1)
@@ -168,8 +210,8 @@ func build_cargo_channel():
 	build_container(Vector3(43, -3.8, -222), 0)
 
 func channel_bank_top(index: int) -> float:
-	if index in [5, 6, 7]: return -8.2 # lower lip through the underpass
-	if index in [8, 9, 10]: return -6.4 # raised loading surface
+	if index in [6, 7, 8]: return -8.2 # lower lip through the underpass
+	if index in [9, 10, 11]: return -6.4 # raised loading surface
 	return -7.4
 
 func channel_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, side: float):
@@ -186,9 +228,9 @@ func channel_mesh(surface: SurfaceTool, tint: Color) -> ArrayMesh:
 	surface.set_material(paint)
 	return surface.commit()
 
-func add_channel_collision(model: MeshInstance3D):
+func add_channel_collision(model: MeshInstance3D, kind := "fixture"):
 	var body := StaticBody3D.new()
-	body.add_to_group("fixture")
+	body.add_to_group(kind)
 	model.add_child(body)
 	var shape := CollisionShape3D.new()
 	var bank := model.mesh.create_trimesh_shape()
@@ -325,10 +367,15 @@ func build_dispatch_yard():
 	for side in [-1, 1]:
 		build_container(Vector3(side * 23.0, -11.5, -292), 6 if side == 1 else 5)
 		build_container(Vector3(side * 23.0, -2.5, -292), 7)
-		var wall := box(Vector3(side * 22.0, -5.8, -318), Vector3(3.2, 20.0, 31.0), CEMENT, "fixture")
+		var center := Vector3(side * 22.0, -5.8, -318)
+		var wall := Rounded.place(self, center, Rounded.prism(Vector3(3.2, 20, 31), 1.55),
+			material(CEMENT), "Round delivery pier")
+		add_channel_collision(wall)
 		wall.set_meta("delivery_wall", true)
-		yard_trim(Vector3(side * 22.0, 4.28, -318), Vector3(3.28, 0.14, 31.1), PALE_SIGN)
+		Rounded.place(self, center + Vector3.UP * 10.12, Rounded.prism(Vector3(3.24, 0.24, 31.04), 1.57),
+			material(PALE_SIGN), "Pier coping")
 		yard_trim(Vector3(side * 20.36, -0.18, -311), Vector3(0.1, 0.37, 18.0), GALVANIZED)
+
 
 func yard_sign_text(at: Vector3, words: String, size: float, tint: Color) -> Label3D:
 	var label := Label3D.new()

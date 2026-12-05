@@ -25,8 +25,12 @@ const BRIDGE_WOOD := Color("#ad8669")
 
 var batches: Dictionary = {}
 
+const DressingCurve := preload("res://RoundedCourseMesh.gd")
+var scenery_park: Node3D
+
 static func build(park: Node3D) -> Node3D:
 	var dresser := new()
+	dresser.scenery_park = park
 	dresser.compose()
 	island_bands(park)
 	return dresser.install(park)
@@ -52,14 +56,16 @@ func deck(x: float, z: float, width: float, length: float):
 		block(Vector3(x + side * width * 0.18, DECK_Y + 0.016, z), Vector3(0.1, 0.035, length), GROUT)
 
 func basin(x: float, z: float):
-	# Shallow side splash pool, framed with coping rather than a foreground barrier.
-	block(Vector3(x, DECK_Y + 0.025, z), Vector3(29, 0.08, 51), WATER_EDGE)
-	block(Vector3(x, DECK_Y + 0.075, z), Vector3(24, 0.042, 46), WATER_CORE)
-	for side in [-1.0, 1.0]:
-		block(Vector3(x + side * 15.0, DECK_Y + 0.21, z), Vector3(1.5, 0.48, 52.5), COPING)
-		block(Vector3(x, DECK_Y + 0.21, z + side * 26.0), Vector3(29, 0.48, 1.5), COPING)
-	for i in range(4):
-		block(Vector3(x - 9 + i * 6, DECK_Y + 0.117, z - 18 - i * 0.85), Vector3(4.3, 0.024, 0.39), SEAFOAM, 0.12)
+	# Scalloped splash ponds, each with an ivory lip and two water colors.
+	var outline := rounded_profile(PackedVector2Array([
+		Vector2(0,-27), Vector2(12,-22), Vector2(16,-11), Vector2(12,2),
+		Vector2(15,15), Vector2(9,25), Vector2(-4,25), Vector2(-15,15),
+		Vector2(-12,4), Vector2(-15,-10), Vector2(-11,-22)]))
+	for level in [[0.18,1.0,COPING], [0.235,0.90,WATER_EDGE], [0.242,0.76,WATER_CORE]]:
+		var rim := PackedVector2Array()
+		for point in outline: rim.append(point * float(level[1]))
+		DressingCurve.place(scenery_park, Vector3(x,DECK_Y + float(level[0]),z),
+			DressingCurve.extrude(rim, 0.08), scenery_park.park_matte(level[2]), "Scalloped splash pond")
 
 func lounge(at: Vector3, yaw: float, cloth: Color):
 	var b := Basis(Vector3.UP, yaw)

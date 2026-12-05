@@ -70,8 +70,8 @@ func build_room():
 	spawn_point.y += 4.0
 	var basin := Shore.pool_outline()
 	build_curved_basin(basin)
-	var apron := box(Vector3(0, -6, 4), Vector3(30, 20, 18), Color("#e2cfaa"), "break_floor") as MeshInstance3D
-	apron.material_override = park_matte(Color("#baa68b"))
+	var apron := Rounded.place(self, Vector3(0, -6, 4), Rounded.prism(Vector3(30, 20, 18), 7.5), park_matte(Color("#baa68b")), "Rounded launch terrace")
+	landscape_body(apron, apron.mesh, "break_floor")
 	build_curved_island(Shore.island_outline(), Color("#a3947d"), "Promenade island")
 	build_curved_island(Shore.lookout_outline(), Color("#968c75"), "Turn lookout")
 	build_slide_tower()
@@ -311,6 +311,8 @@ func park_round_prism(pos: Vector3, size: Vector3, radius: float, colour: Color)
 		park_vertex(surface, outline[i]-up, Vector3.DOWN)
 	park_art_surface(pos, surface.commit(), colour)
 
+const Rounded := preload("res://RoundedCourseMesh.gd")
+
 func build_slide_tower():
 	var center := Vector3(120, 0, -110)
 	for x in [-19.0, 19.0]:
@@ -321,12 +323,16 @@ func build_slide_tower():
 			park_round_prism(center + Vector3(x, 32.4, z), Vector3(4.25, 1.5, 4.25), 0.55, SUPPORT_FOOT)
 	for height in [35.0, 52.0, 69.0]:
 		var pos := center + Vector3(0, height, 0)
-		box(pos, Vector3(44, 2, 44), DECK_PORCELAIN, "fixture").hide()
-		# A wraparound edge rather than four disconnected strips. Retain square deck collision.
 		var fascia := SLIDE_ROSE.darkened(0.12) if height == 69.0 else DECK_TEAL
-		park_round_prism(pos, Vector3(44, 1.1, 44), 1.5, fascia)
-		for y in [-0.76, 0.76]:
-			park_round_prism(pos + Vector3.UP * y, Vector3(43.75, 0.48, 43.75), 1.45, DECK_PORCELAIN)
+		# Deep curves read as balconies from the water, not softened cubes.
+		# Retain broad shoulders where the flumes touch the two sides.
+		var deck := Rounded.place(self, pos, Rounded.prism(Vector3(44, 2, 44), 10.5),
+			park_matte(fascia), "Slide tower curved deck")
+		landscape_body(deck, deck.mesh, "fixture")
+		# Outer caps sit above the fascia instead of sharing its faces.
+		for y in [-1.054, 1.054]:
+			Rounded.place(self, pos + Vector3.UP * y, Rounded.prism(Vector3(44.06, 0.15, 44.06), 10.52),
+				park_matte(DECK_PORCELAIN), "Porcelain coping")
 	build_slide(center + Vector3(-22, 70, -10), Vector3(-18, 29, -200), SLIDE_ROSE)
 	build_slide(center + Vector3(-22, 66, 10), Vector3(-22, 29, -55), SLIDE_APRICOT)
 	build_slide(center + Vector3(22, 70, -10), Vector3(260, 29, -200), SLIDE_TEAL)

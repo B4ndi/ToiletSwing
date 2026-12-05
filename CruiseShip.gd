@@ -70,6 +70,11 @@ func build_room():
 	make_foredeck()
 	detail_hull()
 
+const Rounded := preload("res://RoundedCourseMesh.gd")
+
+func ship_shell(center: Vector3, size: Vector3, radius: float, color: Color, label: String):
+	return Rounded.place(self, center, Rounded.prism(size, radius), material(color), label)
+
 func visual_box(center: Vector3, size: Vector3, colour: Color) -> MeshInstance3D:
 	var panel := box(center, size, colour) as MeshInstance3D
 	panel.set_meta("solid_fixture", true)
@@ -87,40 +92,38 @@ func visual_pipe(a: Vector3, b: Vector3, radius: float, colour: Color):
 
 func make_hull():
 	# One ship silhouette, with a tapered bow and a blush bootstripe.
-	var stations := [
-		Vector2(20, 19), Vector2(13, 26), Vector2(4, 31), Vector2(-10, 34),
-		Vector2(-50, 36), Vector2(-103, 36), Vector2(-156, 35), Vector2(-210, 33),
-		Vector2(-258, 31), Vector2(-298, 30), Vector2(-336, 30), Vector2(-369, 29),
-		Vector2(-391, 26), Vector2(-409, 21), Vector2(-424, 15), Vector2(-436, 9), Vector2(-446, 2),
-	]
-	for j in range(stations.size()-1):
-		for stripe in [[-15.0, -12.0, RED], [-12.0, -5.0, HULL], [-5.0, -3.4, LINE_IVORY]]:
-			var a: Vector2 = stations[j]
-			var b: Vector2 = stations[j+1]
-			var st := SurfaceTool.new()
-			st.begin(Mesh.PRIMITIVE_TRIANGLES)
-			for side in [-1.0, 1.0]:
+	# Depth stations with a full, bulbous stern and a narrower round-tip bow.
+	var stations := Rounded.sample_line(PackedVector3Array([
+		Vector3(0.1,0,22), Vector3(15,0,21), Vector3(25,0,15), Vector3(32,0,5),
+		Vector3(35,0,-17), Vector3(37,0,-56), Vector3(37,0,-121), Vector3(35.5,0,-192),
+		Vector3(32,0,-249), Vector3(30,0,-297), Vector3(30,0,-344), Vector3(28.5,0,-377),
+		Vector3(24,0,-403), Vector3(18,0,-423), Vector3(9,0,-439), Vector3(0.1,0,-447)]), 6)
+	for stripe in [[-15.0,-12.0,0.75,0.91,RED],[-12.0,-5.0,0.91,1.0,HULL],[-5.0,-3.4,1.0,0.985,LINE_IVORY]]:
+		var skin := SurfaceTool.new()
+		skin.begin(Mesh.PRIMITIVE_TRIANGLES)
+		skin.set_smooth_group(0)
+		for side in [-1.0,1.0]:
+			for i in range(stations.size() - 1):
+				var a := stations[i]
+				var b := stations[i+1]
 				var points := [
-					Vector3(18+side*a.y, stripe[0], a.x), Vector3(18+side*b.y, stripe[0], b.x),
-					Vector3(18+side*b.y, stripe[1], b.x), Vector3(18+side*a.y, stripe[1], a.x),
-				]
+					Vector3(18+side*a.x*stripe[2],stripe[0],a.z),Vector3(18+side*b.x*stripe[2],stripe[0],b.z),
+					Vector3(18+side*b.x*stripe[3],stripe[1],b.z),Vector3(18+side*a.x*stripe[3],stripe[1],a.z)]
 				for k in ([0,1,2,0,2,3] if side > 0 else [0,2,1,0,3,2]):
-					st.add_vertex(points[k])
-			st.generate_normals()
-			var side_panel := MeshInstance3D.new()
-			side_panel.mesh = st.commit()
-			var finish := StandardMaterial3D.new()
-			finish.albedo_color = stripe[2]
-			finish.cull_mode = BaseMaterial3D.CULL_DISABLED
-			side_panel.material_override = finish
-			side_panel.set_meta("solid_fixture", true)
-			add_child(side_panel)
-	# Leave the port-side approach visually open; the solid recovery decks
-	# are distinct boards rather than a collision blanket over the ocean.
-	visual_box(Vector3(30, -3.5, -103), Vector3(38, 0.9, 230), DECK)
-	visual_box(Vector3(30, -3.6, -294), Vector3(38, 0.8, 152), DECK)
-	visual_box(Vector3(18, -3.6, -397), Vector3(40, 0.8, 59), DECK)
-	visual_box(Vector3(15, -4.0, -427), Vector3(24, 0.7, 19), DECK)
+					skin.add_vertex(points[k])
+		skin.index()
+		skin.generate_normals()
+		var finish := StandardMaterial3D.new()
+		finish.albedo_color = stripe[4]
+		finish.roughness = 0.71
+		finish.cull_mode = BaseMaterial3D.CULL_DISABLED
+		Rounded.place(self, Vector3.ZERO, skin.commit(), finish, "Swept hull band")
+	# Keep open port water around the isolated recovery decks and sheltered ribbon.
+	ship_shell(Vector3(30, -3.5, -103), Vector3(38, 0.9, 230), 14, DECK, "Main deck")
+	ship_shell(Vector3(30, -3.6, -294), Vector3(38, 0.8, 152), 14, DECK, "Promenade deck")
+	ship_shell(Vector3(18, -3.6, -397), Vector3(40, 0.8, 59), 15, DECK, "Bow deck")
+	ship_shell(Vector3(15, -4.0, -427), Vector3(24, 0.7, 19), 8.5, DECK, "Bow tip deck")
+
 
 func deck_ribbon(stations: Array[Vector2], half_width: float, height: float, tint: Color, solid := false):
 	# One watertight-width ribbon, not a row of square floating platforms.
@@ -170,13 +173,19 @@ func build_shelter_curve():
 			visual_pipe(a-Vector3.UP*1.15, a, 0.17, CANOPY_NAVY)
 
 func make_superstructure():
-	visual_box(Vector3(30, 4.8, -92), Vector3(25, 16, 140), LINE_IVORY)
-	visual_box(Vector3(31, 14, -116), Vector3(23, 3.1, 103), LINE_IVORY)
-	visual_box(Vector3(28, 19, -149), Vector3(26, 7, 27), LINE_IVORY)
-	visual_box(Vector3(28, 22.8, -150), Vector3(29, 1.25, 29), HULL)
-	for i in range(7):
-		visual_box(Vector3(16.7+3.7*i, 19.6, -162.56), Vector3(3.05, 2.8, 0.14), GLASS)
-	for z in range(-156, -24, 8):
+	ship_shell(Vector3(30, 4.8, -92), Vector3(25, 16, 140), 9, LINE_IVORY, "Rounded passenger block")
+	ship_shell(Vector3(31, 14, -116), Vector3(23, 3.1, 103), 8.2, LINE_IVORY, "Rounded upper promenade")
+	ship_shell(Vector3(28, 19, -149), Vector3(26, 7, 27), 8, LINE_IVORY, "Wheelhouse")
+	ship_shell(Vector3(28, 22.8, -150), Vector3(29, 1.25, 29), 9.2, HULL, "Wheelhouse visor")
+	# Windows sit on the flat bridge front and turn around its curved corners.
+	for x in [24.7, 28.0, 31.3]:
+		visual_box(Vector3(x, 19.6, -162.56), Vector3(2.72, 2.8, 0.14), GLASS)
+	for side in [-1.0,1.0]:
+		var normal := Vector3(side*0.62,0,-0.785)
+		var corner := Vector3(28+side*5,19.6,-154.5) + normal * 8.09
+		var pane := visual_box(corner,Vector3(2.7,2.8,0.18),GLASS)
+		pane.look_at(corner + normal)
+	for z in range(-147, -31, 8):
 		visual_box(Vector3(17.45, 8, z), Vector3(0.14, 4.1, 5.0), GLASS)
 		visual_box(Vector3(19.42, 14.3, z), Vector3(0.14, 1.35, 3.2), GLASS)
 	visual_box(Vector3(17.27, 3.9, -93), Vector3(0.2, 0.45, 137), HULL)
@@ -298,9 +307,9 @@ func make_foredeck():
 	# The steel-blue promenade gives way to the lifeboat gap and open ocean.
 	# All details here are silhouette only; only the named gantries and decks
 	# above participate in player or plunger collision.
-	visual_box(Vector3(27, 3.5, -246), Vector3(22, 14.0, 49), LINE_IVORY)
-	visual_box(Vector3(26, 10.65, -246), Vector3(25, 0.9, 51), HULL)
-	for z in [-229.0, -240.0, -251.0, -262.0]:
+	ship_shell(Vector3(27, 3.5, -246), Vector3(22, 14, 49), 9, LINE_IVORY, "Foredeck lounge")
+	ship_shell(Vector3(26, 10.65, -246), Vector3(25, 0.9, 51), 10, HULL, "Foredeck lounge visor")
+	for z in [-234.0, -242.0, -250.0, -258.0]:
 		visual_box(Vector3(15.92, 5.3, z), Vector3(0.15, 3.0, 7.0), GLASS)
 	for z in [-289.0, -310.0, -332.0]:
 		visual_box(Vector3(19, -1.5, z), Vector3(7.0, 1.7, 14.0), HULL)

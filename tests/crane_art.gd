@@ -2,7 +2,7 @@ extends SceneTree
 ## Crane geometry contract: the two quarried banks shape the cargo channel;
 ## rail and finish keep their verified positions and decorative cues stay non-physical.
 const COURSE := "res://CraneYard.tscn"
-const CHANNEL_FINGERPRINT := "74/763f0e48ab3b70614c7b4a8e22aa24b01e469d6bcbd8e39fa153ab65e9632ae6"
+const CHANNEL_FINGERPRINT := "78/d28a5f885bdb67257b3bc59b60ae28f43dd8ce8a00bc6c85b58005ee59ce1069"
 
 func _initialize(): call_deferred("run")
 
@@ -37,7 +37,7 @@ func run():
 	if digest != CHANNEL_FINGERPRINT:
 		failures.append("Authored channel or course collision fingerprint changed")
 	var stations: Array = game.CHANNEL
-	if stations[3].x - stations[8].x < 20 or stations[9].y - stations[6].y < 10:
+	if stations[4].x - stations[9].x < 20 or stations[10].y - stations[7].y < 10:
 		failures.append("Channel no longer bends through a narrow cut into a wide berth")
 	for label in ["West retaining bank", "East retaining bank"]:
 		var bank := game.get_node_or_null(label)
