@@ -1,0 +1,13 @@
+# Earned-coin card locker
+
+20 new cosmetic-only looks: 2 riders and 2 toilets in each of Common, Uncommon, Rare, Legendary, and Royal Flush. Rare and better progressively add visible cosmetic effects, with no added reach, speed, coins, protection, or gameplay advantage. Existing skins keep their original direct prices and all existing skins/records/campaign unlocks carry over.
+
+- A chest costs **120 earned coins**. Coin packs and their existing deterministic purchase balance are unchanged; pack credits cannot finance chests.
+- Pin a skin first. You receive **one guaranteed card for that skin** before two independent random cards. Locked skin progress carries over. Requirements: **3 / 4 / 6 / 9 / 10** cards in order of rarity.
+- Each random card rolls rarity at **45% / 28% / 16% / 8% / 3%**; then uniformly chooses one of the four named skins in that rarity. Per-item odds are **11.25% / 7% / 4% / 2% / 0.75%** per random card. Include odds in the chest interface before spend.
+- A draw of an already-unlocked skin (including when it finished earlier in that chest) yields one ticket. Three tickets can be traded deliberately for one card of the pinned, unowned skin. Tickets never expire. No demand to buy repeatedly, limited-time countdown, or fake near-miss effect.
+- Zero starting earned coins, 50/75/100 payout per finish: a pinned Common is guaranteed in at most 8/5/4 wins; Royal Flush in 24/16/12. Random hits and ticket trades can make it earlier. An independent 20,000-player seeded simulation at the chosen tuning estimates median 3/9/20/67 chests for 1/5/10/20 skins under a near-completion pin strategy. Real tester coin balances, not the estimates, inform later tuning.
+- Old saves without any purchase receipts treat their existing coin balance as earned. An older mixed balance stays usable in full for deterministic purchases, but only new, tracked earned coins count for chests. Deterministic purchases spend paid balance first. Do not expire or confiscate coins.
+- The earned debit, card state, new ownership, and result record are written in the same atomic career save. Failed saves roll all of it back. Odds are prepared from the same fixed pool used to roll, so a missing catalog entry must disable the chest instead of silently changing the disclosed pool.
+
+App Review: [Apple guideline 3.1.1](https://developer.apple.com/app-store/review/guidelines/#in-app-purchase) requires advance odds disclosure for purchased randomized virtual rewards. This version discloses named odds and keeps coin packs out of random draws. Actual hardware visuals and first-time progression remain TestFlight playtest checks.

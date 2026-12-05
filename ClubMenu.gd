@@ -1,6 +1,8 @@
 extends ColorRect
 
 const SwingTheme := preload("res://SwingTheme.gd")
+const SkinLockerMenu := preload("res://SkinLockerMenu.gd")
+const SkinCatalog := preload("res://SkinCatalog.gd")
 const COIN := preload("res://assets/menu/coin.png")
 const LEVEL_ART := preload("res://assets/menu/bathroom-hero.png")
 const CREAM := SwingTheme.INK
@@ -147,7 +149,7 @@ func cosmetic_preview(parent: Control, key: String, rider_preview := false):
 	viewport.size = Vector2i(136, 132)
 	viewport.transparent_bg = true
 	viewport.own_world_3d = true
-	viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE if game.SKIN_EFFECTS.has(key) else SubViewport.UPDATE_ONCE
+	viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE if game.SKIN_EFFECTS.has(key) or SkinCatalog.lookup(key).get("animated",false) else SubViewport.UPDATE_ONCE
 	container.add_child(viewport)
 	var root := Node3D.new()
 	viewport.add_child(root)
@@ -332,9 +334,13 @@ func show_page(tab: String):
 				var course: Dictionary = CourseProgression.COURSES[index]
 				var description: Dictionary = COURSE_DETAILS[index - 1] if index - 1 < COURSE_DETAILS.size() else course
 				course_row(index, course, description.get("hook", "Swing for the roll."), description.get("accent", Color("#b8d8d5")))
+		"SkinCollection", "Chest":
+			SkinLockerMenu.build(self,tab)
 		"Skins":
 			aligned_label(column, "LOCKER", 36, CREAM, true)
-			aligned_label(column, "SHITTER", 15, SwingTheme.MUTED, true)
+			action(column, "Skin collection · 5 rarities", GREEN, show_page.bind("SkinCollection"))
+			action(column, "Card chest · earned coins", TEAL, show_page.bind("Chest"))
+			aligned_label(column, "SHITTER · ORIGINAL SKINS", 15, SwingTheme.MUTED, true)
 			action(column, "Trails: " + ("On" if game.trails_enabled else "Off"), TEAL, game.toggle_cosmetic_trails)
 			for key in game.COLOURS:
 				var c := card(column,TEAL,game.COLOURS[key])

@@ -2,6 +2,7 @@ extends Node3D
 ## A tiny cosmetic afterimage for selected premium rider colors. The pooled
 ## meshes cannot be aimed at or collide, and never add light to the scene.
 
+const Catalog := preload("res://SkinCatalog.gd")
 const EMBER := "Afterburn"
 const GLITCH := "Glitch"
 const COUNT := 10
@@ -27,6 +28,32 @@ var _distance := 0.0
 var _next := 0
 var _sequence := 0
 var _active_skin := ""
+var _look_key := ""
+var _resolved_skin := ""
+var _collector_art: Dictionary = {}
+var _collector_palette: Array[StandardMaterial3D] = []
+
+func _selected_trail() -> String:
+	var rider_id := String(_game.get("equipped"))
+	var toilet_id := String(_game.get("toilet_skin"))
+	var key := rider_id + "|" + toilet_id
+	if key == _look_key: return _resolved_skin
+	_look_key = key
+	_resolved_skin = ""
+	_collector_art = {}
+	_collector_palette.clear()
+	if rider_id in [EMBER, GLITCH]:
+		_resolved_skin = rider_id
+		return _resolved_skin
+	for id: String in [rider_id, toilet_id]:
+		var entry := Catalog.lookup(id)
+		if entry.get("tier","") not in ["legendary","royal_flush"]: continue
+		_resolved_skin = id
+		_collector_art = entry
+		for tone: Color in [entry.accent.darkened(0.16),entry.trim.darkened(0.16),entry.base.lightened(0.10)]:
+			_collector_palette.append(_paint(tone))
+		break
+	return _resolved_skin
 
 static func install(game: Node3D) -> Node3D:
 	var existing := game.get_node_or_null("CosmeticTrail") as Node3D
@@ -81,9 +108,9 @@ func _reset():
 func _process(dt: float):
 	if not is_instance_valid(_player):
 		return
-	var skin := String(_game.get("equipped"))
+	var skin := _selected_trail()
 	var preference: Variant = _game.get("trails_enabled")
-	var allowed: bool = preference != false and (skin == EMBER or skin == GLITCH) and _game.get("mode") == "play"
+	var allowed: bool = preference != false and not skin.is_empty() and _game.get("mode") == "play"
 	if not allowed or _player.velocity.length_squared() < MIN_SPEED * MIN_SPEED or _game.get("waiting_for_first_shot"):
 		if _last.is_finite():
 			_reset()
@@ -130,10 +157,18 @@ func _emit(pos: Vector3, direction: Vector3, skin: String):
 		slot.mesh = _ember_mesh
 		slot.material_override = _ember_materials[colour_index]
 		_sizes[_next] = Vector3(0.14, 0.11, 0.38) if colour_index == 1 else Vector3(0.11, 0.085, 0.25)
-	else:
+	elif skin == GLITCH:
 		slot.mesh = _glitch_mesh
 		slot.material_override = _glitch_materials[colour_index]
 		_sizes[_next] = Vector3(0.17, 0.095, 0.28) if colour_index == 0 else Vector3(0.12, 0.07, 0.36)
+	elif not _collector_palette.is_empty():
+		var flush: bool = _collector_art.get("tier") == "royal_flush"
+		slot.mesh = _glitch_mesh if flush or skin.ends_with("arcade_champ") else _ember_mesh
+		slot.material_override = _collector_palette[colour_index]
+		# A few small paper slips or polished flecks only, below the player,
+		# retaining the legacy pooled lifetime and teleport/reset behavior.
+		slot.global_position += Vector3.DOWN * 0.16
+		_sizes[_next] = Vector3(0.14, 0.036, 0.27) if flush else Vector3(0.092, 0.075, 0.20)
 	slot.scale = _sizes[_next]
 	_ages[_next] = 0.0
 	slot.show()
