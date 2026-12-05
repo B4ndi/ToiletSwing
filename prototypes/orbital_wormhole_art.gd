@@ -7,6 +7,10 @@ const RIM := Color("#b18eff")
 const ENTRY := Color("#a475ed")
 const EXIT := Color("#70e1d1")
 const WARM := Color("#ffca86")
+const KEY_GOLD := Color("#ffd488")
+const KEY_LIGHT := Color("#fff3bb")
+const KEY_INK := Color("#503d47")
+const KEY_IDLE := Color("#947966")
 const VEIL := """
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled;
@@ -29,6 +33,16 @@ var transit_pulse := 0.0
 var armed := false
 var elapsed := 0.0
 var exit_caption: Label3D
+var key_mesh: Node3D
+var key_badge: Node3D
+var locked_entry: Node3D
+var keyed_entry: Node3D
+var keyed_exit: Node3D
+var keyed_iris: Node3D
+var keyed_exit_iris: Node3D
+var keyed_exit_caption: Label3D
+var rejoin_marker: Node3D
+var keyed_pulse := 0.0
 var material_cache := {}
 var beam_batches := {}
 
@@ -39,7 +53,13 @@ static func install(game: Node3D, layout: Dictionary) -> Node3D:
 	controller._create_gate(layout.entry, layout.entry_dir, float(layout.radius), true)
 	controller._create_gate(layout.exit, layout.exit_dir, float(layout.radius), false)
 	controller._grip_cue(layout.grip)
+	controller._create_key(layout.key, layout.entry_dir, float(layout.key_radius))
+	controller.locked_entry = controller._create_key_gate(layout.low_entry, layout.entry_dir, float(layout.low_radius), true, true)
+	controller.keyed_entry = controller._create_key_gate(layout.low_entry, layout.entry_dir, float(layout.low_radius), true, false)
+	controller.keyed_exit = controller._create_key_gate(layout.low_exit, layout.low_exit_dir, float(layout.low_radius), false, false)
+	controller._create_rejoin_marker(layout.airlock)
 	controller._flush_batches()
+	controller.set_key_route(true, false, false)
 	return controller
 
 func set_armed(active: bool) -> void:
@@ -50,10 +70,24 @@ func reset_visuals() -> void:
 	transit_pulse = 0.0
 	for ring in inner_rings:
 		ring.scale = Vector3.ONE
+	keyed_pulse = 0.0
+	if is_instance_valid(keyed_iris): keyed_iris.scale = Vector3.ONE
+	if is_instance_valid(keyed_exit_iris): keyed_exit_iris.scale = Vector3.ONE
+	set_key_route(true, false, false)
 
-func play_transit() -> void:
-	# Local sparks at both gates avoid a full-screen flash on the phone.
-	transit_pulse = 1.0
+func set_key_route(key_available: bool, keyed: bool, arrived: bool) -> void:
+	key_mesh.visible = key_available
+	locked_entry.visible = key_available
+	keyed_entry.visible = keyed
+	keyed_exit.visible = keyed or arrived
+	rejoin_marker.visible = arrived
+
+func play_transit(low := false) -> void:
+	# Local sparks at the chosen gates avoid a full-screen flash on the phone.
+	if low:
+		keyed_pulse = 1.0
+	else:
+		transit_pulse = 1.0
 
 func _process(dt: float) -> void:
 	elapsed += dt
@@ -64,15 +98,28 @@ func _process(dt: float) -> void:
 		var pulse := transit_pulse * 0.09 + (0.025 * (0.5 + 0.5 * sin(elapsed * 2.5)) if armed else 0.0)
 		inner_rings[i].scale = Vector3.ONE * (1.0 + pulse)
 
-	if is_instance_valid(exit_caption):
-		var camera := get_viewport().get_camera_3d()
-		if is_instance_valid(camera):
-			var gap := camera.global_position.distance_to(exit_caption.global_position)
-			# When the chase rig is on top of an exit, let the next cyan
-			# handhold be the only message. A distant marker remains visible.
-			var fade := smoothstep(14.0, 23.0, gap)
-			exit_caption.modulate.a = fade
-			exit_caption.outline_modulate.a = fade
+	keyed_pulse = move_toward(keyed_pulse, 0.0, dt * 1.65)
+	if key_mesh.visible: key_badge.rotation.y = sin(elapsed * 1.35) * 0.32
+	if keyed_entry.visible or keyed_exit.visible:
+		keyed_iris.rotation.z += dt * 0.24
+		keyed_exit_iris.rotation.z -= dt * 0.24
+		var pulse := 1.0 + keyed_pulse * 0.08
+		keyed_exit_iris.scale = Vector3.ONE * pulse
+	var camera := get_viewport().get_camera_3d()
+	if is_instance_valid(camera):
+		_fade_exit_caption(exit_caption, camera)
+		_fade_exit_caption(keyed_exit_caption, camera)
+		var distance_to_rejoin := rejoin_marker.global_position.distance_to(camera.global_position)
+		if rejoin_marker.visible and distance_to_rejoin > 52.0:
+			rejoin_marker.hide()
+
+func _fade_exit_caption(caption: Label3D, camera: Camera3D) -> void:
+	if not is_instance_valid(caption): return
+	var gap := camera.global_position.distance_to(caption.global_position)
+	# Close to a gate, let the physical handhold be the only message.
+	var fade := smoothstep(14.0, 23.0, gap)
+	caption.modulate.a = fade
+	caption.outline_modulate.a = fade
 
 func _material(color: Color, glow := 0.0) -> StandardMaterial3D:
 	var key := color.to_html() + ":" + str(glow)
@@ -140,19 +187,7 @@ func _create_gate(at: Vector3, direction: Vector3, radius: float, is_entry: bool
 	rings.append(rim)
 	var iris := Node3D.new()
 	gate.add_child(iris)
-	var veil := MeshInstance3D.new()
-	var plane := QuadMesh.new()
-	plane.size = Vector2.ONE * radius * 1.92
-	veil.mesh = plane
-	veil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var shader := Shader.new()
-	shader.code = VEIL
-	var fog := ShaderMaterial.new()
-	fog.shader = shader
-	fog.set_shader_parameter("tint", ENTRY if is_entry else EXIT)
-	veil.material_override = fog
-	veil.position.z = 0.30
-	gate.add_child(veil)
+	_gate_veil(gate, radius, ENTRY if is_entry else EXIT)
 	inner_rings.append(iris)
 	var accent := ENTRY if is_entry else EXIT
 
@@ -211,3 +246,106 @@ func _grip_cue(at: Vector3) -> void:
 	for side in [-1.0, 1.0]:
 		_beam(holder, Vector3(side*5.2,0,0), Vector3(side*5.2,-1.0,0), 0.26, ENTRY, 0.15)
 	_label(holder, Vector3(0,2.0,0), "RIFT GRIP", RIM)
+
+
+func _gate_veil(gate: Node3D, radius: float, tint: Color) -> void:
+	var veil := MeshInstance3D.new()
+	var plane := QuadMesh.new()
+	plane.size = Vector2.ONE * radius * 1.92
+	veil.mesh = plane
+	veil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var shader := Shader.new()
+	shader.code = VEIL
+	var fog := ShaderMaterial.new()
+	fog.shader = shader
+	fog.set_shader_parameter("tint", tint)
+	veil.material_override = fog
+	veil.set_meta("solid_fixture", true)
+	veil.position.z = 0.30
+	gate.add_child(veil)
+
+func _facing_marker(at: Vector3, direction: Vector3, label: String) -> Node3D:
+	var mark := Node3D.new()
+	mark.name = label
+	add_child(mark)
+	mark.position = at
+	mark.basis = Basis.looking_at(direction, Vector3.UP)
+	return mark
+
+func _create_key(at: Vector3, direction: Vector3, radius: float) -> void:
+	key_mesh = _facing_marker(at, direction, "Rift Key")
+	# A bright bracketed aperture, not a floating object that could be tapped
+	# as an anchor. The empty center is wide enough to see through and aim past.
+	for side: float in [-1.0, 1.0]:
+		var a := Vector3(side * radius * 0.67, radius * 0.80, 0.26)
+		var b := Vector3(side * radius * 1.02, 0.0, 0.26)
+		var c := Vector3(a.x, -a.y, a.z)
+		for link in [[a, b], [b, c]]:
+			_beam(key_mesh, link[0], link[1], 0.49, KEY_INK)
+			_beam(key_mesh, link[0] + Vector3.BACK * 0.27, link[1] + Vector3.BACK * 0.27, 0.19, KEY_GOLD, 0.24)
+	key_badge = Node3D.new()
+	key_badge.position = Vector3(0, radius + 0.33, 0.28)
+	key_mesh.add_child(key_badge)
+	# The little key has a diamond bow and two unequal teeth. Shape, not
+	# amber alone, distinguishes the low route from the violet circle.
+	_diamond(key_badge, Vector3(-0.75, 0.24, 0), 0.72, KEY_LIGHT, 0.22)
+	_beam(key_badge, Vector3(-0.07, 0.24, 0), Vector3(1.44, 0.24, 0), 0.23, KEY_LIGHT, 0.22)
+	_beam(key_badge, Vector3(1.28, 0.24, 0), Vector3(1.28, -0.40, 0), 0.23, KEY_LIGHT, 0.22)
+	_beam(key_badge, Vector3(0.64, 0.24, 0), Vector3(0.64, -0.19, 0), 0.20, KEY_LIGHT, 0.22)
+	var caption := _label(key_mesh, Vector3(0, radius + 2.0, 0), "RIFT KEY", KEY_LIGHT)
+	caption.pixel_size = 0.020
+
+func _diamond(on: Node3D, center: Vector3, size: float, tint: Color, width: float) -> void:
+	var spikes := [Vector3.UP, Vector3.RIGHT, Vector3.DOWN, Vector3.LEFT]
+	for i in spikes.size():
+		_beam(on, center + spikes[i] * size, center + spikes[(i + 1) % spikes.size()] * size, width, tint, 0.18)
+
+func _create_key_gate(at: Vector3, direction: Vector3, radius: float, entry: bool, locked: bool) -> Node3D:
+	var gate := _facing_marker(at, direction, "Locked Low Rift" if locked else ("Amber Entry" if entry else "Amber Exit"))
+	var accent := KEY_IDLE if locked else KEY_GOLD
+	# Leave almost all of the locked frame empty: the dull asymmetric brackets
+	# read as inactive hardware, not another portal the player can accidentally use.
+	for side: float in [-1.0, 1.0]:
+		var x := side * (radius + 1.55)
+		var p := Vector3(x - side * 1.12, 2.1, 0.35)
+		var q := Vector3(x, 0, 0.35)
+		var r := Vector3(p.x, -p.y, p.z)
+		_beam(gate, p, q, 0.32, accent)
+		_beam(gate, q, r, 0.32, accent)
+		_diamond(gate, q + Vector3.RIGHT * side * 0.72, 0.51, accent, 0.13)
+	if locked:
+		var locked_caption := _label(gate, Vector3(radius * 0.95, -radius * 0.81, 0), "LOW RIFT · LOCKED", accent)
+		locked_caption.pixel_size = 0.014
+		return gate
+	_gate_veil(gate, radius, KEY_GOLD if entry else Color("#ffe1b1"))
+	var iris := Node3D.new()
+	gate.add_child(iris)
+	if entry:
+		keyed_iris = iris
+	else:
+		keyed_exit_iris = iris
+	for i in 16:
+		var a := TAU * float(i) / 16.0
+		var b := TAU * (float(i) + 0.82) / 16.0
+		var p := Vector3(cos(a), sin(a), 0) * (radius + 0.32)
+		var q := Vector3(cos(b), sin(b), 0) * (radius + 0.32)
+		_beam(gate, p, q, 0.54, KEY_INK)
+		_beam(gate, p + Vector3.BACK * 0.29, q + Vector3.BACK * 0.29, 0.17, accent, 0.27)
+		if i % 4 == 0:
+			_diamond(gate, p * 1.13 + Vector3.BACK * 0.42, 0.48, KEY_LIGHT, 0.14)
+		var inner := radius * 0.85
+		_beam(iris, Vector3(cos(a), sin(a), 0.10) * inner, Vector3(cos(b), sin(b), 0.10) * inner, 0.085, accent, 0.13)
+	var caption := _label(gate, Vector3(radius * 0.57, -radius - 1.58, 0), "LOW RIFT · IN" if entry else "LOW RIFT · OUT", KEY_LIGHT)
+	caption.pixel_size = 0.016
+	if not entry: keyed_exit_caption = caption
+	return gate
+
+func _create_rejoin_marker(at: Vector3) -> void:
+	rejoin_marker = Node3D.new()
+	rejoin_marker.name = "Low Rift Rejoin"
+	add_child(rejoin_marker)
+	rejoin_marker.position = at + Vector3.UP * 2.8
+	# A narrow beacon over the existing airlock catch. Its underside is
+	# untouched: the same oval plunger target is used on both approaches.
+	_beam(rejoin_marker, Vector3(-5, 0, 2), Vector3(5, 0, 2), 0.17, KEY_GOLD, 0.20)
+	_diamond(rejoin_marker, Vector3(0, 0.92, 2), 0.60, KEY_LIGHT, 0.16)

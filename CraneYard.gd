@@ -24,6 +24,8 @@ const DISPATCH_BLUE := Color("#375e69")
 const Rounded := preload("res://RoundedCourseMesh.gd")
 
 var rail_grind: Node
+var lift_ticket: Node3D
+var _lift_step_from := Vector3.ZERO
 
 
 func _ready():
@@ -38,6 +40,9 @@ func _ready():
 
 func prepare_course_move(dt: float):
 	super.prepare_course_move(dt)
+	if is_instance_valid(lift_ticket):
+		lift_ticket.advance(dt)
+		_lift_step_from = player.position
 	if is_instance_valid(rail_grind):
 		rail_grind.before_move(dt)
 
@@ -46,11 +51,18 @@ func finish_course_move(impact: KinematicCollision3D):
 	super.finish_course_move(impact)
 	if is_instance_valid(rail_grind):
 		rail_grind.finish_move(impact)
+	if is_instance_valid(lift_ticket) and not impact:
+		lift_ticket.observe_step(_lift_step_from, player.position)
 
 func pointer_down(point: Vector2, id: int):
 	if is_instance_valid(rail_grind) and not rail_grind.active.is_empty():
 		return # Free aim resumes at the mapped end, not before.
 	super.pointer_down(point, id)
+	if is_instance_valid(lift_ticket): lift_ticket.confirm_grip()
+
+func reset():
+	super.reset()
+	if is_instance_valid(lift_ticket): lift_ticket.reset_attempt()
 
 func restart():
 	if is_instance_valid(rail_grind):
@@ -118,6 +130,8 @@ func build_room():
 	build_underpass()
 	build_grind_container()
 	mark_grind_lane()
+	lift_ticket = preload("res://CraneLiftTicket.gd").new()
+	lift_ticket.build(self)
 
 # Station (channel centre X, half-width, Z). The retaining banks pinch
 # the rail approach, bend below the gantry, open in the west loading basin,

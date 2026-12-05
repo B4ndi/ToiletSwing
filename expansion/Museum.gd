@@ -1,6 +1,7 @@
 extends "res://prototypes/PrototypeCourse.gd"
 ## A fossil rotunda and a shuttered painting store. Cross the tall brass
 ## photocell on the inside line to actually move the painting out of the way.
+const HallArt := preload("res://expansion/MuseumHallPassArt.gd")
 const Ink := preload("res://expansion/PinMuseumScenery.gd")
 const Cue := preload("res://prototypes/SignatureCue.gd")
 const INK := Color("#342c3f")
@@ -41,7 +42,24 @@ const SENSOR := Vector3(18,3,-235)
 const DOOR := Vector3(15,2,-264)
 const DOOR_SIZE := Vector3(22,36,2)
 const DAYLIGHT := 3.25
+# A deliberately off-line ticket after both portrait routes meet. The public
+# transfer stays open; its original grips and the timed painting are untouched.
+const HALL_PASS := Vector3(18.0,13.2,-319.0)
+var pass_polygon := PackedVector2Array([
+	Vector2(-3.05,-3.15), Vector2(3.05,-3.15), Vector2(4.1,-2.1),
+	Vector2(4.1,-0.72), Vector2(3.52,0.0), Vector2(4.1,0.72),
+	Vector2(4.1,2.1), Vector2(3.05,3.15), Vector2(-3.05,3.15),
+	Vector2(-4.1,2.1), Vector2(-4.1,0.72), Vector2(-3.52,0.0),
+	Vector2(-4.1,-0.72), Vector2(-4.1,-2.1)])
+const STAFF_RUNG := ["StaffLibraryLadder",Vector3(-24,18,-361),Vector3(12,1.35,5.5)]
 const ROLL := Vector3(-54,7,-416)
+var hall_pass := false
+var ladder_drop := 0.0
+var ticket: Node3D
+var staff_ladder: Node3D
+var hoist_wires: MeshInstance3D
+var ladder_body: StaticBody3D
+var ladder_cue: Node
 var picture: Node3D
 var status_light: MeshInstance3D
 var shutter_cue: Node
@@ -54,7 +72,7 @@ func prototype_spec() -> Dictionary:
 	var points: Array = [Vector3(0,0.38,0)]
 	for target in TARGETS: points.append(target[1]-Vector3.UP*15.0)
 	points.append(ROLL)
-	return {"key":"museum","title":"Night Museum","hint":"Follow the fossil balcony, or swing through the gold scanner. Its painting slides aside for a few seconds.",
+	return {"key":"museum","title":"Night Museum","hint":"Gold scanner: open the painting. At Archive Crown, swing through the Hall Pass to lower a staff ladder.",
 		"reach_targets":TARGETS,"goal":ROLL,"floor_y":-19.0,"custom_ground":true,
 		"route_points":points,"route_camera":true,"route_intro":true,"sky":Color("#554e68"),"accent":GREEN,"gold":22000,"silver":29800}
 
@@ -88,6 +106,15 @@ func build_room():
 	status_light.name = "PhotocellIndicator"
 	status_light.set_meta("solid_fixture",true)
 	_museum()
+	ticket = HallArt.ticket(self,HALL_PASS,pass_polygon)
+	var rung: Node3D = box(STAFF_RUNG[1],STAFF_RUNG[2],PALE,"fixture")
+	rung.name = STAFF_RUNG[0]
+	ladder_body = rung.get_child(0)
+	ladder_body.collision_mask = 0
+	staff_ladder = rung
+	hoist_wires = HallArt.staff_ladder(self,rung,STAFF_RUNG[1])
+	ladder_cue = Cue.install(self,&"hall_pass")
+	_place_ladder(0.0)
 
 # Trigger is an actual doorway sweep, never camera proximity, a plunger ray,
 # a backwards pass, or an unrelated swing into the other wing.
@@ -95,11 +122,34 @@ func _plane_cross(a: Vector3,b: Vector3,z: float) -> Vector3:
 	if a.z < z or b.z >= z or b.z >= a.z: return Vector3.INF
 	return a.lerp(b,inverse_lerp(a.z,b.z,z))
 
+func crosses_hall_pass(a: Vector3, b: Vector3) -> bool:
+	var hit := _plane_cross(a,b,HALL_PASS.z)
+	if not hit.is_finite(): return false
+	return Geometry2D.is_point_in_polygon(Vector2(hit.x - HALL_PASS.x,hit.y - HALL_PASS.y),pass_polygon)
+
+func _place_ladder(deployed: float):
+	if not is_instance_valid(staff_ladder): return
+	staff_ladder.visible = deployed > 0.0
+	staff_ladder.position = Vector3(STAFF_RUNG[1]) + Vector3.UP * (1.0 - smoothstep(0.,1.,deployed)) * 18.2
+	var line_length:=hoist_wires.position.y - (staff_ladder.position.y+6.9)
+	hoist_wires.visible = deployed > 0.0 and line_length > 0.0
+	hoist_wires.scale.y = maxf(.001,line_length)
+	# Tucked into its case, the rung cannot answer a plunger shot. Enable
+	# the physical target only once stationary, never on top of a rider.
+	if deployed < 1.0:
+		ladder_body.collision_layer = 0
+	elif not AABB(staff_ladder.position-Vector3(7.1,1.9,3.85),Vector3(14.2,3.8,7.7)).has_point(player.position):
+		ladder_body.collision_layer = 1
+
 func _physics_process(dt: float):
 	var track := mode == "play" and not waiting_for_first_shot and not roll_secured
 	var before := player.position
 	super._physics_process(dt)
 	if not track or mode != "play" or roll_secured: return
+	if not hall_pass and crosses_hall_pass(before,player.position):
+		hall_pass = true
+		ticket.hide()
+		ladder_cue.fire()
 	var p := _plane_cross(before,player.position,SENSOR.z)
 	if p.is_finite() and absf(p.x-SENSOR.x)<=10.25 and p.y> -16.9 and p.y<20.8:
 		shutter_age = 0
@@ -111,6 +161,9 @@ func _physics_process(dt: float):
 
 func advance_swivels(dt: float):
 	super.advance_swivels(dt)
+	if hall_pass and is_instance_valid(ladder_body) and ladder_body.collision_layer == 0 and mode == "play":
+		ladder_drop = minf(1.0,ladder_drop + dt * 1.75)
+		_place_ladder(ladder_drop)
 	if mode != "play" or shutter_age < 0 or not is_instance_valid(picture): return
 	shutter_age += dt
 	# Never close a solid on top of a slow rider.
@@ -124,6 +177,10 @@ func advance_swivels(dt: float):
 
 func reset():
 	super.reset()
+	hall_pass = false
+	ladder_drop = 0.0
+	_place_ladder(0.0)
+	if is_instance_valid(ticket): ticket.show()
 	shutter_age = -1.0
 	shutter_open = 0.0
 	gallery_unsealed = false
@@ -253,7 +310,8 @@ func _whale(s,p: Vector3):
 
 # Joined rooms have different floor plans and heights. Window walls and
 # skylights put the exhibition inside a real building at chase-camera height.
-# Keep the routes and entrances free: only the portrait door is interactive.
+# Keep the routes and entrances free. The painting and staff ladder have
+# their own physical surfaces; none of this backdrop creates another.
 func _building(s):
 	var back := Color("#536773")
 	var marble := Color("#cabad0")
