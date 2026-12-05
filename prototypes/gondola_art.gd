@@ -25,7 +25,8 @@ static func decorate(game: Node3D, spec: Dictionary) -> void:
 	var goal: Vector3 = spec["goal"]
 	var bottom: float = spec["floor_y"]
 	var targets: Array = spec["reach_targets"]
-	landscape(game, art, spawn, goal, bottom)
+	var route: PackedVector3Array = spec["route_points"]
+	landscape(game, art, route, bottom)
 	var stations: Array[Vector3] = [spawn + Vector3(-8.0, 15.0, 12.5)]
 	for index in targets.size():
 		var target: Array = targets[index]
@@ -38,8 +39,13 @@ static func decorate(game: Node3D, spec: Dictionary) -> void:
 		lift_span(game, art, stations[index], stations[index + 1])
 	for index in range(1, stations.size() - 1, 2):
 		var point := stations[index]
+		var direction := stations[mini(index + 1, stations.size() - 1)] - stations[maxi(index - 1, 0)]
+		direction.y = 0.0
+		var cross := Vector3(-direction.z, 0.0, direction.x).normalized()
 		var side := -1.0 if index % 4 == 1 else 1.0
-		pylon(game, art, Vector3(side * 22.0, bottom + 3.0, point.z), point)
+		var foot := point + cross * side * 32.0
+		foot.y = bottom + 3.0
+		pylon(game, art, foot, point)
 	base_station(game, art, spawn)
 	arrival_station(game, art, goal, bottom)
 	# Child _ready builds the Environment before generating course geometry. The
@@ -49,7 +55,7 @@ static func decorate(game: Node3D, spec: Dictionary) -> void:
 			var env: Environment = child.environment
 			env.background_color = Color("#a8cfe1")
 			env.ambient_light_color = Color("#d6eaf2")
-			env.ambient_light_energy = 0.43
+			env.ambient_light_energy = 0.30
 			env.fog_enabled = true
 			env.fog_light_color = Color("#becfe1")
 			env.fog_density = 0.00105
@@ -93,7 +99,7 @@ static func cabin(game: Node3D, parent: Node3D, target: Vector3, size: Vector3, 
 	cube(game, model, Vector3(0, ledge_y + 0.40, 0), Vector3(width + 0.40, 0.8, depth + 0.36), SLATE)
 	cube(game, model, Vector3(0, ledge_y + 2.3, 0), Vector3(width, 3.3, depth), shade)
 	cube(game, model, Vector3(0, ledge_y + 4.16, 0), Vector3(width + 0.28, 0.52, depth + 0.27), CREAM)
-	for side in [-1.0, 1.0]:
+	for side: float in [-1.0, 1.0]:
 		cube(game, model, Vector3(0, ledge_y + 2.60, side * (depth * 0.5 + 0.022)), Vector3(width * 0.84, 1.84, 0.05), GLASS)
 		cube(game, model, Vector3(0, ledge_y + 3.2, side * (depth * 0.5 + 0.058)), Vector3(width * 0.79, 0.24, 0.025), WINDOW_BLUE)
 		cube(game, model, Vector3(side * (width * 0.5 + 0.025), ledge_y + 2.57, 0), Vector3(0.055, 1.88, depth * 0.78), WINDOW_BLUE)
@@ -108,7 +114,7 @@ static func cabin(game: Node3D, parent: Node3D, target: Vector3, size: Vector3, 
 		cube(game, model, Vector3(0, ledge_y + 1.05, front + 0.035), Vector3(width * 0.78, 0.74, 0.12), SLATE)
 		lettering(model, Vector3(0, ledge_y + 1.05, front + 0.115), "EXPRESS", 0.011)
 		var light := CREAM.lightened(0.14)
-		for side in [-1.0, 1.0]:
+		for side: float in [-1.0, 1.0]:
 			cube(game, model, Vector3(side * width * 0.44, ledge_y + 0.4, front + 0.13), Vector3(.39, .43, .13), light)
 	cube(game, model, Vector3(0, CABLE_Y - 0.35, 0), Vector3(2.2, 0.50, 1.15), SLATE)
 	cube(game, model, Vector3(0, CABLE_Y + 0.06, 0), Vector3(2.6, 0.31, 1.45), STEEL)
@@ -116,7 +122,7 @@ static func cabin(game: Node3D, parent: Node3D, target: Vector3, size: Vector3, 
 static func lift_span(game: Node3D, parent: Node3D, begin: Vector3, end: Vector3) -> void:
 	# A modest continuous sag sells the sense of real weight between cabins.
 	var sag := minf(begin.distance_to(end) * 0.045, 2.9)
-	for side in [-1.0, 1.0]:
+	for side: float in [-1.0, 1.0]:
 		var offset := Vector3(side * 0.53, 0, 0)
 		var previous := begin + offset
 		for i in range(1, 6):
@@ -134,48 +140,94 @@ static func pylon(game: Node3D, parent: Node3D, foot: Vector3, top: Vector3) -> 
 	cube(game, parent, foot, Vector3(3.10, 0.88, 2.80), STONE)
 	cube(game, parent, top + Vector3.UP * 0.58, Vector3(3.1, 0.4, 2.7), ORANGE)
 
-static func landscape(game: Node3D, parent: Node3D, spawn: Vector3, goal: Vector3, low: float) -> void:
-	var start_z := spawn.z + 32.0
-	var far_z := goal.z - 84.0
+# The entire valley is built from the gameplay route, not world-aligned
+# walls. Organic widths and staggered mountain heights make the three turns
+# feel like different regions while keeping every piece render-only.
+static func landscape(game: Node3D, parent: Node3D, route: PackedVector3Array, low: float) -> void:
 	var snow := SurfaceTool.new()
 	var rocks := SurfaceTool.new()
-	var distant := SurfaceTool.new()
+	var ice := SurfaceTool.new()
+	var basin := SurfaceTool.new()
+	var backcountry := SurfaceTool.new()
 	var grove: Array[Vector4] = []
-	snow.begin(Mesh.PRIMITIVE_TRIANGLES)
-	rocks.begin(Mesh.PRIMITIVE_TRIANGLES)
-	distant.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for side in [-1.0, 1.0]:
-		for i in range(24):
-			var z0 := lerpf(start_z, far_z, float(i) / 24.0)
-			var z1 := lerpf(start_z, far_z, float(i + 1) / 24.0)
-			var inner0 := slope_point(side, 0, z0, low)
-			var inner1 := slope_point(side, 0, z1, low)
-			var mid0 := slope_point(side, 1, z0, low)
-			var mid1 := slope_point(side, 1, z1, low)
-			var rim0 := slope_point(side, 2, z0, low)
-			var rim1 := slope_point(side, 2, z1, low)
-			var sky0 := slope_point(side, 3, z0, low)
-			var sky1 := slope_point(side, 3, z1, low)
-			quad(snow, inner0, inner1, mid1, mid0, side > 0)
-			quad(rocks if i % 4 == 1 else snow, mid0, mid1, rim1, rim0, side > 0)
-			quad(distant, rim0, rim1, sky1, sky0, side > 0)
-			if i < 22:
-				var tree_mid := mid0.lerp(inner0, 0.2 + absf(sin(float(i) * 7.7 + side)) * 0.36)
-				tree_mid.z -= 1.65
-				grove.append(Vector4(tree_mid.x, tree_mid.y, tree_mid.z, 0.78 + absf(cos(float(i) * 1.89 + side)) * 0.91))
-				if i % 2 == 0:
-					var tree_back := mid0.lerp(rim0, 0.20)
-					grove.append(Vector4(tree_back.x, tree_back.y, tree_back.z, 0.99 + absf(sin(float(i) * 3.21)) * 0.67))
-	forest(game, parent, grove)
+	for surf: SurfaceTool in [snow, rocks, ice, basin, backcountry]:
+		surf.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var prev: Array = []
+	var prior_outer: Array = []
+	var samples := 80
+	for i in range(samples + 1):
+		var t := lerpf(-0.11, 1.11, float(i) / float(samples))
+		var center := sample_route(route, t)
+		var before := sample_route(route, t - 0.01)
+		var after := sample_route(route, t + 0.01)
+		var tangent := after - before
+		tangent.y = 0.0
+		var normal := Vector3(-tangent.z, 0, tangent.x).normalized()
+		var edges: Array = []
+		for side: float in [-1.0, 1.0]:
+			var phase := t * TAU * 2.15 + side * 1.73
+			var wobble := sin(phase) * 6.0 + sin(phase * 2.15 + 0.9) * 2.6
+			var inner := 34.0 + wobble
+			var middle := 65.0 + wobble * 1.3
+			var outer := 118.0 + wobble * 1.75
+			# A low valley floor never clips the active swinging lane.
+			var inner_pt := center + normal * side * inner
+			inner_pt.y = low - 0.32
+			var mid_pt := center + normal * side * middle
+			mid_pt.y = low + 19.0 + sin(phase * 0.7) * 5.0
+			var rim_pt := center + normal * side * outer
+			rim_pt.y = low + 65.0 + sin(phase * 1.35) * 18.0 + t * 16.0
+			edges.append([inner_pt, mid_pt, rim_pt])
+			if i % 4 == 0 and i < samples - 5:
+				var tree := inner_pt.lerp(mid_pt, 0.31 + 0.2 * absf(sin(phase * 4.0)))
+				grove.append(Vector4(tree.x, tree.y, tree.z, 0.7 + absf(sin(phase * 2.4)) * 0.6))
+		var far_left := center - normal * (270.0 + sin(t * 9.0) * 25.0)
+		var far_right := center + normal * (270.0 + cos(t * 8.0) * 25.0)
+		far_left.y = low - 19.0
+		far_right.y = low - 19.0
+		if i > 0:
+			quad(backcountry, prior_outer[0], prior_outer[1], far_right, far_left, false)
+			quad(basin, prev[0][0], prev[1][0], edges[1][0], edges[0][0], false)
+			for j in 2:
+				quad(snow, prev[j][0], edges[j][0], edges[j][1], prev[j][1], j == 1)
+				quad(rocks if (i / 9 + j) % 3 == 0 else ice, prev[j][1], edges[j][1], edges[j][2], prev[j][2], j == 1)
+		prev = edges
+		prior_outer = [far_left, far_right]
+	finish_mesh(parent, backcountry, RIDGE.darkened(0.1))
+	finish_mesh(parent, basin, SNOW.darkened(0.12))
 	finish_mesh(parent, snow, SNOW)
 	finish_mesh(parent, rocks, STONE)
-	finish_mesh(parent, distant, ICE)
-	# Distant, staggered silhouettes give the altitude a horizon, not a box.
-	for i in range(7):
-		var x := -165.0 + float(i) * 54.0
-		var z := far_z - 28.0 - float(i % 3) * 25.0
-		var h := 57.0 + absf(sin(float(i) * 4.6)) * 72.0
-		mountain(parent, Vector3(x, low - 7.0, z), h, i)
+	finish_mesh(parent, ice, ICE)
+	forest(game, parent, grove)
+	# Peaks lie outside the swinging corridor, follow each bend, and provide
+	# distinct memorable landmarks rather than a single square mountain wall.
+	for item: Array in [
+		[0.17, -1.0, 165.0, 113.0], [0.32, 1.0, 173.0, 154.0],
+		[0.53, -1.0, 180.0, 126.0], [0.70, 1.0, 170.0, 172.0],
+		[0.90, -1.0, 175.0, 134.0], [1.0, 1.0, 190.0, 150.0]
+	]:
+		var t: float = item[0]
+		var center := sample_route(route, t)
+		var a := sample_route(route, maxf(0.0, t - 0.015))
+		var b := sample_route(route, minf(1.0, t + 0.015))
+		var direction := b - a
+		direction.y = 0
+		var normal := Vector3(-direction.z, 0, direction.x).normalized()
+		var base := center + normal * float(item[1]) * float(item[2])
+		base.y = low - 17.0
+		mountain(parent, base, float(item[3]), int(t * 100))
+
+static func sample_route(route: PackedVector3Array, t: float) -> Vector3:
+	var scaled := t * float(route.size() - 1)
+	if scaled < 0.0: return route[0] + (route[1] - route[0]) * scaled
+	if scaled > route.size() - 1:
+		return route[-1] + (route[-1] - route[-2]) * (scaled - float(route.size() - 1))
+	var i := mini(int(floor(scaled)), route.size() - 2)
+	var a := route[maxi(0, i - 1)]
+	var b := route[i]
+	var c := route[i + 1]
+	var d := route[mini(route.size() - 1, i + 2)]
+	return b.cubic_interpolate(c, a, d, scaled - float(i))
 
 static func mountain(parent: Node3D, base: Vector3, height: float, seed: int) -> void:
 	var stone := SurfaceTool.new()
@@ -217,7 +269,7 @@ static func finish_mesh(parent: Node3D, surface: SurfaceTool, shade: Color) -> v
 	var render := MeshInstance3D.new()
 	render.mesh = surface.commit()
 	var material := StandardMaterial3D.new()
-	material.albedo_color = shade
+	material.albedo_color = shade.darkened(0.32)
 	material.roughness = 0.95
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	render.material_override = material
@@ -265,7 +317,7 @@ static func base_station(game: Node3D, parent: Node3D, spawn: Vector3) -> void:
 
 static func arrival_station(game: Node3D, parent: Node3D, goal: Vector3, low: float) -> void:
 	var pos := goal + Vector3(0.0, 0.0, -9.0)
-	for side in [-1.0, 1.0]:
+	for side: float in [-1.0, 1.0]:
 		var front := pos + Vector3(side * 8.3, -7.0, 4.4)
 		var rear := pos + Vector3(side * 8.3, -7.0, -3.0)
 		var ground := Vector3(rear.x + side * 3.2, low + 0.25, rear.z - 4.5)
@@ -275,7 +327,7 @@ static func arrival_station(game: Node3D, parent: Node3D, goal: Vector3, low: fl
 		beam(game, parent, pos + Vector3(side * 3.35, 3.5, -2.9), pos + Vector3(side * 1.5, 12.9, -2.8), 0.65, STEEL)
 	cube(game, parent, pos + Vector3(0, 12.78, -2.8), Vector3(3.5, 0.53, 2), SLATE)
 	cube(game, parent, pos + Vector3(0, -7.6, 0), Vector3(21.0, 6.7, 11.0), STONE)
-	for side in [-1.0, 1.0]:
+	for side: float in [-1.0, 1.0]:
 		cube(game, parent, pos + Vector3(side * 8.3, -0.26, 0), Vector3(4.6, 8.2, 10.0), WOOD)
 		cube(game, parent, pos + Vector3(side * 8.3, 0.76, 5.10), Vector3(3.6, 2.73, 0.22), GLASS)
 		beam(game, parent, pos + Vector3(side * 7.5, -10.0, 3.7), pos + Vector3(side * 7.5, -2.9, 7.5), 0.5, STEEL)
@@ -292,7 +344,7 @@ static func arrival_station(game: Node3D, parent: Node3D, goal: Vector3, low: fl
 	banner.rotation.y = 0.12
 
 static func roof(game: Node3D, parent: Node3D, center: Vector3, width: float, depth: float) -> void:
-	for side in [-1.0, 1.0]:
+	for side: float in [-1.0, 1.0]:
 		var roof_slab := cube(game, parent, center + Vector3(side * width * 0.25, 1.10, 0), Vector3(width * 0.55, 0.43, depth), SLATE)
 		roof_slab.rotation.z = -side * 0.20
 		var snow_slab := cube(game, parent, roof_slab.position + Vector3.UP * 0.27, Vector3(width * 0.55, 0.20, depth + 0.14), SNOW)

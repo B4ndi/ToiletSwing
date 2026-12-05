@@ -89,8 +89,7 @@ func _ready():
 	if career.load(CAREER) == OK:
 		cleared_courses = CourseProgression.cleared_courses(career)
 		wallet = maxi(0, career.get_value("player", "coins", career.get_value("player", "cash", 0)))
-		best_ms = maxi(0, career.get_value(level_key(), "best_ms", 0))
-		best_attempt = clampf(career.get_value(level_key(), "best_attempt", 0.0), 0.0, LENGTH)
+		read_course_record(career)
 		pearls = maxi(0, career.get_value("player","pearls", 1 if not cleared_courses.is_empty() else 0))
 		owned_colours = career.get_value("player","colours",owned_colours)
 		equipped = career.get_value("player","equipped","Original")
@@ -320,6 +319,14 @@ func choose_toilet_skin(key: String):
 			owned_toilet_skins.erase(key)
 	menu.show_page("Skins")
 
+func read_course_record(data: ConfigFile) -> void:
+	best_ms = maxi(0, data.get_value(level_key(), "best_ms", 0))
+	best_attempt = clampf(data.get_value(level_key(), "best_attempt", 0.0), 0.0, LENGTH)
+
+func write_course_record(data: ConfigFile) -> void:
+	data.set_value(level_key(), "best_ms", best_ms)
+	data.set_value(level_key(), "best_attempt", best_attempt)
+
 func save_career() -> bool:
 	var data := ConfigFile.new()
 	data.load(CAREER)
@@ -331,8 +338,7 @@ func save_career() -> bool:
 	data.set_value("player", "trails_enabled", trails_enabled)
 	data.set_value("player", "toilet_skins", owned_toilet_skins)
 	data.set_value("store","delivered",transactions)
-	data.set_value(level_key(),"best_ms",best_ms)
-	data.set_value(level_key(),"best_attempt",best_attempt)
+	write_course_record(data)
 	return data.save(CAREER + ".tmp") == OK and DirAccess.rename_absolute(CAREER + ".tmp",CAREER) == OK
 
 
@@ -667,9 +673,9 @@ func collect_roll():
 	var ms := maxi(1, roundi(race_seconds * 1000))
 	earned_stars = stars_for_time(ms)
 	var previous_best := best_ms
-	first_bonus = best_ms == 0
+	first_bonus = not cleared_courses.has(level_key())
 	if first_bonus: pearls += 1
-	best_ms = ms if first_bonus else mini(best_ms, ms)
+	best_ms = ms if best_ms == 0 else mini(best_ms, ms)
 	wallet += PAYOUT[earned_stars]
 	reward_saved = save_career()
 	if reward_saved:

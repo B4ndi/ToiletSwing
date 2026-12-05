@@ -62,33 +62,97 @@ void sky() {
 
 static func decorate(game: Node3D, spec: Dictionary) -> void:
 	var stage := Node3D.new()
-	stage.name = "Orbital Station Scenery"
+	stage.name = "Curved Orbital Station"
 	game.add_child(stage)
 	_install_sky(game)
 	var hits: Array = spec.get("reach_targets", [])
-	var goal: Vector3 = spec.get("goal", Vector3(0, 12, -288))
-	if hits.size() < 6:
-		return
-	var first: Vector3 = hits[0][1]
-	var stage_two: Vector3 = hits[1][1]
-	var front: Vector3 = hits[2][1]
-	var solar: Vector3 = hits[3][1]
-	var return_spar: Vector3 = hits[4][1]
-	var terminal: Vector3 = hits[5][1]
-	_habitat(game, stage, 12.0, front.z - 4.0, false)
-	_airlock(game, stage, Vector3(0, 14, front.z - 3.5), 29.5, false)
-	_lattice(game, stage, first, Vector3(hits[0][2]))
-	_lattice(game, stage, stage_two, Vector3(hits[1][2]))
-	var front_size := Vector3(hits[2][2])
-	var solar_size := Vector3(hits[3][2])
-	_lattice(game, stage, front, front_size)
-	_target_sign(game, stage, front, front_size, "RELEASE ON RISE", AMBER)
-	_solar_wing(game, stage, solar, solar_size)
-	_target_sign(game, stage, solar, solar_size, "RECATCH HERE", SAFE)
-	_service_pod(game, stage, return_spar, Vector3(hits[4][2]))
-	_habitat(game, stage, terminal.z + 8.0, goal.z - 19.0, true)
-	_lattice(game, stage, terminal, Vector3(hits[5][2]))
-	_airlock(game, stage, goal + Vector3(0, 5.4, -9.3), 12.4, true)
+	if hits.size() < 15: return
+	var goal: Vector3 = spec.get("goal", Vector3(-32, 12, -548))
+
+	# The playable orbit hugs the OUTSIDE of two round station modules. Their
+	# mass hangs above the rider, leaving all lower sightlines and grips clear.
+	_drum(game, stage, Vector3(-29, 55, -164), 34, 31, false)
+	_drum(game, stage, Vector3(23, 56, -387), 35, 32, true)
+
+	# Every spar branches from an overhead service spine: it supports the
+	# existing collision targets visually but introduces no new hitboxes.
+	for i: int in range(hits.size()):
+		var anchor: Vector3 = hits[i][1]
+		var size: Vector3 = hits[i][2]
+		var inside := Vector3(-29, 58, -164) if i < 7 else Vector3(23, 60, -387)
+		if i >= 13: inside = Vector3(-4, 50, -516)
+		_anchor_bracket(game, stage, anchor, size, inside, i)
+
+	# Twin spines run high above the grips and stop at the exposed crossing.
+	# There is intentionally no structure spanning the missing 59 m bay.
+	for i: int in range(hits.size() - 1):
+		if i == 6: continue
+		var pa: Vector3 = hits[i][1] + Vector3(0, 11.5, 0)
+		var pb: Vector3 = hits[i + 1][1] + Vector3(0, 11.5, 0)
+		_beam(game, stage, pa, pb, 1.3, STEEL)
+		_beam(game, stage, pa + Vector3(0, 1.1, 0), pb + Vector3(0, 1.1, 0), 0.20, SAFE, true)
+
+	# Broken truss ends and the next illuminated solar wing identify the long
+	# release without an arrow covering the real grab surface.
+	var last: Vector3 = hits[6][1]
+	var solar: Vector3 = hits[7][1]
+	_target_sign(game, stage, last, hits[6][2], "OPEN BAY", AMBER)
+	_solar_wing(game, stage, solar, hits[7][2])
+	_target_sign(game, stage, solar, hits[7][2], "SOLAR ARRAY", SAFE)
+	_broken_end(game, stage, last + Vector3(0, 11.5, 0), solar.direction_to(last))
+	_broken_end(game, stage, solar + Vector3(0, 11.5, 0), last.direction_to(solar))
+
+	# A warm, ringed destination is visible over the final approach.
+	_airlock(game, stage, goal + Vector3(0, 5.4, -10.0), 12.4, true)
+	_beam(game, stage, hits[14][1] + Vector3(0,11.5,0), goal + Vector3(0,21,-10), 1.4, STEEL)
+
+static func _drum(game: Node3D, stage: Node3D, center: Vector3, radius: float, height: float, comms: bool) -> void:
+	var hull := CylinderMesh.new()
+	hull.top_radius = radius * 0.93
+	hull.bottom_radius = radius
+	hull.height = height
+	hull.radial_segments = 24
+	var shape: MeshInstance3D = game.call("part", stage, center, hull, HULL)
+	shape.name = "Communications Crown" if comms else "Survey Drum"
+	# Broad separated layers make the module read as a station, not a block.
+	for offset: float in [-height*0.48, height*0.48]:
+		var band := CylinderMesh.new()
+		band.top_radius = radius * 1.018
+		band.bottom_radius = radius * 1.018
+		band.height = 2.0
+		band.radial_segments = 24
+		game.call("part", stage, center + Vector3.UP * offset, band, PANEL)
+	for i: int in range(24):
+		var angle := TAU * i / 24.0
+		var radial := Vector3(cos(angle), 0, sin(angle))
+		var column := center + radial * (radius + 0.5)
+		_beam(game, stage, column + Vector3.UP * (-height*0.38), column + Vector3.UP * (height*0.38), 0.9, STEEL)
+		if i % 2 == 0:
+			var strip := column + Vector3.UP * 1.0
+			_beam(game, stage, strip + Vector3.DOWN * 3.5, strip + Vector3.UP * 3.5, 0.65, AMBER if comms else SAFE, true)
+	if comms:
+		# Three antenna prongs make the second turn unmistakable at a glance.
+		for i: int in range(3):
+			var angle := TAU*i/3.0
+			var foot := center + Vector3(cos(angle)*radius*0.62, height*0.5, sin(angle)*radius*0.62)
+			_beam(game, stage, foot, foot + Vector3.UP*20, 1.2, IVORY)
+			_beam(game, stage, foot + Vector3.UP*18, foot + Vector3.UP*20.0, 2.0, AMBER, true)
+
+static func _anchor_bracket(game: Node3D, stage: Node3D, anchor: Vector3, size: Vector3, hub: Vector3, index: int) -> void:
+	var above := anchor + Vector3.UP * 11.5
+	var support := anchor + Vector3.UP * (size.y * 0.5 + 0.6)
+	_beam(game, stage, support, above, 1.3, PANEL)
+	var toward := (hub - above).normalized()
+	_beam(game, stage, above, above + toward * maxf(8.0, above.distance_to(hub) - (32.0 if index < 13 else 15.0)), 1.0, STEEL)
+	# Small uplights above the grip distinguish route from station cladding.
+	_panel(game, stage, anchor + Vector3(0, size.y*0.5 + 0.35, 0), Vector3(size.x*0.65, 0.16, 0.20), SAFE, true)
+
+static func _broken_end(game: Node3D, stage: Node3D, at: Vector3, direction: Vector3) -> void:
+	var horizontal := Vector3(direction.x, 0, direction.z).normalized()
+	for side in [-1.0, 1.0]:
+		var right := Vector3(-horizontal.z, 0, horizontal.x)
+		var start: Vector3 = at + right * side * 2.0
+		_beam(game, stage, start, start + horizontal * (7.0 if side < 0 else 4.5) + Vector3.UP * side, 0.8, AMBER, true)
 
 static func _install_sky(game: Node3D) -> void:
 	for node in game.get_children():

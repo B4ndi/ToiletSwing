@@ -12,36 +12,194 @@ const TEAL := Color("#486c71")
 
 static func decorate(game: Node3D, spec: Dictionary) -> void:
 	var art := Node3D.new()
-	art.name = "Clocktower scenery"
+	art.name = "Clockworks and hillside town"
 	game.add_child(art)
-	var goal: Vector3 = spec.get("goal", Vector3(0, 10, -170))
-	var ground: float = spec.get("floor_y", -18)
+	var goal: Vector3 = spec.get("goal", Vector3(-16, 9, -210))
+	var ground: float = spec.get("floor_y", -17.0)
+	var drum: Vector3 = spec.get("clock_drum", Vector3(49, 1, -193))
+	var radius: float = spec.get("clock_drum_radius", 29.0)
 	var catches: Array = spec.get("reach_targets", [])
-	var start: Vector3 = spec.get("spawn", Vector3.ZERO)
-	# A longitudinal belfry only beyond the route edges, so it cannot imply
-	# that a real swing can hit an unphysical wall or a ghost rail.
-	var rim := 25.0
-	var peak := 25.0
-	for item: Array in catches:
-		var p: Vector3 = item[1]
-		var bounds: Vector3 = item[2]
-		rim = maxf(rim, absf(p.x) + bounds.x * 0.5 + 12.0)
-		peak = maxf(peak, p.y)
+	_town_terrain(art, ground)
+	_courtyard_walk(art, spec.get("route_points", []), ground)
+	# Distinct approaches: smaller workshop gears, a monumental 3-sided dial,
+	# then an open copper belfry, not rows of distant repeated towers.
+	_workshop(game, art, ground)
+	_drum_dressing(game, art, drum, radius, ground)
 	for i in range(catches.size()):
-		var record: Array = catches[i]
-		var name := String(record[0]).to_lower()
-		var at: Vector3 = record[1]
-		var size: Vector3 = record[2]
-		if not ("pendulum" in name or "moving" in name):
-			_catch_support(game, art, at, size, ground, rim, i)
-	if spec.has("pendulum_pivot"):
-		var bearing: Vector3 = spec["pendulum_pivot"]
-		_pendulum(game, art, bearing, ground, rim)
-	_belfry(game, art, Vector3(-rim, ground, lerpf(start.z, goal.z, 0.45)), peak + 6.0, 1.0)
-	_belfry(game, art, Vector3(rim, ground, lerpf(start.z, goal.z, 0.72)), peak + 3.5, -1.0)
-	_end_clock(game, art, goal, ground, peak)
-	_roofs(game, art, ground, rim, goal.z)
+		var rec: Array = catches[i]
+		var p: Vector3 = rec[1]
+		var size: Vector3 = rec[2]
+		if i < 4:
+			_workshop_grip(game, art, p, size, i)
+		else:
+			_drum_grip(game, art, p, size, drum, radius, i)
+	_belfry_atop(game, art, drum, radius, ground)
+	_end_clock(game, art, goal, ground, 40.0)
+	_finish_side(game, art, goal, ground)
+	_surrounding_town(game, art, drum, ground)
 	_batched_stone(art)
+
+# Render-only rolling terrain follows the asymmetric town site, not a
+# rectangular floor. Breakage remains controlled by the game's fall limit.
+static func _town_terrain(parent: Node3D, ground: float) -> void:
+	var terrain := SurfaceTool.new()
+	terrain.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var c := Vector3(22, ground - 0.30, -125)
+	var outline := PackedVector3Array([
+		Vector3(-142,ground-4,55),Vector3(-167,ground-3,-8),Vector3(-153,ground-4,-74),
+		Vector3(-170,ground-5,-151),Vector3(-125,ground-4,-231),Vector3(-64,ground-3,-278),
+		Vector3(8,ground-4,-300),Vector3(105,ground-5,-304),Vector3(183,ground-4,-265),
+		Vector3(221,ground-3,-190),Vector3(214,ground-3,-119),Vector3(171,ground-4,-54),
+		Vector3(118,ground-4,16),Vector3(35,ground-5,48),Vector3(-50,ground-5,38)])
+	for i in range(outline.size()):
+		terrain.add_vertex(c)
+		terrain.add_vertex(outline[i])
+		terrain.add_vertex(outline[(i + 1) % outline.size()])
+	terrain.generate_normals()
+	var m := MeshInstance3D.new()
+	m.name = "Low irregular town hillside"
+	m.mesh = terrain.commit()
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color("#6d6664")
+	material.roughness = 1.0
+	m.material_override = material
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.set_meta("solid_fixture", true)
+	parent.add_child(m)
+
+static func _courtyard_walk(parent: Node3D, points: Array, ground: float) -> void:
+	# Render-only cobbled strip tracks the actual bent path and helps the
+	# player see the curve around the clock without suggesting a grabbable rail.
+	if points.size() < 2: return
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(points.size() - 1):
+		var a: Vector3 = points[i]
+		var b: Vector3 = points[i+1]
+		a.y = ground - 0.05
+		b.y = ground - 0.05
+		var direction := Vector3(b.x-a.x,0,b.z-a.z).normalized()
+		var side := Vector3(-direction.z,0,direction.x)
+		var w0 := 7.0 + 1.4*sin(float(i)*1.3)
+		var w1 := 7.0 + 1.4*sin(float(i+1)*1.3)
+		var v := [a-side*w0,a+side*w0,b+side*w1,b-side*w1]
+		for n: int in [0,1,2,0,2,3,0,2,1,0,3,2]:
+			st.add_vertex(v[n])
+	st.generate_normals()
+	var mesh := MeshInstance3D.new()
+	mesh.name = "Winding town square paving"
+	mesh.mesh = st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("#87746e")
+	mat.roughness = 1.0
+	mesh.material_override = mat
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mesh.set_meta("solid_fixture", true)
+	parent.add_child(mesh)
+
+static func _finish_side(game: Node3D, parent: Node3D, goal: Vector3, ground: float) -> void:
+	# Seen from the rider's eastward approach: label the side of the clock
+	# house, not just the front facing away from the final turn.
+	var side_x := goal.x + 12.6
+	var z := goal.z - 21.8
+	_dial(game,parent,Vector3(side_x, goal.y+11.4, z),5.2,PI/2,true,0.3)
+	for dz: float in [-5.0,5.0]:
+		_box(game,parent,Vector3(side_x+0.15,goal.y+1.0,z+dz),Vector3(0.18,6.0,1.5),EDGE)
+		_box(game,parent,Vector3(side_x+0.23,goal.y+1.0,z+dz),Vector3(0.20,2.0,0.8),LIT.darkened(0.15))
+
+static func _workshop(game: Node3D, parent: Node3D, ground: float) -> void:
+	# The open timber gantry tells players this is an outdoor clockworks,
+	# while framing both the moving weight and its steady alternative.
+	for x: float in [-22, 22]:
+		_beam(game,parent,Vector3(x,ground,-76),Vector3(x,43,-76),1.7,BRICK)
+		_beam(game,parent,Vector3(x,38,-76),Vector3(0,38,-76),1.0,BASE)
+		_beam(game,parent,Vector3(x,36,-76),Vector3(x*0.66,42,-76),0.65,GOLD)
+	_gear(game,parent,Vector3(0,43,-81),5.0,0.0,0.05,GOLD)
+	_gear(game,parent,Vector3(-7.5,41,-81.5),3.5,0.0,0.18,TEAL)
+	_cylinder(game,parent,Vector3(0,40,-82),0.9,3.6,BASE,12)
+	_label_3d(parent, Vector3(0,46,-81.5), "CLOCKWORKS", 0.035, CLOCK)
+
+static func _workshop_grip(game: Node3D, parent: Node3D, p: Vector3, size: Vector3, i: int) -> void:
+	# Brackets attach at the side/top, never across the swingable underside.
+	var side := -1.0 if p.x < 0 else 1.0
+	var wall_x := p.x + side*(size.x*0.5+4.0)
+	var top := p.y + size.y*0.5
+	_beam(game,parent,Vector3(wall_x,top+6,p.z),Vector3(p.x+side*size.x*0.48,top+0.5,p.z),0.6,GOLD)
+	_beam(game,parent,Vector3(wall_x,top+6,p.z),Vector3(wall_x,top-5,p.z),0.7,BRICK)
+
+static func _drum_grip(game: Node3D, parent: Node3D, p: Vector3, size: Vector3, drum: Vector3, radius: float, i: int) -> void:
+	var radial := Vector3(p.x-drum.x,0,p.z-drum.z).normalized()
+	var wall := Vector3(drum.x, p.y + 3.6, drum.z) + radial*(radius-0.5)
+	var edge := Vector3(p.x,p.y+size.y*0.5+0.7,p.z) - radial*(minf(size.x,size.z)*0.35)
+	_beam(game,parent,wall,edge,0.55,BASE)
+	_beam(game,parent,wall+Vector3.UP*3.6,edge,0.35,GOLD)
+
+static func _drum_dressing(game: Node3D, parent: Node3D, c: Vector3, radius: float, ground: float) -> void:
+	var top := 40.0
+	# Layered vertical stone collars give a readable rounded tower silhouette.
+	for y: float in [ground+2.0, -2.0, 14.0, 28.0, top-0.35]:
+		_cylinder(game,parent,Vector3(c.x,y,c.z),radius+0.55,0.50,STONE,24,false)
+	for i in range(12):
+		var theta := TAU*float(i)/12.0
+		var radial := Vector3(sin(theta),0,cos(theta))
+		var column := _box(game,parent,Vector3(c.x,1,c.z)+radial*(radius+0.08),Vector3(1.5,76.0,0.75),BRICK.darkened(0.12))
+		column.rotation.y = theta
+	# Three faces catch the eye in sequence as the player rounds the drum.
+	_dial(game,parent,Vector3(c.x,20,c.z+radius+0.68),10.2,0.0,true,-0.24)
+	_dial(game,parent,Vector3(c.x+radius+0.68,20,c.z),10.2,PI*0.5,true,0.24)
+	_dial(game,parent,Vector3(c.x,20,c.z-radius-0.68),10.2,PI,true,0.65)
+	_cylinder(game,parent,Vector3(c.x,top+1.0,c.z),radius+1.2,1.8,EDGE,24,false)
+	_cylinder(game,parent,Vector3(c.x,top+3.2,c.z),radius-1.0,3.1,TEAL,24,false,radius-6.0)
+
+static func _belfry_atop(game: Node3D, parent: Node3D, c: Vector3, radius: float, ground: float) -> void:
+	var center := Vector3(c.x,44.5,c.z)
+	for i in range(8):
+		var theta := float(i)*TAU/8.0
+		var radial := Vector3(sin(theta),0,cos(theta))
+		var foot := center+radial*10.0
+		_box(game,parent,foot+Vector3.UP*8.0,Vector3(1.8,16,1.8),STONE)
+		_beam(game,parent,foot+Vector3.UP*15.2,center+Vector3.UP*15.2,0.8,BASE)
+	_cylinder(game,parent,center+Vector3.UP*21.0,14.5,10.5,TEAL,8,false,0.4)
+	_cylinder(game,parent,center+Vector3.UP*8.4,3.5,6.5,GOLD,16,false,1.5)
+	_cylinder(game,parent,center+Vector3.UP*5.2,3.9,0.65,LIT,16,false,3.5)
+	_beam(game,parent,center+Vector3.UP*24.0,center+Vector3.UP*30.0,0.32,GOLD)
+
+static func _label_3d(parent: Node3D, pos: Vector3, words: String, pixel: float, colour: Color) -> void:
+	var title := Label3D.new()
+	title.text = words
+	title.font_size = 60
+	title.pixel_size = pixel
+	title.modulate = colour
+	title.outline_size = 6
+	title.outline_modulate = SHADOW
+	title.position = pos
+	parent.add_child(title)
+
+static func _surrounding_town(game: Node3D, parent: Node3D, drum: Vector3, ground: float) -> void:
+	# Silhouette clusters follow the edges of the meandering hillside, staggered
+	# by height and depth. Kept far from the real catches and their sightlines.
+	var houses := [
+		Vector3(-82,0,2),Vector3(-110,0,-28),Vector3(-96,0,-65),Vector3(-119,0,-110),
+		Vector3(-94,0,-150),Vector3(-109,0,-202),Vector3(-85,0,-251),
+		Vector3(-49,0,-272),Vector3(-7,0,-278),Vector3(32,0,-290),
+		Vector3(90,0,-284),Vector3(135,0,-277),Vector3(167,0,-244),
+		Vector3(180,0,-202),Vector3(178,0,-150),Vector3(154,0,-96),
+		Vector3(125,0,-45),Vector3(88,0,-10),Vector3(49,0,6)]
+	for i in range(houses.size()):
+		var h: Vector3 = houses[i]
+		var rise := 8.0 + float((i*7)%11)*0.92
+		var width := 9.5 + float(i%3)*1.2
+		var depth := 9.5 + float((i+1)%3)
+		var x := h.x
+		var z := h.z
+		_box(game,parent,Vector3(x,ground+rise*0.5,z),Vector3(width,rise,depth),
+			BRICK.darkened(0.04*float(i%4)))
+		var roof := _cylinder(game,parent,Vector3(x,ground+rise+2,z),width*0.72,4.2,
+			[TEAL,GROUND_TRIM,BASE][i%3],4,false,0.4)
+		roof.rotation.y = PI/4
+		for dx: float in [-2.5,2.5]:
+			_box(game,parent,Vector3(x+dx,ground+rise*0.65,z+depth*0.5+0.06),
+				Vector3(1.6,2.2,0.12),LIT.darkened(0.23))
 
 static func _box(game: Node3D, parent: Node3D, at: Vector3, size: Vector3, shade: Color) -> Node3D:
 	var piece: MeshInstance3D = game.box(at, size, shade, "", parent)

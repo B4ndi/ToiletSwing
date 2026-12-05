@@ -129,5 +129,22 @@ func run():
 	await load_home(3)
 	game = current_scene
 	if not check(game.best_ms == 19500 and game.launch_level(), "Previously cleared Cruise was not replayable"): return
-	print("PASS all ten persisted progression states, denied bypass, final cap, and sparse legacy save")
+	# Prior tester clears retain access but their short prototype times should
+	# not beat a new record on an expanded course or earn a second first-clear bonus.
+	legacy.set_value("festival", "best_ms", 7100)
+	legacy.save(CAREER)
+	await load_home(5)
+	game = current_scene
+	if not check(game.course_is_unlocked("laundry") and game.best_ms == 0 and game.launch_level(),
+		"Old Festival clear, access, or revision-timed record is wrong"): return
+	game.ready_to_swing()
+	game.begin()
+	game.race_seconds = 20.0
+	game.collect_roll()
+	var expanded := ConfigFile.new()
+	if not check(expanded.load(CAREER) == OK and game.reward_saved and not game.first_bonus and
+		game.pearls == 5 and game.best_ms == 20000 and expanded.get_value("festival", "best_ms") == 7100 and
+		expanded.get_value("festival", "expanded_v1_best_ms") == 20000,
+		"Expanded Festival clear rewrote old credit or granted a duplicate pearl"): return
+	print("PASS all ten progression states, denied bypass, final cap, and both legacy save cases")
 	quit()
