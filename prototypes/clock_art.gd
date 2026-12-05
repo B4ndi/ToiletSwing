@@ -38,6 +38,8 @@ static func decorate(game: Node3D, spec: Dictionary) -> void:
 	_finish_side(game, art, goal, ground)
 	_surrounding_town(game, art, drum, ground)
 	_batched_stone(art)
+	if spec.has("bell_pull") and spec.has("bell_hatch"):
+		_interactive_bell(game, spec)
 
 # Render-only rolling terrain follows the asymmetric town site, not a
 # rectangular floor. Breakage remains controlled by the game's fall limit.
@@ -424,3 +426,106 @@ static func _batched_stone(parent: Node3D) -> void:
 		bundle.material_override = group["material"]
 		bundle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(bundle)
+
+
+# Dynamic bell is deliberately outside _batched_stone: the bowl swings on its
+# own pivot and the hatch lights follow the actual mechanical state.
+class BellVisual extends Node3D:
+	var game: Node3D
+	var bowl: Node3D
+	var light_material: StandardMaterial3D
+	var elapsed := 0.0
+	var ring_time := 0.0
+
+	func _process(dt: float) -> void:
+		if not is_instance_valid(game): return
+		elapsed += dt
+		ring_time = maxf(0.0, ring_time - dt)
+		if game.get("waiting_for_first_shot"):
+			ring_time = 0.0
+		var load_value: float = game.get("bell_load")
+		var openness: float = game.get("bell_open")
+		# A brief damped bell swing after the actual latch, otherwise the pull
+		# visibly strains very slightly as it loads.
+		var swing := -load_value * 0.10
+		if ring_time > 0.0:
+			swing += sin((1.2-ring_time)*16.0) * ring_time * 0.23
+		bowl.rotation.z = swing
+		var glow := smoothstep(0.2, 0.75, openness)
+		light_material.albedo_color = Color("#705854").lerp(Color("#ffd687"), glow)
+		light_material.emission_energy_multiplier = glow * 0.6
+
+	func struck() -> void:
+		ring_time = 1.2
+
+static func _interactive_bell(game: Node3D, spec: Dictionary) -> void:
+	var pull: Vector3 = spec.bell_pull
+	var hatch: Vector3 = spec.bell_hatch
+	var rig := BellVisual.new()
+	rig.name = "Interactive bell and belfry signals"
+	rig.game = game
+	game.add_child(rig)
+	# The body is clear of the red grip's entire underside. Geometry has no
+	# collision and is not a fake anchor; the real red pull remains tappable.
+	var bell_y := pull.y + 8.8
+	var crown := Vector3(pull.x, bell_y + 2.8, pull.z)
+	for side in [-1.0, 1.0]:
+		var x: float = pull.x + side * 5.0
+		_beam(game,rig,Vector3(x,pull.y+3,pull.z+3.8),Vector3(x,bell_y+3.4,pull.z+3.8),0.46,BASE)
+		_beam(game,rig,Vector3(x,bell_y+3.4,pull.z+3.8),crown+Vector3(0,0,3.8),0.43,EDGE)
+	_beam(game,rig,crown+Vector3(-5.4,0,0),crown+Vector3(5.4,0,0),0.65,BASE)
+	var bowl := Node3D.new()
+	bowl.name = "Swinging bronze bell"
+	bowl.position = crown
+	rig.add_child(bowl)
+	rig.bowl = bowl
+	_cylinder(game,bowl,Vector3(0,-2.3,0),3.05,4.2,GOLD,18,false,1.65)
+	_cylinder(game,bowl,Vector3(0,-4.45,0),3.33,0.32,LIT,18,false,3.1)
+	_cylinder(game,bowl,Vector3(0,-4.8,0),2.5,0.10,SHADOW,18,false,2.5)
+	_beam(game,bowl,Vector3(0,-4.6,0),Vector3(0,-5.1,0),0.35,BASE)
+	_cylinder(game,bowl,Vector3(0,-5.12,0),0.48,0.65,LIT,12,false,0.48)
+	# A small lit crown/rope above the red pull advertises its purpose without
+	# making the decoration appear catchable.
+	_beam(game,rig,Vector3(pull.x,pull.y+1.3,pull.z),Vector3(pull.x,bell_y-3.15,pull.z),0.26,LIT)
+	var sign := Label3D.new()
+	sign.text = "RING THE BELL"
+	sign.font_size = 46
+	sign.pixel_size = 0.028
+	sign.modulate = Color("#ffe5b4")
+	sign.outline_size = 7
+	sign.outline_modulate = SHADOW
+	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sign.position = crown + Vector3(0,3.5,0)
+	rig.add_child(sign)
+
+	# Two piers and an arched lintel mark the side opening, set well behind its
+	# target's usable face. They do not form a second collision or aim surface.
+	var face_x := hatch.x + 4.8
+	for side in [-1.0, 1.0]:
+		var z: float = hatch.z + side * 5.9
+		_beam(game,rig,Vector3(face_x,hatch.y-7.5,z),Vector3(face_x,hatch.y+5.3,z),0.75,STONE)
+		_beam(game,rig,Vector3(face_x,hatch.y+5.3,z),Vector3(face_x,hatch.y+8.1,hatch.z),0.75,EDGE)
+		_box(game,rig,Vector3(face_x,hatch.y-7.1,z),Vector3(1.4,0.8,1.4),BASE)
+	# Warm status lamps switch on as the *real* shutter rises.
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("#705854")
+	mat.emission_enabled = true
+	mat.emission = Color("#ffc778")
+	mat.emission_energy_multiplier = 0.0
+	mat.roughness = 0.8
+	rig.light_material = mat
+	for side in [-1.0,1.0]:
+		var lamp := _box(game,rig,Vector3(face_x+0.15,hatch.y+3.7,hatch.z+side*5.6),Vector3(0.42,1.0,1.0),GOLD) as MeshInstance3D
+		lamp.material_override = mat
+	var hatch_sign := Label3D.new()
+	hatch_sign.text = "BELFRY CUT"
+	hatch_sign.font_size = 42
+	hatch_sign.pixel_size = 0.025
+	hatch_sign.modulate = Color("#f4c98b")
+	hatch_sign.outline_size = 6
+	hatch_sign.outline_modulate = SHADOW
+	hatch_sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	hatch_sign.position = Vector3(face_x,hatch.y+9.7,hatch.z)
+	rig.add_child(hatch_sign)
+	if game.has_signal("bell_struck"):
+		game.connect("bell_struck", Callable(rig, "struck"))

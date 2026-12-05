@@ -61,6 +61,23 @@ func viable_final_release(game) -> bool:
 			return true
 	return false
 
+# Observe the same release impulse that a finger lift will produce. This
+# only predicts an opening to send a real release; it never changes a body.
+func viable_belfry_exit(game) -> bool:
+	var p: Vector3 = game.player.position
+	var v: Vector3 = game.player.velocity
+	if game.shot_time >= game.flight and game.tension > 0.0:
+		var normal: Vector3 = p.direction_to(game.anchor)
+		var tangent: Vector3 = (v - Vector3(game.anchor_velocity)).slide(normal)
+		v += (tangent * 0.24 * smoothstep(2.0, 8.0, tangent.length())).limit_length(5.0)
+	var dt := 1.0 / 60.0
+	for step in 95:
+		v.y -= 14.5 * dt
+		v = v.limit_length(31.0)
+		p += v * dt
+		if p.y >= game.goal.y - 2.55 and p.distance_to(game.goal) < 6.2: return true
+	return false
+
 func run():
 	if not preload("res://tests/course_prototype_fixture.gd").unlock_for_replay(self, "clock"):
 		quit(1)
@@ -106,6 +123,15 @@ func run():
 		quit(1)
 		return
 	var opts := OS.get_cmdline_user_args()
+	var chime := "--chime" in opts
+	var feint := "--bell-feint" in opts
+	var feint_seen := false
+	var signal_times: Array[float] = []
+	game.bell_struck.connect(func(): signal_times.append(game.race_seconds))
+	if game.bell_hatch.visible or game.bell_hatch_body.collision_layer != 0:
+		push_error("Unstruck belfry exposes its shortcut")
+		quit(1)
+		return
 	var fixed := "--fixed" in opts
 	var early := "--early" in opts
 	var delayed := "--delayed" in opts
@@ -115,6 +141,8 @@ func run():
 	var visible_streaks := {}
 	var last_projected := {}
 	var corner_readable := false
+	var bell_preview_ticks := 0
+	var bell_visible_at_decision := false
 	var late_exit := "--late-exit" in opts
 	var late_corner := "--late-corner" in opts
 	var final_prompt_ticks := 0
@@ -131,6 +159,11 @@ func run():
 	]
 	for i in range(4, game.TARGETS.size()):
 		route.append(game.get_node(game.TARGETS[i][0]))
+	if chime:
+		route.resize(10)
+		route.append(game.bell_pull)
+		route.append(game.bell_hatch)
+		route.append(game.get_node("BelfryBalcony"))
 	var grips := 0
 	var max_x := 0.0
 	var min_z := 0.0
@@ -156,18 +189,21 @@ func run():
 			var enough: bool = (fixed and game.moving_anchor == null) or (not fixed and catch_window_at_grip >= (18 if delayed else 4) and anchor_move >= 8.0)
 			print("CLOCK WIN fixed=%s early=%s catches=%d time=%.2fs bob travel=%.2fm attached translation=%.2fm window ticks=%d roll entry=%s" % [fixed, early, grips, game.race_seconds, max_bob_x - min_bob_x, anchor_move, catch_window_at_grip, p])
 			print("CLOCK ROUTE card=%.0fm traveled=%.2fm xmax=%.2f zmin=%.2f turnaround=%.2f" % [game.route_length, player_path, max_x, min_z, p.z-min_z])
-			var okay: bool = max_bob_x-min_bob_x > 11 and game.menu.page == "Victory" and grips == route.size() and enough and max_x > 77 and min_z < -219 and p.z-min_z > 12 and player_path > 280 and corner_readable
+			var bell_ok: bool = signal_times.size() == (1 if chime else 0) and game.bell_struck_this_run == chime and (not feint or feint_seen)
+			if chime: bell_ok = bell_ok and game.bell_open == 1.0 and bell_visible_at_decision and game.bell_hatch_body.collision_layer == 1
+			var okay: bool = bell_ok and max_bob_x-min_bob_x > 11 and game.menu.page == "Victory" and grips == route.size() and enough and max_x > 77 and min_z < -219 and p.z-min_z > (5 if chime else 12) and player_path > 280 and corner_readable
+			if chime or feint: print("CLOCK BELL active=",chime," signal=",signal_times," open=",game.bell_open," feint=",feint_seen," preview ticks=",bell_preview_ticks)
 			if not corner_readable: push_error("Clocktower east turn did not show the next two grips before release.")
 			game.restart()
 			await physics_frame
-			quit(0 if okay and game.waiting_for_first_shot and is_zero_approx(game.clock_pivot.rotation.z) else 1)
+			quit(0 if okay and game.waiting_for_first_shot and is_zero_approx(game.clock_pivot.rotation.z) and not game.bell_struck_this_run and not game.bell_hatch.visible and game.bell_hatch_body.collision_layer == 0 and game.bell_shutter.position.is_equal_approx(game.bell_shutter_rest) else 1)
 			return
 		if game.mode in ["crash", "end"]: break
 		var next: Vector3 = route[grips].global_position if grips < route.size() else game.goal
 		if game.attached:
 			if grips == 9 or (scan and grips in [8, 10, 11]):
 				for i in range(grips, mini(grips+2, route.size())):
-					var target := route[i]
+					var target := game.get_node("NorthRafter") as MeshInstance3D if chime and grips == 9 and i == 10 else route[i]
 					var projected := projected_grip(game, target)
 					last_projected[i] = projected
 					if projected.is_finite():
@@ -175,6 +211,10 @@ func run():
 						visible_streaks[i] = (visible_streaks.get(i, 0) as int) + 1
 					else:
 						visible_streaks[i] = 0
+			if chime and grips == 10:
+				if projected_grip(game, game.bell_pull).is_finite():
+					bell_preview_ticks += 1
+				else: bell_preview_ticks = 0
 			if game.moving_anchor == game.clock_pivot:
 				var expected: Vector3 = game.clock_pivot.to_global(game.anchor_local)
 				if not game.anchor.is_equal_approx(expected):
@@ -182,7 +222,8 @@ func run():
 					quit(1)
 					return
 				anchor_move = maxf(anchor_move, game.anchor.distance_to(bob_start))
-			var swing: Vector2 = TAPE[grips - 1]
+			var swing: Vector2 = TAPE[-1] if chime and grips == route.size() else TAPE[grips - 1]
+			if chime and grips == 12: swing.y = 5
 			if early and grips == 2: swing.y -= 1.0
 			var to_next := Vector3(next.x - game.anchor.x, 0.0, next.z - game.anchor.z).normalized()
 			var right := Vector3(-to_next.z, 0.0, to_next.x)
@@ -198,13 +239,16 @@ func run():
 			drag(Vector2(game.touch_start + steer, game.touch_height + swing.x))
 			var release_now: bool = past > swing.y or game.shot_time > 3.8
 			if grips == route.size():
-				if game.shot_time > 0.15 and viable_final_release(game):
+				if game.shot_time > 0.15 and (viable_belfry_exit(game) if chime else viable_final_release(game)):
 					final_prompt_ticks += 1
 				else:
 					final_prompt_ticks = 0
 				release_now = final_prompt_ticks >= (6 if late_exit else 1) or game.shot_time > 3.8
 			if release_now:
 				if trace: print("release ", grips, " ", p, " v=", game.player.velocity)
+				if chime and grips == 10:
+					bell_visible_at_decision = bell_preview_ticks >= 9 and shot(game, game.bell_pull).is_finite()
+					if trace: print("BELL preview ticks=", bell_preview_ticks, " ready=", shot(game, game.bell_pull).is_finite())
 				if grips == 9:
 					# Roughly 0.85s to decide on the next grip, plus a preview
 					# of the turn beyond it. These are physics ticks, not render frames.
@@ -217,6 +261,16 @@ func run():
 				last_projected.clear()
 				touch(Vector2.ZERO, false)
 		elif grips < route.size():
+			if feint and grips == 10 and not feint_seen:
+				var glance := shot(game, game.bell_pull)
+				if glance.is_finite():
+					touch(glance, true)
+					feint_seen = game.attached and game.moving_anchor == game.bell_pivot
+					touch(Vector2.ZERO, false)
+					if not feint_seen or game.bell_struck_this_run:
+						push_error("Touch without tension must not ring the bell")
+						quit(1)
+						return
 			var tap := shot(game, route[grips])
 			if not tap.is_finite():
 				if grips == 2: catch_window = 0

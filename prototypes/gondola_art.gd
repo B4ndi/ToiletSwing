@@ -27,6 +27,8 @@ static func decorate(game: Node3D, spec: Dictionary) -> void:
 	var targets: Array = spec["reach_targets"]
 	var route: PackedVector3Array = spec["route_points"]
 	landscape(game, art, route, bottom)
+	if game.has_method("powder_surface"):
+		powder_bowl(game, art)
 	var stations: Array[Vector3] = [spawn + Vector3(-8.0, 15.0, 12.5)]
 	for index in targets.size():
 		var target: Array = targets[index]
@@ -85,6 +87,81 @@ static func lettering(parent: Node3D, p: Vector3, words: String, pixel: float, s
 	text.outline_modulate = SLATE
 	parent.add_child(text)
 	text.position = p
+
+# The decorative piste is sampled from exactly the playable banked profile.
+# It has no collision and does not add a fake plunger target.
+static func powder_bowl(game: Node3D, parent: Node3D) -> void:
+	var root := Node3D.new()
+	root.name = "Powder Bowl Ski Jump"
+	parent.add_child(root)
+	var surface := SurfaceTool.new()
+	var edge := SurfaceTool.new()
+	var stripe := SurfaceTool.new()
+	var tracks := SurfaceTool.new()
+	var markings := SurfaceTool.new()
+	for tool in [surface, edge, stripe, tracks, markings]: tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var steps := 64
+	for i in steps:
+		var s0 := float(i)
+		var s1 := float(i + 1)
+		var w0: float = game.powder_width(s0)
+		var w1: float = game.powder_width(s1)
+		# The banks are nonlinear across X. A single edge-to-edge panel
+		# bridges above the true trough and visibly swallows the rider.
+		powder_strip(game, surface, s0, s1, w0, w1, -0.055, 20)
+		# Faint paired groom lines give snow texture without cluttering the path.
+		for lane: float in [-1.45, 1.45]:
+			var t0: Vector3 = game.powder_surface(s0,lane-0.07)+Vector3.UP*0.025
+			var t1: Vector3 = game.powder_surface(s0,lane+0.07)+Vector3.UP*0.025
+			var t2: Vector3 = game.powder_surface(s1,lane+0.07)+Vector3.UP*0.025
+			var t3: Vector3 = game.powder_surface(s1,lane-0.07)+Vector3.UP*0.025
+			quad(tracks,t0,t1,t2,t3,false)
+		for side: float in [-1.0,1.0]:
+			var e0: Vector3 = game.powder_surface(s0, side*w0)
+			var e1: Vector3 = game.powder_surface(s1, side*w1)
+			quad(edge,e0,e1,e1+Vector3.DOWN*1.7,e0+Vector3.DOWN*1.7,false)
+			var m0: Vector3 = game.powder_surface(s0, side*(w0-0.43)) + Vector3.UP*0.015
+			var m1: Vector3 = game.powder_surface(s1, side*(w1-0.43)) + Vector3.UP*0.015
+			var n0: Vector3 = game.powder_surface(s0, side*(w0-0.14)) + Vector3.UP*0.015
+			var n1: Vector3 = game.powder_surface(s1, side*(w1-0.14)) + Vector3.UP*0.015
+			quad(stripe,m0,n0,n1,m1,false)
+	finish_mesh(root,surface,Color("#aacbd4"))
+	finish_mesh(root,edge,Color("#548da7"))
+	finish_mesh(root,stripe,Color("#f58a52"))
+	finish_mesh(root,tracks,Color("#76a6b2"))
+	# Red flags start where the player may tap; the rider remains clear.
+	for distance: float in [5.0, 15.0, 25.0, 35.0, 44.0, 52.0, 63.0]:
+		var width: float = game.powder_width(distance)
+		for side: float in [-1.0,1.0]:
+			var foot: Vector3 = game.powder_surface(distance,side*(width+0.5))
+			var height := 3.4 if distance >= 52.0 else 2.4
+			beam(game,root,foot,foot+Vector3.UP*height,0.14,SLATE)
+			var flag := cube(game,root,foot+Vector3.UP*(height-0.52)+Vector3.RIGHT*side*0.65,Vector3(1.3,0.75,0.10),ORANGE if distance >= 52.0 else LOW_TEAL)
+			flag.rotation.y = 0.1
+	# The launch paints hug the bank instead of bridging it as fake rails.
+	for distance: float in [52.0, 56.0, 60.0, 63.0]:
+		var left := distance - 0.10
+		var right := distance + 0.10
+		powder_strip(game, markings, left, right, game.powder_width(left)-0.25, game.powder_width(right)-0.25, 0.015, 20)
+	finish_mesh(root,markings,ORANGE)
+	# Modest lead-in sign faces the approach and explains the choice.
+	var entry: Vector3 = game.powder_surface(5.0,-game.powder_width(5.0)-2.1)
+	beam(game,root,entry,entry+Vector3.UP*4.8,0.24,STEEL)
+	var board := cube(game,root,entry+Vector3.UP*4.0,Vector3(6.4,1.55,0.24),SLATE)
+	lettering(board,Vector3(0,0,0.15),"POWDER RUN",0.009,CREAM)
+	var finish: Vector3 = game.powder_surface(63.0,0)
+	var support: Vector3 = finish + Vector3.DOWN*8.0
+	beam(game,root,support,finish+Vector3.DOWN*0.5,0.65,STEEL)
+static func powder_strip(game: Node3D, tool: SurfaceTool, s0: float, s1: float, w0: float, w1: float, raised: float, lanes: int) -> void:
+	var lift := Vector3.UP * raised
+	for j in lanes:
+		var x0 := -1.0 + 2.0*float(j)/lanes
+		var x1 := -1.0 + 2.0*float(j+1)/lanes
+		var a: Vector3 = game.powder_surface(s0, x0*w0) + lift
+		var b: Vector3 = game.powder_surface(s0, x1*w0) + lift
+		var c: Vector3 = game.powder_surface(s1, x1*w1) + lift
+		var d: Vector3 = game.powder_surface(s1, x0*w1) + lift
+		quad(tool,a,b,c,d,false)
 
 static func cabin(game: Node3D, parent: Node3D, target: Vector3, size: Vector3, index: int, shortcut: bool) -> void:
 	var width := clampf(size.x * 0.86, 5.3, 10.0)

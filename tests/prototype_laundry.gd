@@ -42,11 +42,16 @@ func run():
 		return
 	var vent_coast := "--vent-coast" in OS.get_cmdline_user_args()
 	var linen_line := "--linen-line" in OS.get_cmdline_user_args()
+	var spin_line := "--spin-cycle" in OS.get_cmdline_user_args() or "--spin-early" in OS.get_cmdline_user_args()
+	var spin_miss := "--spin-miss" in OS.get_cmdline_user_args()
+	var spin_early := "--spin-early" in OS.get_cmdline_user_args()
 	var gentle := "--gentle" in OS.get_cmdline_user_args()
 	var route: Array = []
 	for datum: Array in game.TARGETS:
 		if vent_coast and datum[0] == "FilterHatch": continue
 		if linen_line and datum[0] == "LinenTrolley": continue
+		if spin_miss and datum[0] in ["DryerRack","SteamShutoff"]: continue
+		if spin_line and datum[0] in ["DryerRack","SteamShutoff","LinenTrolley"]: continue
 		route.append(datum)
 	var reels: Array = []
 	var releases: Array = []
@@ -55,6 +60,8 @@ func run():
 		releases.append(3.0)
 	var early := "--early" in OS.get_cmdline_user_args()
 	if early: releases[1] -= 1.0
+	if spin_early: releases[9] -= 0.52
+	if spin_miss: releases[9] = 4.5
 	var delayed := "--delayed" in OS.get_cmdline_user_args()
 	var trace := "--trace" in OS.get_cmdline_user_args()
 	require(game.mode == "pullback", "menu entry skipped intro")
@@ -110,6 +117,21 @@ func run():
 	var real_floor: Dictionary = game.surface_hit(Vector3(67,-10,-130),Vector3(67,-22,-130),game.player.collision_mask)
 	require(empty_floor.is_empty() and not real_floor.is_empty() and real_floor.collider.is_in_group("break_floor"), "floor should follow S-curve instead of filling its bounding rectangle")
 	require(game.route_length > 390 and game.route_length < 410, "HUD distance doesn't follow the curved aisle")
+	# Swept opening: fast front approach is accepted, backwards traversal,
+	# a vanishingly close rim miss and riding through the whole volume are not.
+	var n: Vector3 = game.spin_entry_direction()
+	var mouth: Vector3 = game.SPIN_MOUTH
+	require(is_equal_approx(game.spin_crossing(mouth-n*10,mouth+n*10),0.5), "washer lost a fast crossing")
+	require(game.spin_crossing(mouth+n,mouth-n) < 0.0, "washer caught backwards travel")
+	var rim := mouth+Vector3.UP*(float(game.SPIN_RADIUS)+0.05)
+	require(game.spin_crossing(rim-n,rim+n) < 0.0, "washer pulled in a rim miss")
+	require(game.spin_crossing(mouth+n,mouth+2*n) < 0.0, "washer pulled from behind its face")
+	var spin_ticks := 0
+	var spin_up := -INF
+	var spin_down := INF
+	var attempted_midtap := false
+	var saw_exit := false
+	var miss_distance := -1.0
 	var catches := 0
 	var max_transfer_reach := 0.0
 	var next_catch_tick := 0
@@ -132,7 +154,33 @@ func run():
 		if pos.z < -45 and pos.z > -116 and velocity.x > 12: east_turn = true
 		if pos.z < -154 and pos.z > -233 and velocity.x < -12: west_turn = true
 		if pos.z < -289 and velocity.x > 11: loading_turn = true
+		if spin_line and game.spin_active:
+			spin_ticks += 1
+			var dy: float = pos.y - game.spin_axis_point(game.spin_phase).y
+			spin_up = maxf(spin_up,dy)
+			spin_down = minf(spin_down,dy)
+			if game.spin_phase >= 0.5 and not attempted_midtap:
+				touch(Vector2(195,280),true)
+				touch(Vector2(195,280),false)
+				require(not game.attached and game.spin_active, "tap stole the rider in mid-spin")
+				attempted_midtap = true
+			continue
+		if spin_line and catches == 10 and not game.attached and game.spin_exit_count == 0:
+			# Let go under the Return Flange, deliberately declining the next grip.
+			continue
+		if spin_line and game.spin_exit_count > 0 and not saw_exit:
+			saw_exit = true
+			require(pos.distance_to(game.SPIN_OUTLET)<0.12 and not game.attached and velocity.y>4.0 and velocity.z < -18.0, "no real upright airborne dispatch exit")
+			require(game.rider_pivot.basis.is_equal_approx(Basis.IDENTITY), "seat stayed tilted at the outlet")
+			if trace: print("Spin Cycle eject p=",pos," v=",velocity)
+		if spin_miss and not game.attached and catches == 10 and miss_distance < 0:
+			# Release four frames later than the centre hit. Cross the door plane
+			# above the rim, then immediately shoot the real Linen Trolley.
+			if (pos-mouth).dot(n) < 0: continue
+			miss_distance = pos.distance_to(mouth)
 		var target: Vector3 = route[catches][1] if catches < route.size() else game.goal
+		if (spin_line or spin_miss) and game.attached and catches == 10:
+			target = game.TARGETS[10][1] # Same stock Return Flange steer for both routes.
 		if game.attached:
 			var index := catches - 1
 			if index < 0: continue
@@ -166,17 +214,36 @@ func run():
 		require(game.race_seconds > 13.0 and game.race_seconds < float(game.prototype.gold)/1000, "full line is short again or misses gold")
 		require(peak < 10.0 and max_transfer_reach < 35.0, "winning tape lost its low, short-rope cadence")
 		require(east_turn and west_turn and loading_turn and trace_x_max - trace_x_min > 80.0, "winning line no longer makes three actual changes of direction")
-		if vent_coast or linen_line:
+		if spin_line:
+			require(game.spin_entry_count == 1 and game.spin_exit_count == 1 and spin_ticks >= 95 and spin_ticks <= 105 and attempted_midtap and saw_exit, "spin trigger/travel/release not played exactly once")
+			require(spin_up > 2.0 and spin_down < -2.0, "rider traveled straight instead of tumbling above and below the barrel")
+			print("Spin Cycle coast + single %.2fs drum spin; vertical arcs %.2f / %.2fm" % [spin_ticks/60.0,spin_up,spin_down])
+		else:
+			require(game.spin_entry_count == 0 and game.spin_exit_count == 0, "ordinary swing line was pulled into the washer")
+		if spin_miss:
+			require(miss_distance > game.SPIN_RADIUS and miss_distance < game.SPIN_RADIUS+4.0 and not saw_exit,"real rim miss did not resume with a stock grapple")
+			print("Spin Cycle miss %.2fm from door centre; recovered via Linen Trolley" % miss_distance)
+		if vent_coast or linen_line or spin_line or spin_miss:
 			require(max_coast >= 9, "missed the open-air transfer over the service bay")
 		else:
 			require(max_coast <= 9, "regular line no longer supports quick recatches")
-		print("Laundry %s WIN %.2fs, %d catches; peak %.2fm, x %.2f..%.2f, transfers up to %.2fm and %.2fs" % ["vent coast" if vent_coast else ("linen line" if linen_line else ("gentle" if gentle else ("delayed" if delayed else ("early" if early else "nominal")))), game.race_seconds, catches, peak, trace_x_min, trace_x_max, max_transfer_reach, max_coast/60.0])
+		var tape_name := "nominal"
+		if vent_coast: tape_name = "vent coast"
+		elif linen_line: tape_name = "linen line"
+		elif spin_early: tape_name = "spin cycle (early)"
+		elif spin_line: tape_name = "spin cycle"
+		elif spin_miss: tape_name = "recovered washer miss"
+		elif gentle: tape_name = "gentle"
+		elif early: tape_name = "early"
+		elif delayed: tape_name = "delayed"
+		print("Laundry %s WIN %.2fs, %d catches; peak %.2fm, x %.2f..%.2f, transfers up to %.2fm and %.2fs" % [tape_name, game.race_seconds, catches, peak, trace_x_min, trace_x_max, max_transfer_reach, max_coast/60.0])
 		for tick in 160:
 			await physics_frame
 			if game.mode == "end": break
 		require(game.mode == "end", "Victory screen did not appear")
 		game.restart()
 		require(game.mode == "play" and game.player.position.is_equal_approx(initial) and not game.attached and not game.roll_secured, "Retry did not reset the course")
+		require(game.spin_entry_count == 0 and game.spin_exit_count == 0 and not game.spin_active and is_zero_approx(game.spin_phase),"Retry carried washer progress")
 	for issue in issues: push_error(issue)
 	quit(0 if issues.is_empty() else 1)
 

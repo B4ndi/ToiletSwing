@@ -1,7 +1,8 @@
 extends "res://prototypes/PrototypeCourse.gd"
 ## A long stage-to-stage sweep. The rider goes *around* two headlands of
 ## backstage terrain, not through a center corridor between decorative props.
-## The short inside coast at Sunset Bowl and the normal outside rig both rejoin.
+## The midway has three rhythms: the teal trusses, an inside coast, or a
+## real gold gondola swinging out and back to Scaffold Fly.
 
 const TARGETS := [
 	["EntryTruss", Vector3(0, 19, -26), Vector3(10, 1.5, 7)],
@@ -30,6 +31,72 @@ const GATES := [
 	[Vector3(-19, 1.5, -350), Vector3(54, 37, 2.4)],
 ]
 
+# Only the real gold roofs take the plunger; spokes, signs and the ride body
+# remain decorative. The optional line uses identical moving-attachment
+# physics to the game's stock swivels, with upright gondolas on the rim.
+const WHEEL_HUB := Vector3(77.0, 12.5, -137.0)
+const WHEEL_RADIUS := 18.0
+const WHEEL_RATE := 0.66
+const WHEEL_PHASE := 0.25
+const WHEEL_CARS := 6
+const CAR_SIZE := Vector3(7.6, 1.35, 5.0)
+const WHEEL_AXIS := Vector3(0.0, 0.0, -1.0)
+var wheel_cue: Node
+var wheel_rotor: Node3D
+var wheel_carriers: Array[Node3D] = []
+var wheel_time := 0.0
+
+func build_room():
+	wheel_cue = preload("res://prototypes/SignatureCue.gd").install(self, &"wheel")
+	var base := Node3D.new()
+	base.name = "SunwheelMechanism"
+	add_child(base)
+	base.position = WHEEL_HUB
+	# The art's XY plane is the rim; local positive X is down the midway.
+	base.rotation.y = PI / 2.0
+	wheel_rotor = Node3D.new()
+	wheel_rotor.name = "Rotor"
+	base.add_child(wheel_rotor)
+	for i in WHEEL_CARS:
+		var mount := Node3D.new()
+		mount.name = "SunwheelCarrier%d" % i
+		add_child(mount)
+		wheel_carriers.append(mount)
+		var deck := box(Vector3.ZERO, CAR_SIZE, Color("#e9a44c"), "fixture", mount)
+		deck.name = "SunwheelRoof%d" % i
+		deck.set_meta("solid_fixture", true)
+		var body := deck.get_child(0) as StaticBody3D
+		body.collision_layer = PLUNGE_SURFACE_LAYER
+		body.collision_mask = 0
+		body.set_meta("pivot", mount)
+	update_sunwheel()
+	super.build_room()
+
+func update_sunwheel() -> void:
+	if not is_instance_valid(wheel_rotor): return
+	var phase := wheel_time * WHEEL_RATE + WHEEL_PHASE
+	wheel_rotor.rotation.z = -phase
+	for i in wheel_carriers.size():
+		var theta := phase + TAU * i / WHEEL_CARS
+		wheel_carriers[i].position = WHEEL_HUB + WHEEL_RADIUS * (WHEEL_AXIS * sin(theta) + Vector3.UP * cos(theta))
+
+func advance_swivels(dt: float):
+	if mode == "play" and not waiting_for_first_shot:
+		wheel_time = fmod(wheel_time + dt, TAU / WHEEL_RATE)
+		update_sunwheel()
+	super.advance_swivels(dt)
+
+func grip(point: Vector2, id: int):
+	var was_attached := attached
+	super.grip(point, id)
+	if not was_attached and attached and moving_anchor and wheel_carriers.has(moving_anchor):
+		wheel_cue.fire()
+
+func reset():
+	super.reset()
+	wheel_time = 0.0
+	update_sunwheel()
+
 func prototype_spec() -> Dictionary:
 	var line: Array[Vector3] = [SHOW_START]
 	for target in TARGETS:
@@ -37,9 +104,10 @@ func prototype_spec() -> Dictionary:
 	line.append(FINISH)
 	return {
 		"key": "festival", "title": "Porta-Potty Festival",
-		"hint": "Sweep round Sunset Bowl, cut behind the sound tent, then release high onto Main Stage.",
+		"hint": "Follow the teal trusses or catch a gold Ferris gondola. Ride the rim, then release toward the next teal rig.",
 		"spawn": SHOW_START, "goal": FINISH,
 		"floor_y": -17.0, "custom_ground": true,
+		"sunwheel_hub": WHEEL_HUB, "sunwheel_radius": WHEEL_RADIUS, "sunwheel_cars": WHEEL_CARS,
 		"reach_targets": TARGETS, "fixtures": GATES,
 		"gate_openings": [1.0, -1.0, 1.0],
 		"route_points": line, "route_camera": true, "route_intro": true,

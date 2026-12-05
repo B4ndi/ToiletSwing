@@ -60,6 +60,9 @@ func replay(game: Node, variant: String) -> bool:
 	var route: Array = game.prototype_spec().reach_targets.duplicate()
 	if variant != "rescue": route.pop_back()
 	if variant == "gap": route.remove_at(8) # Pass WestTraverse during the optional icefield coast.
+	var ski := variant in ["powder","flags","ski-miss"]
+	if ski:
+		for i in 3: route.remove_at(6)
 	var catches := 0
 	var prior := Vector3.ZERO
 	var current := Vector3.ZERO
@@ -74,6 +77,9 @@ func replay(game: Node, variant: String) -> bool:
 	var max_reach := 0.0
 	var air_ticks := 0
 	var optional_gap_ticks := 0
+	var ride_ticks := 0
+	var premature_tap := false
+	var apron_was_visible := false
 	for tick in 2500:
 		await physics_frame
 		p = game.player.position
@@ -88,6 +94,11 @@ func replay(game: Node, variant: String) -> bool:
 				" m; rider path ",snappedf(length_2d, .1)," m (horizontal); apex ",snappedf(peak,.1),
 				" m; last coast ",snappedf(detached,.1)," m; max reach ",snappedf(max_reach,.1),
 				" m; ravine air ticks ",optional_gap_ticks)
+			if ski:
+				print("Powder: ",game.powder_entries," entry; auto/flag jumps ",game.powder_auto_jumps,"/",game.powder_flag_jumps," from ",game.powder_launch_position)
+				if game.powder_entries!=1 or game.powder_auto_jumps!=int(variant=="powder") or game.powder_flag_jumps!=int(variant=="flags"): return false
+				if not premature_tap or ride_ticks < 100 or optional_gap_ticks < 35 or not apron_was_visible: return false
+			elif game.powder_entries!=0: return false
 			if catches != route.size() or not launch_point.is_finite() or descent_speed >= -4.0 or max_reach > 40.01: return false
 			if game.route_length < 480.0 or low_x > -25.0 or high_x < 65.0 or length_2d < 490.0: return false
 			if detached < (15.0 if variant == "rescue" else 50.0): return false
@@ -98,9 +109,21 @@ func replay(game: Node, variant: String) -> bool:
 			return game.mode == "end" and game.menu.page == "Victory" and game.player.position.distance_to(game.touchdown_at) < 1.0
 		if game.mode != "play": break
 		var v: Vector3 = game.player.velocity
+		if ski and catches == 6 and not game.powder_used:
+			var entry: Vector3 = game.powder_surface(7.0,0.0)
+			apron_was_visible = apron_was_visible or game.camera.is_position_in_frustum(entry)
+		if game.powder_active:
+			ride_ticks += 1
+			var center: Vector3 = game.powder_surface(game.powder_s,game.powder_lateral)
+			if absf(p.y-center.y-game.POWDER_CLEARANCE)>0.055 or game.attached: return false
+			if not premature_tap and game.powder_s > 18.0:
+				tap(Vector2(195,400),true); tap(Vector2(195,400),false)
+				if not game.powder_active or game.attached or game.powder_flag_jumps!=0: return false
+				premature_tap = true
 		descent_speed = v.y
 		if game.attached:
 			var next: Vector3 = route[catches][1] if catches < route.size() else game.goal
+			if ski and route[catches-1][0]=="NeedleTurn": next=game.CABINS[6][1]
 			var heading := (next-current).slide(Vector3.UP).normalized()
 			var average := (current-prior).slide(Vector3.UP).normalized().lerp(heading,.5).normalized()
 			var right := Vector3(-heading.z, 0.0, heading.x)
@@ -121,12 +144,23 @@ func replay(game: Node, variant: String) -> bool:
 				if target_name == "SaddleLift":
 					offset = 8.0; steering -= 44.0
 			drag(Vector2(game.touch_start + steering, game.touch_height + reel))
-			if (p - current).dot(average) > offset or game.shot_time > 4.0:
+			var release_now: bool = (p - current).dot(average) > offset or game.shot_time > 4.0
+			if ski and target_name=="SaddleLift":
+				# The lower ski approach reaches the summit saddle on a different
+				# arc. Wait for the visible upswing towards the lodge.
+				release_now = p.y>62.5 and v.y>6.0 and v.z < -16.0 and p.z < -389.0
+			if release_now:
 				if catches == route.size(): launch_point = p
 				tap(Vector2.ZERO, false)
 				air_ticks = 0
 		elif catches < route.size():
 			air_ticks += 1
+			if ski and catches==6:
+				if game.powder_active and variant=="flags" and game.powder_s>game.POWDER_JUMP_FLAGS+2.0:
+					tap(Vector2(195,400),true); tap(Vector2(195,400),false)
+				if game.powder_entries==0 or game.powder_active:
+					air_ticks=0; continue
+				if variant=="ski-miss" or air_ticks < 36: continue
 			if variant == "late" and route[catches][0] == "SaddleLift" and air_ticks < 5: continue
 			var point := aim(game,route[catches])
 			if not point.is_finite(): continue
@@ -137,8 +171,41 @@ func replay(game: Node, variant: String) -> bool:
 			if route[catches][0] == "RavineLift": optional_gap_ticks = air_ticks
 			catches += 1; prior = current; current = game.anchor
 			max_reach = maxf(max_reach, game.length_now)
+	if variant=="ski-miss" and game.mode=="crash" and game.powder_auto_jumps==1 and game.powder_entries==1:
+		# Decline the real rejoin anchor, then use the same Retry as the player.
+		for i in 210:
+			await physics_frame
+			if game.mode=="end": break
+		if game.mode!="end" or game.menu.page!="Wipeout": return false
+		for retry: Button in game.menu.find_children("*","Button",true,false):
+			if retry.text!="Try again": continue
+			for i in 3: await process_frame
+			game.menu.scroller.ensure_control_visible(retry)
+			for i in 3: await process_frame
+			var at := retry.get_global_rect().get_center()
+			tap(at,true); tap(at,false)
+			for i in 3: await physics_frame
+			print("Alpine ski miss: Wipeout → Retry")
+			return (game.mode=="play" and game.player.position.is_equal_approx(game.spawn_point)
+				and not game.powder_used and not game.powder_active and not game.attached
+				and game.powder_entries==0 and game.powder_flag_jumps==0 and game.powder_auto_jumps==0)
 	push_error("Alpine %s: lost after %d catches at %s (%s)" % [variant,catches,p,game.mode])
 	return false
+
+# Swept contact is deliberately generous across the top apron, never from
+# below, from the side beyond the snow, travelling backwards, or at the far lip.
+func check_apron(game: Node) -> bool:
+	var y := Vector3.UP
+	var f := Vector3.FORWARD
+	for side: float in [-6.5,0.0,6.5]:
+		var seat: Vector3 = game.powder_surface(7.0,side)+y*game.POWDER_CLEARANCE
+		if not game.powder_contact(seat+y-f,2.0*(f-y)).is_finite(): return false
+		if game.powder_contact(seat-y-f,2.0*(f+y)).is_finite(): return false
+		if game.powder_contact(seat+y+f,-2.0*(f+y)).is_finite(): return false
+	for probe: Vector2 in [Vector2(7,10),Vector2(7,-10),Vector2(56,0)]:
+		var seat: Vector3 = game.powder_surface(probe.x,probe.y)+y*game.POWDER_CLEARANCE
+		if game.powder_contact(seat+y-f,2.0*(f-y)).is_finite(): return false
+	return true
 
 func run():
 	if not preload("res://tests/course_prototype_fixture.gd").unlock_for_replay(self,"gondola"):
@@ -146,12 +213,15 @@ func run():
 	# Select Alpine using its real course button, not a pending direct launch.
 	remove_meta("launch_selected_level")
 	root.size = Vector2i(390,844)
-	var variants := PackedStringArray(["nominal","early","late","gap","rescue"])
+	var variants := PackedStringArray(["nominal","early","late","gap","rescue","powder","flags","ski-miss"])
 	if not OS.get_cmdline_user_args().is_empty(): variants = OS.get_cmdline_user_args()
 	for variant: String in variants:
 		var game := await launch_from_menu()
 		if game == null:
 			push_error("Could not launch Alpine using the portrait menu and Start.")
+			quit(1); return
+		if not check_apron(game):
+			push_error("Incorrect Alpine ski entry aperture")
 			quit(1); return
 		var gate: Vector3 = game.goal
 		if game.MAX_ROPE_REACH != 40.0 or not game.crossed_free_swing_goal(gate + Vector3(0, 3, 6), gate - Vector3.UP * 0.5) \

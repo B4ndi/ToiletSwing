@@ -31,7 +31,10 @@ static func decorate(game: Node3D, spec: Dictionary) -> void:
 	# Attractions stand inside the broad turns, so their silhouettes persist through
 	# the approach and drift across the windshield as the rider goes around them.
 	var midway := _loc(path, 0.31, 30.5)
-	_wheel(game, world, midway)
+	# The moving gameplay wheel is the attraction, not an overlay on a second
+	# static wheel.  Decorative car geometry lives on its actual moving frames.
+	if not _moving_wheel(game, world, spec, g):
+		_wheel(game, world, midway)
 	var sound := _loc(path, 0.66, -30.0)
 	_sound_tent(game, world, sound)
 	for i in range(5):
@@ -517,6 +520,73 @@ static func _tree_groves(game: Node3D, parent: Node3D, path: PackedVector3Array)
 			tree.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			tree.set_meta("solid_fixture",true)
 			parent.add_child(tree)
+
+# Frame / spokes are children of the real rotating node. Cars are attached
+# separately to the real world-upright carrier frames; do not bake them into
+# the static meadow MultiMesh, or their positions would freeze at load.
+static func _moving_wheel(game: Node3D, world: Node3D, spec: Dictionary, ground: float) -> bool:
+	var machine := game.find_child("SunwheelMechanism", true, false) as Node3D
+	if machine == null: return false
+	var rotor := machine.get_node_or_null("Rotor") as Node3D
+	if rotor == null: return false
+	var hub: Vector3 = spec.get("sunwheel_hub", machine.position)
+	var rad := float(spec.get("sunwheel_radius", 18.0))
+	var cars := int(spec.get("sunwheel_cars", 6))
+	var frame := Node3D.new()
+	frame.name = "Sunwheel stationary support"
+	world.add_child(frame)
+	frame.position = hub
+	frame.rotation.y = machine.rotation.y
+	var foot_y := ground - hub.y
+	# Tall paired A-frames and a broad loading platform give the giant rotating
+	# structure credible scale. These are visual only, away from the swing line.
+	for z: float in [-3.4, 3.4]:
+		for sign_x: float in [-1.0, 1.0]:
+			_beam(game, frame, Vector3(sign_x * 8.8, foot_y + 0.5, z * 1.7),
+				Vector3(0, 0, z), 0.38, WHEEL_RED)
+	_beam(game, frame, Vector3(0, 0, -5.2), Vector3(0, 0, 5.2), 0.56, INK)
+	_box(game, frame, Vector3(0, foot_y + 1.1, 0), Vector3(21, 2.2, 15), INK)
+	_box(game, frame, Vector3(0, foot_y + 2.28, 0), Vector3(19, 0.22, 12.8), TENT)
+	_box(game, frame, Vector3(-8.0, foot_y + 4.5, -6.45), Vector3(8.4, 3.3, 0.55), WHEEL_RED)
+	_label(frame, Vector3(-8.0, foot_y + 4.6, -6.1), "SUNWHEEL", 0.019, CREAM)
+	# Light ribbed ring: the real catches remain gold rectangles, everything
+	# else is thinner than a rope and cannot be mistaken for a grabbable slab.
+	for z: float in [-2.8, 2.8]:
+		for j in 24:
+			var a := Vector3(cos(j * TAU / 24.0) * rad, sin(j * TAU / 24.0) * rad, z)
+			var b := Vector3(cos((j + 1) * TAU / 24.0) * rad, sin((j + 1) * TAU / 24.0) * rad, z)
+			_beam(game, rotor, a, b, 0.27, WHEEL_RED)
+			if j % 4 == 0:
+				_beam(game, rotor, Vector3(0, 0, z), a, 0.12, CREAM)
+				_beam(game, rotor, a, a + Vector3(0, 0, -2.0 * z), 0.15, SUN)
+	_box(game, rotor, Vector3.ZERO, Vector3(2.6, 2.6, 7.2), SUN)
+	_batch_trim(rotor)
+	for i in cars:
+		var carrier := game.find_child("SunwheelCarrier%d" % i, true, false) as Node3D
+		if carrier == null: continue
+		_carriage(game, carrier, i)
+	return true
+
+static func _carriage(game: Node3D, carrier: Node3D, i: int) -> void:
+	var trim: Color = [CORAL, MINT, SUN, TENT, Color("#d77b9e"), Color("#80a7cc")][i % 6]
+	var deco := Node3D.new()
+	deco.name = "Sunwheel gondola trim"
+	carrier.add_child(deco)
+	# The grabbable roof is x ±3.8 / z ±2.5.  Leave its entire underside
+	# unobstructed, and build the little passenger basket only at the sides.
+	# It reads as a gondola while the player can still aim at the gold face.
+	for side: float in [-1.0, 1.0]:
+		_box(game, deco, Vector3(side * 4.05, -1.26, 0), Vector3(0.38, 1.18, 5.55), trim)
+		_beam(game, deco, Vector3(side * 4.05, -1.72, -2.66),
+			Vector3(side * 4.05, -1.72, 2.66), 0.18, CREAM)
+		for z: float in [-2.66, 2.66]:
+			_beam(game, deco, Vector3(side * 4.05, -1.72, z),
+				Vector3(side * 4.05, 1.03, z), 0.19, INK)
+	for z: float in [-2.83, 2.83]:
+		_box(game, deco, Vector3(0, -1.63, z), Vector3(7.75, 0.33, 0.35), trim)
+		_beam(game, deco, Vector3(-3.9, 0.91, z), Vector3(3.9, 0.91, z), 0.14, CREAM)
+	_box(game, deco, Vector3(0, 0.82, 0), Vector3(8.0, 0.22, 5.25), trim)
+	_batch_trim(deco)
 
 static func _wheel(game: Node3D, parent: Node3D, at: Vector3) -> void:
 	var fair := Node3D.new()

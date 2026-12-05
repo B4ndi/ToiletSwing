@@ -24,6 +24,14 @@ const CLOCK_ROUTE := [
 	Vector3(46, 16, -236), Vector3(21, 15, -232), Vector3(2, 14, -221), ROLL,
 ]
 
+# Optional north-face belfry. You must deliberately hit the clapper and
+# load the line to release the shutter. Passing underneath cannot unlock it.
+signal bell_struck
+const BELL_PULL := Vector3(74.0, 23.0, -221.0)
+const BELL_PULL_SIZE := Vector3(7.4, 2.3, 6.0)
+const BELL_HATCH := Vector3(42.0, 29.0, -225.0)
+const BELL_HATCH_SIZE := Vector3(10.0, 2.1, 6.5)
+const SHUTTER_LIFT := 11.0
 const TARGETS := [
 	["ClockEntryTruss", Vector3(0, 19, -27), Vector3(10, 1.5, 7)],
 	["ClockGallery", Vector3(13, 20, -52), Vector3(9, 1.5, 8)],
@@ -44,18 +52,30 @@ const TARGETS := [
 var clock_pivot: Node3D
 var bob: MeshInstance3D
 var pendulum_elapsed := 0.0
+var bell_struck_this_run := false
+var bell_open := 0.0
+var bell_load := 0.0
+var bell_cue: Node
+var bell_pivot: Node3D
+var bell_pull: MeshInstance3D
+var bell_hatch: MeshInstance3D
+var bell_hatch_body: StaticBody3D
+var bell_shutter: Node3D
+var bell_shutter_rest := Vector3.ZERO
 
 func prototype_spec() -> Dictionary:
 	return {
 		"key": "clock",
 		"title": "Clocktower",
-		"hint": "Ride the brass pendulum or take the teal ledge. Round the dial to reach the bell.",
+		"hint": "Ride the pendulum. Tug the red bell pull for the belfry cut.",
 		"spawn": Vector3(0, 0.38, 0),
 		"goal": ROLL,
 		"route_points": CLOCK_ROUTE,
 		"route_camera": true,
 		"route_intro": true,
 		"open_void": true,
+		"bell_pull": BELL_PULL, "bell_pull_size": BELL_PULL_SIZE,
+		"bell_hatch": BELL_HATCH, "bell_hatch_size": BELL_HATCH_SIZE,
 		"clock_drum": DRUM,
 		"clock_drum_radius": DRUM_RADIUS,
 		"clock_drum_height": DRUM_HEIGHT,
@@ -98,6 +118,52 @@ func build_room():
 	for z: float in [-3.9, 3.9]:
 		box(Vector3(0, -ARM-1.0, z), Vector3(7.8, 0.22, 0.18), Color("#ffdf91"), "", clock_pivot).set_meta("solid_fixture", true)
 
+	_build_chime_cut()
+
+func _build_chime_cut() -> void:
+	bell_pivot = Node3D.new()
+	bell_pivot.name = "ChimePullMount"
+	add_child(bell_pivot)
+	bell_pivot.position = BELL_PULL
+	bell_pull = box(Vector3.ZERO, BELL_PULL_SIZE, Color("#c8643e"), "fixture", bell_pivot)
+	bell_pull.name = "BellPullGrip"
+	var pull_body := bell_pull.get_child(0) as StaticBody3D
+	pull_body.set_meta("pivot", bell_pivot)
+	bell_hatch = box(BELL_HATCH, BELL_HATCH_SIZE, Color("#73d8c3"), "fixture")
+	bell_hatch.name = "ChimeHatchGrip"
+	bell_hatch_body = bell_hatch.get_child(0) as StaticBody3D
+	bell_hatch_body.collision_layer = 0
+	bell_hatch.hide()
+	# Shutters travel out of the opening, never across the outside/safe line.
+	bell_shutter_rest = BELL_HATCH + Vector3(3.3, 0.0, -0.2)
+	bell_shutter = box(bell_shutter_rest, Vector3(1.5, 7.2, 9.4), Color("#497579"))
+	bell_shutter.name = "ChimeShutter"
+	bell_shutter.set_meta("solid_fixture", true)
+	for y: float in [-2.4, -0.8, 0.8, 2.4]:
+		box(Vector3(0.79, y, 0), Vector3(0.10, 0.22, 9.35), Color("#9a8b63"), "", bell_shutter).set_meta("solid_fixture", true)
+	bell_cue = preload("res://prototypes/SignatureCue.gd").install(self, &"bell")
+
+func _advance_chime(dt: float) -> void:
+	if mode != "play" or roll_secured: return
+	if not bell_struck_this_run:
+		# A deliberate reel also works on a slack approach; momentum determines
+		# line tension, not whether the player actually pulled the clapper.
+		var loaded := attached and moving_anchor == bell_pivot and shot_time >= flight and (tension > 2.0 or reel > 0.30)
+		if loaded:
+			bell_load = minf(1.0, bell_load + dt * 7.0)
+		elif not attached or moving_anchor != bell_pivot:
+			bell_load = 0.0
+		if bell_load >= 1.0:
+			bell_struck_this_run = true
+			bell_cue.fire()
+			bell_struck.emit()
+	else:
+		bell_open = move_toward(bell_open, 1.0, dt * 1.1)
+		bell_shutter.position = bell_shutter_rest + Vector3.UP * SHUTTER_LIFT * smoothstep(0.0, 1.0, bell_open)
+		if bell_open >= 0.62 and not bell_hatch.visible:
+			bell_hatch.show()
+			bell_hatch_body.collision_layer = 1
+
 func build_finish():
 	build_roll()
 	roll.scale = Vector3.ONE * 3.0
@@ -127,6 +193,7 @@ func update_camera(weight: float):
 		camera.rotate_object_local(Vector3.RIGHT, atan2(lift, focus_depth))
 
 func advance_swivels(dt: float):
+	_advance_chime(dt)
 	if is_instance_valid(clock_pivot) and mode == "play" and not waiting_for_first_shot:
 		pendulum_elapsed += dt
 		clock_pivot.rotation.z = sin(pendulum_elapsed * TAU / PERIOD) * SWING_ANGLE
@@ -135,6 +202,13 @@ func advance_swivels(dt: float):
 func reset():
 	super.reset()
 	pendulum_elapsed = 0.0
+	bell_struck_this_run = false
+	bell_open = 0.0
+	bell_load = 0.0
+	if is_instance_valid(bell_hatch):
+		bell_hatch.hide()
+		bell_hatch_body.collision_layer = 0
+		bell_shutter.position = bell_shutter_rest
 	if is_instance_valid(clock_pivot): clock_pivot.rotation.z = 0.0
 
 func crossed_free_swing_goal(from: Vector3, to: Vector3) -> bool:

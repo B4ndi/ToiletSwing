@@ -32,6 +32,23 @@ const TARGETS := [
 	["ShelfFrame", Vector3(22,12.4,-324), Vector3(11,1.5,6)],
 ]
 const ROLL := Vector3(33, -5.0, -337)
+# Spin Cycle is a separate physical route. Let go under the return flange to
+# dive through a visible washer door. Ordinary grips never engage the ride.
+const SPIN_MOUTH := Vector3(-5.0, -11.0, -223.0)
+const SPIN_CONTROL_A := Vector3(-14.0, -10.0, -229.1)
+const SPIN_CONTROL_B := Vector3(-26.0, -7.0, -239.0)
+const SPIN_OUTLET := Vector3(-24.0, -6.0, -254.0)
+const SPIN_RADIUS := 3.55
+const SPIN_SECONDS := 1.64
+var spin_active := false
+var spin_phase := 0.0
+var spin_entry_count := 0
+var spin_exit_count := 0
+var _spin_start_offset := Vector3.ZERO
+var _spin_next_phase := 0.0
+var _spin_just_entered := false
+var _spin_sound: Node
+
 const LAUNDRY_HARDWARE_LAYER := 1 << 8
 const FLOOR_Y := -17.0
 # Duct tops are hardware: real headroom, never a surprise plunger target.
@@ -46,7 +63,7 @@ const ROOF_PARTS := [
 func prototype_spec() -> Dictionary:
 	return {
 		"key": "laundry", "title": "Laundromat",
-		"hint": "Curl around the washers, cut left under the vents, then swing into linen dispatch.",
+		"hint": "Stay on the vents, or drop through the Spin Cycle washer door.",
 		"goal": ROLL, "floor_y": FLOOR_Y, "open_void": true,
 		"route_points": ROUTE_POINTS, "route_widths": ROUTE_WIDTHS, "route_camera": true,
 		"reach_targets": TARGETS, "roof_parts": ROOF_PARTS, "accent": Color("#dfb068"),
@@ -56,6 +73,95 @@ func prototype_spec() -> Dictionary:
 func _ready():
 	super._ready()
 	player.collision_mask |= LAUNDRY_HARDWARE_LAYER
+	_spin_sound = preload("res://prototypes/SignatureCue.gd").install(self, &"washer")
+
+func spin_axis_point(u: float) -> Vector3:
+	return SPIN_MOUTH.bezier_interpolate(SPIN_CONTROL_A, SPIN_CONTROL_B, SPIN_OUTLET, clampf(u, 0, 1))
+
+func spin_entry_direction() -> Vector3:
+	return ((SPIN_CONTROL_A - SPIN_MOUTH) * Vector3(1,0,1)).normalized()
+
+func spin_exit_direction() -> Vector3:
+	return ((SPIN_OUTLET - SPIN_CONTROL_B) * Vector3(1,0,1)).normalized()
+
+# Return the first crossing of the *open face*, not of the surrounding volume.
+# Reversed travel, grazes along the rim, and a rope still in use do not enter.
+func spin_crossing(a: Vector3, b: Vector3) -> float:
+	var axis := spin_entry_direction()
+	var d0 := (a - SPIN_MOUTH).dot(axis)
+	var d1 := (b - SPIN_MOUTH).dot(axis)
+	if d0 > 0.0 or d1 <= 0.0 or d1 - d0 < 0.00001: return -1.0
+	var t := clampf(-d0 / (d1-d0),0.0,1.0)
+	if a.lerp(b,t).distance_squared_to(SPIN_MOUTH) > SPIN_RADIUS * SPIN_RADIUS: return -1.0
+	return t
+
+func spin_seat_point(u: float) -> Vector3:
+	var axis := spin_axis_point(minf(1.0,u+0.002))-spin_axis_point(maxf(0.0,u-0.002))
+	var across := Vector3(-axis.z,0,axis.x).normalized()
+	var angle := u * TAU
+	var radius := 2.55 * smoothstep(0.0,0.24,u) * (1.0-smoothstep(0.76,1.0,u))
+	return spin_axis_point(u) + radius*(across*cos(angle)+Vector3.UP*sin(angle)) + _spin_start_offset*(1.0-smoothstep(0.0,0.30,u))
+
+func prepare_course_move(dt: float) -> void:
+	super.prepare_course_move(dt)
+	if roll_secured or mode != "play" or waiting_for_first_shot or dt <= 0.0:
+		spin_active = false
+		return
+	if not spin_active:
+		if attached or grinding or spin_entry_count > 0: return
+		var a := player.position
+		var b := a + player.velocity * dt
+		if player.velocity.dot(spin_entry_direction()) < 5.5: return
+		var t := spin_crossing(a,b)
+		if t < 0.0: return
+		var approach := (b-a)*t
+		if player.test_move(player.global_transform,approach): return
+		_spin_start_offset = (a+approach) - SPIN_MOUTH
+		player.velocity = approach/dt
+		spin_entry_count += 1
+		spin_active = true
+		_spin_just_entered = true
+		spin_phase = 0.0
+		_spin_next_phase = 0.0
+		clear_trick()
+		_spin_sound.fire()
+		return
+	_spin_next_phase = minf(1.0,spin_phase + dt / SPIN_SECONDS)
+	player.velocity = (spin_seat_point(_spin_next_phase) - player.position)/dt
+	# The seat tumbles with the drum. Keep the horizon stable for a portrait phone.
+	rider_pivot.rotation.z = -TAU * smoothstep(0.0,1.0,_spin_next_phase)
+
+func finish_course_move(impact: KinematicCollision3D) -> void:
+	super.finish_course_move(impact)
+	if not spin_active: return
+	if impact != null or mode != "play":
+		spin_active = false
+		rider_pivot.basis = Basis.IDENTITY
+		return
+	if _spin_just_entered:
+		_spin_just_entered = false
+		return
+	spin_phase = _spin_next_phase
+	if spin_phase < 1.0: return
+	spin_active = false
+	spin_exit_count += 1
+	rider_pivot.basis = Basis.IDENTITY
+	player.velocity = Vector3(10.5,8.0,-24.0)
+	chase.released()
+
+func pointer_down(point: Vector2, pointer: int) -> void:
+	if spin_active: return
+	super.pointer_down(point,pointer)
+
+func reset() -> void:
+	super.reset()
+	spin_active = false
+	spin_phase = 0.0
+	spin_entry_count = 0
+	spin_exit_count = 0
+	_spin_just_entered = false
+	_spin_next_phase = 0.0
+	_spin_start_offset = Vector3.ZERO
 
 func build_room():
 	super.build_room()

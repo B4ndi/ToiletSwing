@@ -14,6 +14,14 @@ const STEEL := Color("#8ca4a6")
 const LIGHT := Color("#ffecaf")
 const RED := Color("#c45f4f")
 
+# Animated vanes follow the same spin phase as the actual rider. The rotor
+# pivots about its local forward axis and never contributes a collision shape.
+class SpinVanes extends Node3D:
+	var level: Node3D
+	func _process(_delta: float) -> void:
+		if is_instance_valid(level):
+			rotation.z = -TAU * float(level.get("spin_phase"))
+
 static func decorate(game: Node3D, spec: Dictionary) -> void:
 	# Art follows the same curved spatial plan as the tested physical floor.
 	# Nothing here is collision or an additional aim target.
@@ -35,6 +43,115 @@ static func decorate(game: Node3D, spec: Dictionary) -> void:
 	for i: int in range(anchors.size()):
 		_plumbing(game, stage, anchors[i][1], anchors[i][2], _roof_hinge(i+1)+2.7, i)
 	_shelf(game, stage, goal, floor_y)
+	if game.has_method("spin_axis_point"):
+		_spin_cycle(game, stage)
+
+# Cutaway front-loader and open-sided drum. The hoop is centered exactly on
+# the swept entry plane, while the curved cradle follows the true seat path.
+# Its vanes are purely decorative and are outside the ride's rotating radius.
+static func _spin_cycle(game: Node3D, parent: Node3D) -> void:
+	var front: Vector3 = game.spin_axis_point(0.0)
+	var heading: Vector3 = game.spin_entry_direction()
+	var outside := -heading
+	var mouth := Node3D.new()
+	mouth.name = "Spin Cycle washer mouth"
+	mouth.position = front
+	mouth.basis = Basis.looking_at(heading, Vector3.UP)
+	parent.add_child(mouth)
+	# An offset frame, not a solid face across the actual opening.
+	for side: float in [-1.0,1.0]:
+		_box(game,mouth,Vector3(side*4.85,0.2,0),Vector3(1.75,10.4,1.4),MILK)
+		_box(game,mouth,Vector3(side*4.85,-3.6,-0.75),Vector3(1.1,1.2,1.6),INK)
+	_box(game,mouth,Vector3(0,-5.0,0),Vector3(11.3,1.5,1.5),JADE)
+	_box(game,mouth,Vector3(0,5.25,0),Vector3(11.5,2.0,1.5),SALMON)
+	_box(game,mouth,Vector3(0,6.35,0),Vector3(9.8,0.38,1.7),OCHRE)
+	_label(mouth,Vector3(-3.4,5.38,0.84),"SPIN CYCLE",0.013,LIGHT)
+	for i in 24:
+		var a := TAU * float(i)/24.0
+		var b := TAU * float(i+1)/24.0
+		var p := Vector3(cos(a)*3.92,sin(a)*3.92,0.92)
+		var q := Vector3(cos(b)*3.92,sin(b)*3.92,0.92)
+		_tube(game,mouth,p,q,0.35,STEEL)
+		_tube(game,mouth,p*1.055+Vector3.FORWARD*0.14,q*1.055+Vector3.FORWARD*0.14,0.14,LIGHT if i%3==0 else JADE)
+	# Downward chevron guides a player without confusing it for a swing grip.
+	_tube(game,mouth,Vector3(-1.1,4.15,1.05),Vector3(0,3.25,1.05),0.15,LIGHT)
+	_tube(game,mouth,Vector3(1.1,4.15,1.05),Vector3(0,3.25,1.05),0.15,LIGHT)
+	for side: float in [-1.0,1.0]:
+		_lamp(game,mouth,Vector3(side*4.85,3.9,0.78),Vector3(0.46,0.46,0.12),LIGHT)
+
+	# Distinct hoop ribs trace the real bent 31 m ride. The open upper sector
+	# avoids occluding the camera; ribs intentionally never span the ride center.
+	for i in range(1,9):
+		var u := float(i)/9.0
+		var c: Vector3 = game.spin_axis_point(u)
+		var tangent: Vector3 = (game.spin_axis_point(minf(u+0.01,1.0))-game.spin_axis_point(maxf(u-0.01,0.0))).normalized()
+		var right := Vector3(-tangent.z,0,tangent.x).normalized()
+		for part in range(18):
+			# Missing top quadrant lets players see Shitter tumble in the drum.
+			if part in [3,4,5]: continue
+			var a := TAU*float(part)/18.0
+			var b := TAU*float(part+1)/18.0
+			var p: Vector3 = c + (right*cos(a)+Vector3.UP*sin(a))*4.35
+			var q: Vector3 = c + (right*cos(b)+Vector3.UP*sin(b))*4.35
+			_tube(game,parent,p,q,0.075,STEEL if i%2==0 else JADE)
+		if i>1:
+			var prev: Vector3 = game.spin_axis_point(float(i-1)/9.0)
+			for side: float in [-1.0,1.0]:
+				_tube(game,parent,prev+Vector3(side*3.6,-2.4,0),c+Vector3(side*3.6,-2.4,0),0.07,OCHRE)
+
+	# Stainless quarter-panel cage with rows of tiny perforations. It leaves
+	# the entire upper half open as a cutaway, so the rider stays in view.
+	var steel_skin := SurfaceTool.new()
+	steel_skin.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(12):
+		var u0 := float(i)/12.0
+		var u1 := float(i+1)/12.0
+		var c0: Vector3 = game.spin_axis_point(u0)
+		var c1: Vector3 = game.spin_axis_point(u1)
+		var t0: Vector3 = (game.spin_axis_point(minf(1,u0+0.01))-game.spin_axis_point(maxf(0,u0-0.01))).normalized()
+		var t1: Vector3 = (game.spin_axis_point(minf(1,u1+0.01))-game.spin_axis_point(maxf(0,u1-0.01))).normalized()
+		var r0 := Vector3(-t0.z,0,t0.x).normalized()
+		var r1 := Vector3(-t1.z,0,t1.x).normalized()
+		for j in range(12,24):
+			# Interrupted checker facets create visible ventilation/perforation.
+			if (i+j)%4 == 0: continue
+			var a := TAU*float(j)/24.0
+			var b := TAU*float(j+0.8)/24.0
+			_quad(steel_skin,c0+(r0*cos(a)+Vector3.UP*sin(a))*4.45,
+				c1+(r1*cos(a)+Vector3.UP*sin(a))*4.45,
+				c1+(r1*cos(b)+Vector3.UP*sin(b))*4.45,
+				c0+(r0*cos(b)+Vector3.UP*sin(b))*4.45,
+				Color("#78968e") if i%2==0 else Color("#91a9a0"))
+	_roof_mesh(parent,steel_skin,"Perforated cutaway drum shell")
+
+	# Three rotating paddles at the middle: exterior geometry only.
+	var mid: Vector3 = game.spin_axis_point(0.47)
+	var axis: Vector3 = (game.spin_axis_point(0.49)-game.spin_axis_point(0.45)).normalized()
+	var rotor := SpinVanes.new()
+	rotor.name = "Spin Cycle animated outer vanes"
+	rotor.level = game
+	rotor.position = mid
+	rotor.basis = Basis.looking_at(axis, Vector3.UP)
+	parent.add_child(rotor)
+	for i in 3:
+		var angle := TAU * float(i)/3.0
+		var a := Vector3(cos(angle),sin(angle),0.0)
+		var panel := _box(game,rotor,a*4.55,Vector3(1.4,0.2,3.0),SALMON if i==0 else MINT)
+		panel.rotation.z = angle + PI*0.5
+		for n in range(3):
+			_lamp(game,rotor,a*4.55+Vector3(0,0,(n-1)*0.75),Vector3(0.16,0.16,0.16),LIGHT)
+
+	var tail: Vector3 = game.spin_axis_point(1.0)
+	var exit: Vector3 = game.spin_exit_direction()
+	var finish := Node3D.new()
+	finish.name = "Spin Cycle outlet"
+	finish.position = tail
+	finish.basis = Basis.looking_at(exit,Vector3.UP)
+	parent.add_child(finish)
+	for side: float in [-1,1]:
+		_box(game,finish,Vector3(side*4.0,-0.5,0),Vector3(0.65,7.6,0.75),JADE)
+	_tube(game,finish,Vector3(-4,3.45,0),Vector3(4,3.45,0),0.30,OCHRE)
+	_label(finish,Vector3(-3,4.0,0.6),"RINSE  →",0.016,LIGHT)
 
 # Local forward and cross-section vectors, consistent with the actual route.
 static func _tangent(path: Array, i: int) -> Vector3:
