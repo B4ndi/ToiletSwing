@@ -2,9 +2,9 @@ extends SceneTree
 # Scripted mobile input, not a teleport or a simulated physics model.
 # Run with a clean XDG_DATA_HOME when validating progression.
 const LOW := ["EntranceCanopy", "EastArcade", "SkybridgeLow", "WestArcade", "EastBalcony", "FinishCanopy", "ShopLift"]
-const HIGH := ["EntranceCanopy", "EastArcade", "SkybridgeHigh", "EastLoft", "LoftExit", "ShopLift"]
-const LOW_TAPE := [Vector2(75, 3), Vector2(65, 6), Vector2(60, 6), Vector2(60, 5), Vector2(60, 6), Vector2(95, 14), Vector2(95, 8)]
-const HIGH_TAPE := [Vector2(75, 3), Vector2(65, 6), Vector2(82, 3), Vector2(95, 6), Vector2(100, 12), Vector2(95, 8)]
+const HIGH := ["EntranceCanopy", "EastArcade", "SkybridgeHigh", "EastLoft", "LoftExit", "ShopLift", "PaperShopAwning"]
+const LOW_TAPE := [Vector2(75, 3), Vector2(65, 6), Vector2(60, 6), Vector2(60, 5), Vector2(60, 6), Vector2(95, 14), Vector2(75, 5)]
+const HIGH_TAPE := [Vector2(75, 3), Vector2(65, 6), Vector2(82, 3), Vector2(95, 6), Vector2(100, 12), Vector2(70, 9), Vector2(100, 8)]
 
 func _initialize(): call_deferred("run")
 
@@ -19,16 +19,22 @@ func run():
 	var upper_imperfect := high and early
 	var route := HIGH if high else LOW
 	var tape := (HIGH_TAPE if high else LOW_TAPE).duplicate()
+	# Retiming the last release is allowed after taking the earlier bridge line.
+	if upper_imperfect: tape[-2] = Vector2(70, 8)
+	if not high and early: tape[-1] = Vector2(70, 6)
 	var checks: Array[String] = []
-	if game.roll.position != game.goal or game.goal.y < 32.0:
+	if game.roll.position != game.goal or game.goal.y < 32.0 or game.goal.x < 18.0:
 		checks.append("the actual paper roll is not on the upper level")
 	for y in [0.38, 10.0, 23.0, game.SHOP_FLOOR - 0.11]:
-		if game.crossed_free_swing_goal(Vector3(0, y, -165), Vector3(0, y, -183)):
+		if game.crossed_free_swing_goal(Vector3(8, y, game.goal.z), Vector3(24, y, game.goal.z)):
 			checks.append("a ground or below-floor trajectory can cheese the finish")
-	if game.crossed_free_swing_goal(Vector3(11, 33, -166), Vector3(11, 33, -183)):
+	if game.crossed_free_swing_goal(Vector3(0, 33, -150), Vector3(0, 33, -183)):
 		checks.append("a trajectory outside the storefront can finish")
-	if not game.crossed_free_swing_goal(Vector3(0, 33, -166), Vector3(0, 33, -183)):
+	if not game.crossed_free_swing_goal(Vector3(8, 33, game.goal.z), Vector3(24, 33, game.goal.z)):
 		checks.append("an actual upper-level crossing does not enter the shop")
+	var floor_hit: Dictionary = game.surface_hit(game.goal, game.goal - Vector3.UP * 5.0, 1)
+	if floor_hit.is_empty() or absf(floor_hit.position.y - game.SHOP_FLOOR) > 0.02:
+		checks.append("the paper shop is not supported by the top-floor balcony")
 	# At three bends the visible deck is solid and the adjacent void is empty.
 	for z in [-35.0, -72.0, -139.0]:
 		for side in [-1.0, 1.0]:
@@ -65,10 +71,12 @@ func run():
 			if absf(game.touchdown_at.y - game.SHOP_FLOOR - 0.37) > 0.014:
 				checks.append("victory animation does not stay on the shop floor")
 			print("Upper storefront entry ",p,", roll at ",game.goal)
+			if p.x < game.SHOP_FRONT: checks.append("won without reaching the side storefront")
+			if game.race_seconds > (11.0 if high else 15.0): checks.append("tested routes no longer hit their target star times")
 			if catches != route.size():
 				checks.append("won without prescribed route")
 			print("Shopping Atrium ", ("high-early" if upper_imperfect else "high") if high else ("low-early" if early else "low"),
-				" WIN ", catches, " catches ", float(tick) / 60, " s",
+				" WIN ", catches, " catches ", game.race_seconds, " s",
 				"; bridge x=%.2f westmost x=%.2f eastward exit=%.2f" % [bridge_x, westmost, exit_cross_speed])
 			if high and bridge_x < 8.5: checks.append("lofted route did not stay on the east balcony")
 			if not high and (bridge_x < 2.5 or westmost > -8.5 or exit_cross_speed < 4.0):
@@ -85,7 +93,7 @@ func run():
 			if upper_imperfect and catches == 5: controls.y += 1.5
 			if upper_imperfect and catches == 3: controls.y -= 1.0
 			var aim_x: float = lerpf(game.anchor.x, target.x, smoothstep(19.0, 0.0, p.z - game.anchor.z))
-			if catches in [3,4]: aim_x = target.x
+			if catches in [3,4] or catches == route.size() or (high and catches == route.size() - 1): aim_x = target.x + (1.0 if catches == route.size() else 0.0)
 			var steer := clampf((aim_x-p.x)*4.6-game.player.velocity.x*4.2,-70,70)
 			drag(Vector2(game.touch_start+steer,game.touch_height+controls.x))
 			if p.z < game.anchor.z-controls.y or game.shot_time>3.8:
