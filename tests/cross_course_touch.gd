@@ -1,6 +1,6 @@
 extends SceneTree
 ## Android/iOS-style viewport input regression; seed course clears only, not controls. Optional CLI width and height.
-## Entry/clock, start, guarded miss, valid catch after miss, cancel, and Retry across the five courses.
+## Entry/clock, start, guarded miss, valid catch after miss, cancel, and Retry across the original five courses.
 const MAIN := "res://GiantBathroom.tscn"
 const Progression := preload("res://CourseProgression.gd")
 const COURSES := Progression.COURSES
@@ -44,7 +44,7 @@ func run():
 	var career := ConfigFile.new()
 	for index in range(4): career.set_value(COURSES[index].key, "best_ms", 20000)
 	career.save("user://career.cfg")
-	for info: Dictionary in COURSES:
+	for info: Dictionary in COURSES.slice(0, Progression.ORIGINAL_COURSE_COUNT):
 		change_scene_to_file(MAIN)
 		await scene_changed
 		await frames(4)

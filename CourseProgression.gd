@@ -1,12 +1,18 @@
 extends RefCounted
 ## Positive, persisted best times represent clears in both old and new saves.
 ## A legacy best keeps that course replayable without waiving earlier gates.
+const ORIGINAL_COURSE_COUNT := 5
 const COURSES := [
 	{"key": "level1", "title": "Giant Public Bathroom", "scene": "res://GiantBathroom.tscn"},
 	{"key": "level2", "title": "Water Park", "scene": "res://WaterPark.tscn"},
 	{"key": "level3", "title": "Crane Yard", "scene": "res://CraneYard.tscn"},
 	{"key": "level4", "title": "Cruise Ship", "scene": "res://CruiseShip.tscn"},
 	{"key": "level5", "title": "Shopping Atrium", "scene": "res://ShoppingAtrium.tscn"},
+	{"key": "festival", "title": "Porta-Potty Festival", "scene": "res://prototypes/PortaPottyFestival.tscn"},
+	{"key": "laundry", "title": "Laundromat", "scene": "res://prototypes/Laundromat.tscn"},
+	{"key": "clock", "title": "Clocktower", "scene": "res://prototypes/Clocktower.tscn"},
+	{"key": "gondola", "title": "Alpine Gondolas", "scene": "res://prototypes/AlpineGondolas.tscn"},
+	{"key": "orbit", "title": "Orbital Restroom", "scene": "res://prototypes/OrbitalRestroom.tscn"},
 ]
 
 

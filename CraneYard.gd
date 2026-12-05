@@ -311,8 +311,8 @@ func build_boom(index: int, at: Vector3):
 			Color("#52787c"), 0.20, false)
 
 func build_hanging_load(hoist: Vector3, height: float, size: Vector3, paint: Color, yaw: float, crossed: bool):
-	# Cargo has no body/aim surface. Dark corner frame and steel line read
-	# differently from the orange swing bars and the gold driveable rails.
+	# Only the high blue load offers a shortcut; the low load sits near the
+	# rail approach and remains background scenery.
 	var center := Vector3(hoist.x, height, hoist.z)
 	var rotate := Basis(Vector3.UP, yaw)
 	var frame := Color("#333b41")
@@ -323,6 +323,27 @@ func build_hanging_load(hoist: Vector3, height: float, size: Vector3, paint: Col
 	body.rotation.y = yaw
 	body.name = "Suspended Cargo"
 	body.add_to_group("yard_hanging_loads")
+	if not crossed:
+		var tap := StaticBody3D.new()
+		tap.collision_layer = PLUNGE_SURFACE_LAYER
+		tap.collision_mask = 0
+		tap.add_to_group("yard_crate_shortcut")
+		var shape := CollisionShape3D.new()
+		var bounds := BoxShape3D.new()
+		bounds.size = size
+		shape.shape = bounds
+		body.add_child(tap)
+		tap.add_child(shape)
+		# Paint the grip so it's readable before the normal west-spreader turn.
+		var ledge := yard_trim(center + rotate * Vector3(0, -size.y * 0.37, size.z * 0.5 + 0.024),
+			Vector3(size.x - 1.2, 0.24, 0.045), PALE_SIGN)
+		ledge.rotation.y = yaw
+		var bottom_edge := yard_trim(center + rotate * Vector3(0, -size.y * 0.5 - 0.012, size.z * 0.36),
+			Vector3(size.x - 1.2, 0.028, 0.38), PALE_SIGN)
+		bottom_edge.rotation.y = yaw
+		var marker := yard_sign_text(center + rotate * Vector3(0, 0.07, size.z * 0.5 + 0.068),
+			"EAST GRIP", 0.016, PALE_SIGN)
+		marker.rotation.y = yaw
 	var top := height + size.y * 0.5
 	var hook := Vector3(center.x, top + 3.2, center.z)
 	# A straight cable drops from the trolley into a block with four slings.

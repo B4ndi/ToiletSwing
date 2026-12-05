@@ -29,6 +29,8 @@ func load_home(index: int = 0):
 	for n in range(4): await process_frame
 
 func roster_states(game, expected: Array) -> bool:
+	expected = expected.duplicate()
+	while expected.size() < Progression.COURSES.size(): expected.append(false)
 	for index in Progression.COURSES.size():
 		var course: Dictionary = Progression.COURSES[index]
 		var button := game.menu.find_child(course.key + "CourseButton", true, false) as Button
@@ -48,7 +50,7 @@ func run():
 	for n in range(3): await process_frame
 	tap(locked)
 	locked.pressed.emit() # Even a direct activation must be gated.
-	if not check(not game.launch_course("level2") and not game.launch_course("level5") and
+	if not check(not game.launch_course("level2") and not game.launch_course("level5") and not game.launch_course("festival") and
 		not game.launch_course("missing"), "Locked launch passed the shared gate"): return
 	for n in range(3): await process_frame
 	if not check(game == current_scene and game.mode == "home", "Locked button navigated"): return
@@ -101,7 +103,10 @@ func run():
 		if not roster_states(game, allowed): return
 		print("PASS ", course.title, " unlocks ", next.title)
 	await load_home()
-	if not roster_states(current_scene, [true, true, true, true, true]): return
+	var all_unlocked: Array[bool] = []
+	all_unlocked.resize(Progression.COURSES.size())
+	all_unlocked.fill(true)
+	if not roster_states(current_scene, all_unlocked): return
 
 	# A pre-gate profile cleared Cruise only. Preserve its real credit and rewards,
 	# open Atrium, and keep unplayed Park and Crane locked.
@@ -124,5 +129,5 @@ func run():
 	await load_home(3)
 	game = current_scene
 	if not check(game.best_ms == 19500 and game.launch_level(), "Previously cleared Cruise was not replayable"): return
-	print("PASS all five persisted progression states, denied bypass, final cap, and sparse legacy save")
+	print("PASS all ten persisted progression states, denied bypass, final cap, and sparse legacy save")
 	quit()

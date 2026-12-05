@@ -23,6 +23,7 @@ const CATCHES := [
 const BOW_Z := -425.0
 const RECOVERY_CATCH := Vector3(-8, 12.0, -63)
 const PORT_RECOVERY := Vector3(-9, 11.0, -270)
+const PORTHOLE_DAVIT := Vector3(-6.0, 10.0, -326.0)
 const SHELTER_CATCHES := [PORT_RECOVERY, Vector3(6, 13, -305), Vector3(2, 15, -343)]
 
 func level_key() -> String: return "level4"
@@ -59,6 +60,7 @@ func build_room():
 	make_recovery_hoop(Vector3(9, 12.0, -192))
 	for cover in SHELTER_CATCHES:
 		make_recovery_hoop(cover, "SHELTER" if cover == PORT_RECOVERY else "PROMENADE")
+	make_porthole_davit()
 	make_promenade_awning()
 	build_shelter_curve()
 	for i in range(CATCHES.size()):
@@ -157,6 +159,24 @@ func make_recovery_hoop(center: Vector3, caption := "SAFE DECK"):
 		visual_box(wing, Vector3(1.45, 0.28, 3.0), CANOPY_NAVY)
 		visual_box(wing + Vector3(0, -0.07, 1.54), Vector3(1.5, 0.38, 0.1), SHELTER_MINT)
 	mark_panel(center + Vector3(0, -0.04, 1.52), caption, 142, 0.009, DEEP_BLUE)
+
+func make_porthole_davit():
+	# A compact underside off the sheltered port rail splits the promenade
+	# swing. Its outboard position leaves the long center and high lines open.
+	var center := PORTHOLE_DAVIT
+	var beam := box(center, Vector3(7.5, 1.6, 3.1), SHELTER_MINT, "cruise_catch")
+	beam.name = "PortholeDavit"
+	beam.add_to_group("cruise_gantry")
+	beam.set_meta("catch_center", center)
+	var mount := Vector3(-9.55, 12.75, center.z)
+	visual_pipe(Vector3(mount.x, Liner.WEATHER_Y, mount.z), mount + Vector3.UP * 3.1, 0.44, NAVY_FITTING)
+	for dz in [-1.15, 1.15]:
+		var offset := Vector3(0, 0, dz)
+		visual_pipe(mount + offset, center + offset + Vector3.UP, 0.31, LINE_IVORY)
+		visual_pipe(mount + offset + Vector3.UP * 2.4, center + Vector3(2.8, 0.95, dz), 0.20, HULL)
+	for side in [-1.0, 1.0]:
+		visual_box(center + Vector3(side * 3.56, -0.48, 0), Vector3(0.21, 0.42, 3.16), BRASS)
+	mark_panel(center + Vector3(0, 0.02, 1.57), "PORT CUT", 130, 0.009, DEEP_BLUE)
 
 func make_gantry(center: Vector3, long_commit: bool):
 	var width := 22.0 if long_commit else 23.0

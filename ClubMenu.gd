@@ -11,9 +11,14 @@ const TEAL := Color("#265665")
 const CourseProgression := preload("res://CourseProgression.gd")
 const COURSE_DETAILS := [
 	{"hook": "840 m  /  Launch slide", "accent": Color("#64e6e1")},
-	{"hook": "317 m  /  Beam grind", "accent": Color("#f6d8a0")},
+	{"hook": "317 m  /  Container grind", "accent": Color("#f6d8a0")},
 	{"hook": "425 m  /  Long glides", "accent": Color("#c4e3ed")},
 	{"hook": "176 m  /  Quick cuts", "accent": Color("#f2dfcf")},
+	{"hook": "Stage chicanes", "accent": Color("#f0ad98")},
+	{"hook": "Short-rope sprint", "accent": Color("#f4dd9a")},
+	{"hook": "Moving pendulum", "accent": Color("#dcc987")},
+	{"hook": "Climb then dive", "accent": Color("#b9d6ea")},
+	{"hook": "Open-space recatch", "accent": Color("#b8d8d5")},
 ]
 var game
 var page := "Levels"
@@ -307,6 +312,8 @@ func show_page(tab: String):
 			feature_course()
 			aligned_label(column, "MORE COURSES", 15, SwingTheme.MUTED, true)
 			for index in range(1, CourseProgression.COURSES.size()):
+				if index == CourseProgression.ORIGINAL_COURSE_COUNT:
+					aligned_label(column, "NEW COURSES · PROTOTYPES", 15, SwingTheme.MUTED, true)
 				var course: Dictionary = CourseProgression.COURSES[index]
 				var description: Dictionary = COURSE_DETAILS[index - 1]
 				course_row(index, course, description.hook, description.accent)

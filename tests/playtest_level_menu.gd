@@ -22,7 +22,7 @@ func run():
 		push_error("Use an empty Godot user-data directory")
 		quit(1)
 		return
-	for index in range(4): data.set_value(Progression.COURSES[index].key, "best_ms", 20000)
+	for index in range(Progression.COURSES.size() - 1): data.set_value(Progression.COURSES[index].key, "best_ms", 20000)
 	data.save("user://career.cfg")
 	for entry: Dictionary in Progression.COURSES.slice(1):
 		if not ResourceLoader.exists(entry.scene):

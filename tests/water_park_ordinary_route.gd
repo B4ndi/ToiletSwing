@@ -4,12 +4,12 @@ extends SceneTree
 const ROUTE := [
 	Vector3(0,27,-25), Vector3(0,28,-105), Vector3(0,27,-185), Vector3(0,27,-265),
 	Vector3(20,27,-315), Vector3(65,28,-340), Vector3(110,27,-340), Vector3(155,28,-340),
-	Vector3(214,27,-310), Vector3(240,27,-265), Vector3(240,28,-185), Vector3(240,28,-105), Vector3(240,27,-25),
+	Vector3(214,27,-310), Vector3(240,27,-265), Vector3(247,32,-188), Vector3(231,25,-111), Vector3(240,27,-25),
 ]
 const DRAG := [
 	Vector3(140,65,0), Vector3(120,100,0), Vector3(104,100,0), Vector3(110,100,30), Vector3(85,80,0),
 	Vector3(114,100,-25), Vector3(85,80,0), Vector3(82,100,70), Vector3(120,90,50), Vector3(90,80,0),
-	Vector3(90,80,0), Vector3(90,80,0), Vector3(90,80,0)
+	Vector3(85,80,50), Vector3(100,90,0), Vector3(90,80,0)
 ]
 
 func _initialize(): call_deferred("run")
@@ -68,6 +68,7 @@ func run():
 			return
 		print("CATCH ", i+1, " wait ", tick, " pos=",g.player.position," vel=",g.player.velocity," anchor=",g.anchor)
 		var cfg: Vector3 = DRAG[i]
+		if i == 10 and "--early-return" in OS.get_cmdline_user_args(): cfg.x -= 1.0
 		var end_point := reach_point + Vector2(cfg.z,cfg.y)
 		for hold in int(cfg.x):
 			await physics_frame

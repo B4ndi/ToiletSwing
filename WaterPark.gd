@@ -90,8 +90,9 @@ func build_room():
 		[Vector3(155, 0, -260), "bucket"],
 		[Vector3(214, 0, -310), "shower"],
 		[Vector3(240, 0, -265), "shower"],
-		[Vector3(240, 0, -185), "bucket"],
-		[Vector3(240, 0, -105), "ring"],
+		# Return leg: steer out to the tall dump bucket, then cut back down under the low ring.
+		[Vector3(247, 4, -188), "bucket"],
+		[Vector3(231, -3, -111), "ring"],
 		[Vector3(240, 0, -25), "shower"]
 	]
 	for fixture in fixtures:

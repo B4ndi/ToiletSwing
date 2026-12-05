@@ -11,7 +11,7 @@ func collision_fingerprint(game: Node) -> String:
 	for node in game.find_children("*", "StaticBody3D", true, false):
 		var solid := node as StaticBody3D
 		# The one new physical cargo roof is verified separately below.
-		if solid.collision_layer == game.GRIND_CONTAINER_LAYER: continue
+		if solid.collision_layer == game.GRIND_CONTAINER_LAYER or solid.is_in_group("yard_crate_shortcut"): continue
 		for item in solid.get_children():
 			if item is not CollisionShape3D: continue
 			var collider := item as CollisionShape3D
@@ -75,6 +75,17 @@ func run():
 			var hit: Dictionary = game.get_world_3d().direct_space_state.intersect_ray(query)
 			if hit.is_empty() or hit.collider != solid or absf(hit.position.y - point.y) > 0.09:
 				failures.append("Grind line is not flush with the real cargo roof at %s" % portion)
+	var hanging := get_nodes_in_group("yard_hanging_loads")
+	var shortcuts := get_nodes_in_group("yard_crate_shortcut")
+	if hanging.size() != 2 or shortcuts.size() != 1:
+		failures.append("One of the two suspended loads must be an optional grip")
+	else:
+		var grip := shortcuts[0] as StaticBody3D
+		var model := grip.get_parent() as MeshInstance3D
+		if model not in hanging or model.position.x < 10 or model.position.y < 10 \
+			or grip.collision_layer != game.PLUNGE_SURFACE_LAYER or grip.collision_mask != 0 \
+			or (game.player.collision_mask & grip.collision_layer) != 0:
+			failures.append("Only the visible east load should add an aim target; the rider and rail stay unchanged")
 	var generic_strip := game.get_node_or_null("GrindLedge") as Node3D
 	if generic_strip != null and generic_strip.visible:
 		failures.append("Generic separate beam remained visible")

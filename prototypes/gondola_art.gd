@@ -1,0 +1,299 @@
+extends RefCounted
+## Collision-free dressing. The actual steel under each cabin is owned by the route.
+const SNOW := Color("#c6dbe2")
+const ICE := Color("#9eb9c9")
+const STONE := Color("#839aa8")
+const RIDGE := Color("#678699")
+const STEEL := Color("#3a5865")
+const SLATE := Color("#304956")
+const GLASS := Color("#264857")
+const WINDOW_BLUE := Color("#608e9d")
+const ORANGE := Color("#cf4f32")
+const DARK_RED := Color("#973d36")
+const LOW_TEAL := Color("#257e7f")
+const CREAM := Color("#f7e8c9")
+const WOOD := Color("#845747")
+const PINE := Color("#254e52")
+const PINE_LIT := Color("#365e65")
+const CABLE_Y := 13.2
+
+static func decorate(game: Node3D, spec: Dictionary) -> void:
+	var art := Node3D.new()
+	art.name = "Alpine Lift Scenery"
+	game.add_child(art)
+	var spawn: Vector3 = spec.get("spawn", Vector3.ZERO)
+	var goal: Vector3 = spec["goal"]
+	var bottom: float = spec["floor_y"]
+	var targets: Array = spec["reach_targets"]
+	landscape(game, art, spawn, goal, bottom)
+	var stations: Array[Vector3] = [spawn + Vector3(-8.0, 15.0, 12.5)]
+	for index in targets.size():
+		var target: Array = targets[index]
+		var center: Vector3 = target[1]
+		var size: Vector3 = target[2]
+		cabin(game, art, center, size, index, String(target[0]) == "RescueLift")
+		stations.append(center + Vector3(0.0, CABLE_Y, 0.0))
+	stations.append(goal + Vector3(0.0, 13.0, -11.8))
+	for index in stations.size() - 1:
+		lift_span(game, art, stations[index], stations[index + 1])
+	for index in range(1, stations.size() - 1, 2):
+		var point := stations[index]
+		var side := -1.0 if index % 4 == 1 else 1.0
+		pylon(game, art, Vector3(side * 22.0, bottom + 3.0, point.z), point)
+	base_station(game, art, spawn)
+	arrival_station(game, art, goal, bottom)
+	# Child _ready builds the Environment before generating course geometry. The
+	# local resource can be tuned without modifying another course or physics.
+	for child in game.get_children():
+		if child is WorldEnvironment:
+			var env: Environment = child.environment
+			env.background_color = Color("#a8cfe1")
+			env.ambient_light_color = Color("#d6eaf2")
+			env.ambient_light_energy = 0.43
+			env.fog_enabled = true
+			env.fog_light_color = Color("#becfe1")
+			env.fog_density = 0.00105
+			break
+
+static func cube(game: Node3D, parent: Node3D, p: Vector3, dims: Vector3, shade: Color) -> MeshInstance3D:
+	var mesh := BoxMesh.new()
+	mesh.size = dims
+	var model := game.part(parent, p, mesh, shade) as MeshInstance3D
+	model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return model
+
+static func beam(game: Node3D, parent: Node3D, a: Vector3, b: Vector3, width: float, shade: Color) -> void:
+	var heading := b - a
+	if heading.length_squared() < 0.0001:
+		return
+	var frame := cube(game, parent, (a + b) * 0.5, Vector3(width, heading.length(), width), shade)
+	frame.basis = Basis(Quaternion(Vector3.UP, heading.normalized()))
+
+static func lettering(parent: Node3D, p: Vector3, words: String, pixel: float, shade := CREAM) -> void:
+	var text := Label3D.new()
+	text.text = words
+	text.font_size = 70
+	text.pixel_size = pixel
+	text.modulate = shade
+	text.outline_size = 8
+	text.outline_modulate = SLATE
+	parent.add_child(text)
+	text.position = p
+
+static func cabin(game: Node3D, parent: Node3D, target: Vector3, size: Vector3, index: int, shortcut: bool) -> void:
+	var width := clampf(size.x * 0.86, 5.3, 10.0)
+	var depth := clampf(size.z * 0.76, 3.6, 6.9)
+	var ledge_y := size.y * 0.5 + 0.05
+	var shade := LOW_TEAL if shortcut else (ORANGE if index % 2 == 0 else DARK_RED)
+	var model := Node3D.new()
+	model.name = "Gondola %02d" % (index + 1)
+	parent.add_child(model)
+	model.position = target
+	# Body only above the real mount. Underbody does not extend the collider.
+	cube(game, model, Vector3(0, ledge_y + 0.40, 0), Vector3(width + 0.40, 0.8, depth + 0.36), SLATE)
+	cube(game, model, Vector3(0, ledge_y + 2.3, 0), Vector3(width, 3.3, depth), shade)
+	cube(game, model, Vector3(0, ledge_y + 4.16, 0), Vector3(width + 0.28, 0.52, depth + 0.27), CREAM)
+	for side in [-1.0, 1.0]:
+		cube(game, model, Vector3(0, ledge_y + 2.60, side * (depth * 0.5 + 0.022)), Vector3(width * 0.84, 1.84, 0.05), GLASS)
+		cube(game, model, Vector3(0, ledge_y + 3.2, side * (depth * 0.5 + 0.058)), Vector3(width * 0.79, 0.24, 0.025), WINDOW_BLUE)
+		cube(game, model, Vector3(side * (width * 0.5 + 0.025), ledge_y + 2.57, 0), Vector3(0.055, 1.88, depth * 0.78), WINDOW_BLUE)
+		for pane in [-0.23, 0.0, 0.23]:
+			cube(game, model, Vector3(width * pane, ledge_y + 2.60, side * (depth * 0.5 + 0.079)), Vector3(0.13, 1.93, 0.09), SLATE)
+		var brace_a := Vector3(side * width * 0.24, ledge_y + 4.33, 0.0)
+		var brace_b := Vector3(side * 0.69, ledge_y + 6.1, 0.0)
+		beam(game, model, brace_a, brace_b, 0.24, STEEL)
+		beam(game, model, brace_b, Vector3(side * 0.82, CABLE_Y - 0.20, 0.0), 0.30, STEEL)
+	if shortcut:
+		var front := depth * 0.5
+		cube(game, model, Vector3(0, ledge_y + 1.05, front + 0.035), Vector3(width * 0.78, 0.74, 0.12), SLATE)
+		lettering(model, Vector3(0, ledge_y + 1.05, front + 0.115), "EXPRESS", 0.011)
+		var light := CREAM.lightened(0.14)
+		for side in [-1.0, 1.0]:
+			cube(game, model, Vector3(side * width * 0.44, ledge_y + 0.4, front + 0.13), Vector3(.39, .43, .13), light)
+	cube(game, model, Vector3(0, CABLE_Y - 0.35, 0), Vector3(2.2, 0.50, 1.15), SLATE)
+	cube(game, model, Vector3(0, CABLE_Y + 0.06, 0), Vector3(2.6, 0.31, 1.45), STEEL)
+
+static func lift_span(game: Node3D, parent: Node3D, begin: Vector3, end: Vector3) -> void:
+	# A modest continuous sag sells the sense of real weight between cabins.
+	var sag := minf(begin.distance_to(end) * 0.045, 2.9)
+	for side in [-1.0, 1.0]:
+		var offset := Vector3(side * 0.53, 0, 0)
+		var previous := begin + offset
+		for i in range(1, 6):
+			var t := float(i) * 0.2
+			var next := begin.lerp(end, t) + offset + Vector3.DOWN * (4.0 * sag * t * (1.0 - t))
+			beam(game, parent, previous, next, 0.14, SLATE)
+			previous = next
+
+static func pylon(game: Node3D, parent: Node3D, foot: Vector3, top: Vector3) -> void:
+	var crown := Vector3(foot.x, top.y + 1.1, top.z)
+	# Cantilevers stay above the cabins; no support bisects an active swing lane.
+	beam(game, parent, foot, crown, 1.48, STEEL)
+	beam(game, parent, crown, top + Vector3.UP * 1.1, 0.53, STEEL)
+	beam(game, parent, crown - Vector3.UP * 3.0, top + Vector3.UP * 1.1, 0.28, STEEL)
+	cube(game, parent, foot, Vector3(3.10, 0.88, 2.80), STONE)
+	cube(game, parent, top + Vector3.UP * 0.58, Vector3(3.1, 0.4, 2.7), ORANGE)
+
+static func landscape(game: Node3D, parent: Node3D, spawn: Vector3, goal: Vector3, low: float) -> void:
+	var start_z := spawn.z + 32.0
+	var far_z := goal.z - 84.0
+	var snow := SurfaceTool.new()
+	var rocks := SurfaceTool.new()
+	var distant := SurfaceTool.new()
+	var grove: Array[Vector4] = []
+	snow.begin(Mesh.PRIMITIVE_TRIANGLES)
+	rocks.begin(Mesh.PRIMITIVE_TRIANGLES)
+	distant.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for side in [-1.0, 1.0]:
+		for i in range(24):
+			var z0 := lerpf(start_z, far_z, float(i) / 24.0)
+			var z1 := lerpf(start_z, far_z, float(i + 1) / 24.0)
+			var inner0 := slope_point(side, 0, z0, low)
+			var inner1 := slope_point(side, 0, z1, low)
+			var mid0 := slope_point(side, 1, z0, low)
+			var mid1 := slope_point(side, 1, z1, low)
+			var rim0 := slope_point(side, 2, z0, low)
+			var rim1 := slope_point(side, 2, z1, low)
+			var sky0 := slope_point(side, 3, z0, low)
+			var sky1 := slope_point(side, 3, z1, low)
+			quad(snow, inner0, inner1, mid1, mid0, side > 0)
+			quad(rocks if i % 4 == 1 else snow, mid0, mid1, rim1, rim0, side > 0)
+			quad(distant, rim0, rim1, sky1, sky0, side > 0)
+			if i < 22:
+				var tree_mid := mid0.lerp(inner0, 0.2 + absf(sin(float(i) * 7.7 + side)) * 0.36)
+				tree_mid.z -= 1.65
+				grove.append(Vector4(tree_mid.x, tree_mid.y, tree_mid.z, 0.78 + absf(cos(float(i) * 1.89 + side)) * 0.91))
+				if i % 2 == 0:
+					var tree_back := mid0.lerp(rim0, 0.20)
+					grove.append(Vector4(tree_back.x, tree_back.y, tree_back.z, 0.99 + absf(sin(float(i) * 3.21)) * 0.67))
+	forest(game, parent, grove)
+	finish_mesh(parent, snow, SNOW)
+	finish_mesh(parent, rocks, STONE)
+	finish_mesh(parent, distant, ICE)
+	# Distant, staggered silhouettes give the altitude a horizon, not a box.
+	for i in range(7):
+		var x := -165.0 + float(i) * 54.0
+		var z := far_z - 28.0 - float(i % 3) * 25.0
+		var h := 57.0 + absf(sin(float(i) * 4.6)) * 72.0
+		mountain(parent, Vector3(x, low - 7.0, z), h, i)
+
+static func mountain(parent: Node3D, base: Vector3, height: float, seed: int) -> void:
+	var stone := SurfaceTool.new()
+	var snow := SurfaceTool.new()
+	stone.begin(Mesh.PRIMITIVE_TRIANGLES)
+	snow.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tip := base + Vector3(sin(float(seed) * 2.8) * 13.0, height, cos(float(seed) * 3.2) * 11.0)
+	var feet: Array[Vector3] = []
+	var band: Array[Vector3] = []
+	for facet in 7:
+		var angle := float(facet) * TAU / 7.0 + float(seed) * 0.28
+		var radius := 46.0 + sin(float(facet * 3 + seed) * 0.8) * 11.0
+		var foot := base + Vector3(cos(angle) * radius, sin(angle * 2.0) * 6.0, sin(angle) * radius)
+		feet.append(foot)
+		band.append(foot.lerp(tip, 0.61 + sin(float(facet * 19 + seed) * 0.73) * 0.15))
+	for facet in 7:
+		var next := (facet + 1) % 7
+		quad(stone, feet[facet], feet[next], band[next], band[facet], false)
+		for point: Vector3 in [band[facet], band[next], tip]:
+			snow.add_vertex(point)
+	finish_mesh(parent, stone, RIDGE)
+	finish_mesh(parent, snow, SNOW)
+
+static func slope_point(side: float, step: int, z: float, low: float) -> Vector3:
+	var u := z * 0.062 + side * 0.73
+	var wave := sin(u) * 0.57 + sin(u * 0.28 + 1.2) * 0.43
+	match step:
+		0: return Vector3(side * (26.5 + 3.3 * wave), low - 0.17, z)
+		1: return Vector3(side * (51.0 + 5.7 * wave), low + 9.2 + wave * 3.5, z)
+		2: return Vector3(side * (89.0 + 8.3 * wave), low + 32.0 + wave * 13.0, z)
+		_: return Vector3(side * (132.0 + 14.0 * wave), low + 53.0 + wave * 24.0, z)
+
+static func quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, reverse: bool) -> void:
+	for pt: Vector3 in ([a, c, b, a, d, c] if reverse else [a, b, c, a, c, d]):
+		st.add_vertex(pt)
+
+static func finish_mesh(parent: Node3D, surface: SurfaceTool, shade: Color) -> void:
+	surface.generate_normals()
+	var render := MeshInstance3D.new()
+	render.mesh = surface.commit()
+	var material := StandardMaterial3D.new()
+	material.albedo_color = shade
+	material.roughness = 0.95
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	render.material_override = material
+	render.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(render)
+
+static func forest(game: Node3D, parent: Node3D, grove: Array[Vector4]) -> void:
+	# Four draws for the whole grove instead of four for every tree.
+	for tier: Array in [
+		[0.78, 0.15, 0.22, 2.0, WOOD],
+		[2.70, 0.0, 1.75, 3.4, PINE],
+		[4.12, 0.0, 1.36, 3.25, PINE_LIT],
+		[4.90, 0.0, 0.76, 1.85, SNOW],
+	]:
+		var mesh := CylinderMesh.new()
+		mesh.radial_segments = 5
+		mesh.rings = 0
+		mesh.top_radius = tier[1]
+		mesh.bottom_radius = tier[2]
+		mesh.height = tier[3]
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.mesh = mesh
+		batch.instance_count = grove.size()
+		for i in grove.size():
+			var tree := grove[i]
+			var factor := tree.w
+			var orientation := Basis(Vector3.UP, float(i) * 0.21).scaled(Vector3.ONE * factor)
+			batch.set_instance_transform(i, Transform3D(orientation, Vector3(tree.x, tree.y + float(tier[0]) * factor, tree.z)))
+		var display := MultiMeshInstance3D.new()
+		display.multimesh = batch
+		display.material_override = game.material(tier[4])
+		display.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(display)
+
+static func base_station(game: Node3D, parent: Node3D, spawn: Vector3) -> void:
+	var pos := spawn + Vector3(-8.0, 0.0, 10.0)
+	cube(game, parent, pos + Vector3(0, -2.6, 0), Vector3(21, 5.0, 14), STONE)
+	cube(game, parent, pos + Vector3(0, 3.7, 2.2), Vector3(17, 7.5, 9.5), WOOD)
+	cube(game, parent, pos + Vector3(0, 4.05, -2.61), Vector3(14.5, 4.0, .23), GLASS)
+	roof(game, parent, pos + Vector3(0, 8.0, 2.0), 18.6, 11.0)
+	lettering(parent, pos + Vector3(0, 6.65, -2.77), "BASE 01", 0.034)
+	for x in [-8.0, 8.0]:
+		beam(game, parent, pos + Vector3(x, 6.0, 0.0), pos + Vector3(x * 0.36, 14.9, 2.5), 0.44, STEEL)
+
+static func arrival_station(game: Node3D, parent: Node3D, goal: Vector3, low: float) -> void:
+	var pos := goal + Vector3(0.0, 0.0, -9.0)
+	for side in [-1.0, 1.0]:
+		var front := pos + Vector3(side * 8.3, -7.0, 4.4)
+		var rear := pos + Vector3(side * 8.3, -7.0, -3.0)
+		var ground := Vector3(rear.x + side * 3.2, low + 0.25, rear.z - 4.5)
+		beam(game, parent, ground, rear, 1.46, STEEL)
+		beam(game, parent, Vector3(front.x, low + 0.25, front.z), front, 0.92, STEEL)
+		beam(game, parent, ground + Vector3.UP * 3.0, front, 0.62, STEEL)
+		beam(game, parent, pos + Vector3(side * 3.35, 3.5, -2.9), pos + Vector3(side * 1.5, 12.9, -2.8), 0.65, STEEL)
+	cube(game, parent, pos + Vector3(0, 12.78, -2.8), Vector3(3.5, 0.53, 2), SLATE)
+	cube(game, parent, pos + Vector3(0, -7.6, 0), Vector3(21.0, 6.7, 11.0), STONE)
+	for side in [-1.0, 1.0]:
+		cube(game, parent, pos + Vector3(side * 8.3, -0.26, 0), Vector3(4.6, 8.2, 10.0), WOOD)
+		cube(game, parent, pos + Vector3(side * 8.3, 0.76, 5.10), Vector3(3.6, 2.73, 0.22), GLASS)
+		beam(game, parent, pos + Vector3(side * 7.5, -10.0, 3.7), pos + Vector3(side * 7.5, -2.9, 7.5), 0.5, STEEL)
+	cube(game, parent, pos + Vector3(0.0, 2.65, 5.22), Vector3(12.0, 2.6, 0.40), SLATE)
+	lettering(parent, pos + Vector3(0.0, 2.65, 5.44), "LODGE WC", 0.026)
+	cube(game, parent, pos + Vector3(0, -0.72, -4.98), Vector3(12, 6.2, 0.30), WOOD)
+	roof(game, parent, pos + Vector3(0, 4.3, 0), 22.0, 12.2)
+	for x in [-5.6, 5.6]:
+		cube(game, parent, pos + Vector3(x, 4.2, 6.08), Vector3(1.1, 0.25, 0.52), CREAM)
+	# The orange station flag gives the landing a landmark from below.
+	var flag := pos + Vector3(10.2, 9.7, 1.2)
+	beam(game, parent, flag + Vector3.DOWN * 7.3, flag, 0.17, STEEL)
+	var banner := cube(game, parent, flag + Vector3(1.65, -1.04, 0), Vector3(3.45, 2.1, 0.12), ORANGE)
+	banner.rotation.y = 0.12
+
+static func roof(game: Node3D, parent: Node3D, center: Vector3, width: float, depth: float) -> void:
+	for side in [-1.0, 1.0]:
+		var roof_slab := cube(game, parent, center + Vector3(side * width * 0.25, 1.10, 0), Vector3(width * 0.55, 0.43, depth), SLATE)
+		roof_slab.rotation.z = -side * 0.20
+		var snow_slab := cube(game, parent, roof_slab.position + Vector3.UP * 0.27, Vector3(width * 0.55, 0.20, depth + 0.14), SNOW)
+		snow_slab.rotation.z = roof_slab.rotation.z
