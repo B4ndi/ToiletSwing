@@ -8,8 +8,9 @@ const BRASS := Color("#e9b554")
 const LINE_IVORY := Color("#d1c4a6")
 const GLASS := Color("#517d91")
 const SHELTER_MINT := Color("#71b8aa")
+const NAVY_FITTING := Color("#284c64")
 const CANOPY_NAVY := Color("#345773")
-const LIFEBOAT_ORANGE := Color("#d96b37")
+const Liner := preload("res://CruiseLiner.gd")
 # Catch centers are authored against the actual fore-aft arc. Body trim never
 # gains pointer or player collision: only clean, visible gantries do.
 const CATCHES := [
@@ -48,9 +49,7 @@ func build_room():
 	course_label = "CRUISE SHIP"
 	spawn_point.y += 4
 	pool_surface(Vector3(0, -17, -213), Vector2(630, 760), 4.0)
-	# A broad ocean horizon underneath a narrow cantilevered swing route.
-	make_hull()
-	make_superstructure()
+	Liner.build(self)
 	recovery_deck(Vector3(-1, -0.4, 4), Vector3(23, 1, 23))
 	recovery_deck(Vector3(-8, -4.0, -50), Vector3(29, 1, 30))
 	recovery_deck(Vector3(4, -4.0, -178), Vector3(29, 1, 31))
@@ -67,13 +66,6 @@ func build_room():
 	paint_davit(CATCHES[6], "OPEN WATER")
 	paint_davit(CATCHES[7], "KEEP HIGH")
 	paint_davit(CATCHES[8], "BOW")
-	make_foredeck()
-	detail_hull()
-
-const Rounded := preload("res://RoundedCourseMesh.gd")
-
-func ship_shell(center: Vector3, size: Vector3, radius: float, color: Color, label: String):
-	return Rounded.place(self, center, Rounded.prism(size, radius), material(color), label)
 
 func visual_box(center: Vector3, size: Vector3, colour: Color) -> MeshInstance3D:
 	var panel := box(center, size, colour) as MeshInstance3D
@@ -89,41 +81,6 @@ func visual_pipe(a: Vector3, b: Vector3, radius: float, colour: Color):
 	var pipe := part(self, (a+b)*0.5, mesh, colour)
 	pipe.basis = Basis(Quaternion(Vector3.UP, (b-a).normalized()))
 	pipe.set_meta("solid_fixture", true)
-
-func make_hull():
-	# One ship silhouette, with a tapered bow and a blush bootstripe.
-	# Depth stations with a full, bulbous stern and a narrower round-tip bow.
-	var stations := Rounded.sample_line(PackedVector3Array([
-		Vector3(0.1,0,22), Vector3(15,0,21), Vector3(25,0,15), Vector3(32,0,5),
-		Vector3(35,0,-17), Vector3(37,0,-56), Vector3(37,0,-121), Vector3(35.5,0,-192),
-		Vector3(32,0,-249), Vector3(30,0,-297), Vector3(30,0,-344), Vector3(28.5,0,-377),
-		Vector3(24,0,-403), Vector3(18,0,-423), Vector3(9,0,-439), Vector3(0.1,0,-447)]), 6)
-	for stripe in [[-15.0,-12.0,0.75,0.91,RED],[-12.0,-5.0,0.91,1.0,HULL],[-5.0,-3.4,1.0,0.985,LINE_IVORY]]:
-		var skin := SurfaceTool.new()
-		skin.begin(Mesh.PRIMITIVE_TRIANGLES)
-		skin.set_smooth_group(0)
-		for side in [-1.0,1.0]:
-			for i in range(stations.size() - 1):
-				var a := stations[i]
-				var b := stations[i+1]
-				var points := [
-					Vector3(18+side*a.x*stripe[2],stripe[0],a.z),Vector3(18+side*b.x*stripe[2],stripe[0],b.z),
-					Vector3(18+side*b.x*stripe[3],stripe[1],b.z),Vector3(18+side*a.x*stripe[3],stripe[1],a.z)]
-				for k in ([0,1,2,0,2,3] if side > 0 else [0,2,1,0,3,2]):
-					skin.add_vertex(points[k])
-		skin.index()
-		skin.generate_normals()
-		var finish := StandardMaterial3D.new()
-		finish.albedo_color = stripe[4]
-		finish.roughness = 0.71
-		finish.cull_mode = BaseMaterial3D.CULL_DISABLED
-		Rounded.place(self, Vector3.ZERO, skin.commit(), finish, "Swept hull band")
-	# Keep open port water around the isolated recovery decks and sheltered ribbon.
-	ship_shell(Vector3(30, -3.5, -103), Vector3(38, 0.9, 230), 14, DECK, "Main deck")
-	ship_shell(Vector3(30, -3.6, -294), Vector3(38, 0.8, 152), 14, DECK, "Promenade deck")
-	ship_shell(Vector3(18, -3.6, -397), Vector3(40, 0.8, 59), 15, DECK, "Bow deck")
-	ship_shell(Vector3(15, -4.0, -427), Vector3(24, 0.7, 19), 8.5, DECK, "Bow tip deck")
-
 
 func deck_ribbon(stations: Array[Vector2], half_width: float, height: float, tint: Color, solid := false):
 	# One watertight-width ribbon, not a row of square floating platforms.
@@ -172,54 +129,14 @@ func build_shelter_curve():
 			visual_pipe(a, b, 0.12, LINE_IVORY)
 			visual_pipe(a-Vector3.UP*1.15, a, 0.17, CANOPY_NAVY)
 
-func make_superstructure():
-	ship_shell(Vector3(30, 4.8, -92), Vector3(25, 16, 140), 9, LINE_IVORY, "Rounded passenger block")
-	ship_shell(Vector3(31, 14, -116), Vector3(23, 3.1, 103), 8.2, LINE_IVORY, "Rounded upper promenade")
-	ship_shell(Vector3(28, 19, -149), Vector3(26, 7, 27), 8, LINE_IVORY, "Wheelhouse")
-	ship_shell(Vector3(28, 22.8, -150), Vector3(29, 1.25, 29), 9.2, HULL, "Wheelhouse visor")
-	# Windows sit on the flat bridge front and turn around its curved corners.
-	for x in [24.7, 28.0, 31.3]:
-		visual_box(Vector3(x, 19.6, -162.56), Vector3(2.72, 2.8, 0.14), GLASS)
-	for side in [-1.0,1.0]:
-		var normal := Vector3(side*0.62,0,-0.785)
-		var corner := Vector3(28+side*5,19.6,-154.5) + normal * 8.09
-		var pane := visual_box(corner,Vector3(2.7,2.8,0.18),GLASS)
-		pane.look_at(corner + normal)
-	for z in range(-147, -31, 8):
-		visual_box(Vector3(17.45, 8, z), Vector3(0.14, 4.1, 5.0), GLASS)
-		visual_box(Vector3(19.42, 14.3, z), Vector3(0.14, 1.35, 3.2), GLASS)
-	visual_box(Vector3(17.27, 3.9, -93), Vector3(0.2, 0.45, 137), HULL)
-	for z in [-72.0, -111.0]:
-		var boat := SphereMesh.new()
-		boat.radial_segments = 10
-		boat.rings = 5
-		var shell := part(self, Vector3(16.0, 7.3, z), boat, Color("#db855d"))
-		shell.scale = Vector3(4.2, 2.5, 13.2)
-		shell.set_meta("solid_fixture", true)
-		visual_box(Vector3(16, 8.05, z), Vector3(3.6, 0.28, 10.2), LINE_IVORY)
-		for side in [-1.0, 1.0]:
-			visual_pipe(Vector3(18, 8.5, z+side*4.5), Vector3(17.3, 12, z+side*4.5), 0.12, HULL)
-	for z in [-86.0, -116.0]:
-		var stack := CylinderMesh.new()
-		stack.top_radius = 5
-		stack.bottom_radius = 5.7
-		stack.height = 15
-		stack.radial_segments = 12
-		var body := part(self, Vector3(34, 22, z), stack, RED)
-		body.rotation.x = 0.20
-		body.set_meta("solid_fixture", true)
-		var cap := CylinderMesh.new()
-		cap.top_radius = 5.35
-		cap.bottom_radius = 5.1
-		cap.height = 2.25
-		cap.radial_segments = 12
-		var mouth := part(self, Vector3(34, 28.2, z+1.2), cap, DEEP_BLUE)
-		mouth.rotation.x = 0.20
-		mouth.set_meta("solid_fixture", true)
-		visual_box(Vector3(29, 22.6, z), Vector3(0.28, 1.28, 7.0), LINE_IVORY)
-
 func recovery_deck(center: Vector3, size: Vector3):
 	box(center, size, DECK, "floor")
+	# A short framed edge connects the old safe-pad height to the weather deck.
+	var hull_top: float = Liner.WEATHER_Y
+	var lip_bottom := center.y-size.y*0.5
+	if lip_bottom > hull_top:
+		visual_box(Vector3(center.x,(lip_bottom+hull_top)*0.5,center.z),
+			Vector3(size.x-0.28,lip_bottom-hull_top,size.z-0.28),LINE_IVORY)
 	for side in [-1.0, 1.0]:
 		visual_box(center + Vector3(size.x * 0.5 * side, 0.10, 0),
 			Vector3(0.33, 0.55, size.z), LINE_IVORY)
@@ -249,16 +166,19 @@ func make_gantry(center: Vector3, long_commit: bool):
 	var catch_surface := box(center, Vector3(width, 3.4, depth), BRASS, "cruise_catch")
 	catch_surface.add_to_group("cruise_gantry")
 	catch_surface.set_meta("catch_center", center)
+	# Suspend the tested catch from equipment anchored on the ship's deck.
+	# At the open-water bend the articulated arm reaches past the port rail.
+	var outboard := center + Vector3(-width * 0.32, 2.45, 0)
+	var mounting_x := 25.0 if center.z > -320.0 else (15.0 if center.z > -370.0 else 13.0)
+	var base := Vector3(mounting_x, center.y + 4.7, center.z)
+	var heel := Vector3(mounting_x, center.y - 4.0, center.z)
+	visual_pipe(Vector3(mounting_x,Liner.WEATHER_Y,center.z), base + Vector3.UP*4.6, 0.83, NAVY_FITTING)
+	visual_pipe(base, outboard, 0.62, NAVY_FITTING)
+	visual_pipe(heel, outboard.lerp(base,0.38), 0.39, HULL)
 	for side in [-1.0, 1.0]:
-		var leg_x: float = center.x + side * (width * 0.5 + 4.2)
-		var exposed := center.z == CATCHES[7].z
-		var leg_tint := HULL if exposed else LINE_IVORY
-		visual_pipe(Vector3(leg_x, -4, center.z), Vector3(leg_x, center.y+3, center.z), 0.68, leg_tint)
-		visual_pipe(Vector3(leg_x, center.y-5, center.z), center + Vector3(side*width*0.34, 2, 0), 0.56, HULL)
+		var head := center + Vector3(side * width*0.29, 1.78, 0)
+		visual_pipe(head, head + Vector3.UP*1.6, 0.24, LINE_IVORY)
 		visual_box(center + Vector3(side * (width * 0.5 + 0.25), 0, 0), Vector3(0.42, 3.6, depth), HULL)
-		for dz in [-0.3, 0.0, 0.3]:
-			visual_box(center + Vector3(side * (width * 0.5 + 0.48), -0.1, depth*dz),
-				Vector3(0.05, 1.34, 0.54), LINE_IVORY)
 	# Cream underside edges stop well short of the main brass aim face; this
 	# preserves a consistent silhouette for the physical catch.
 	for side in [-1.0, 1.0]:
@@ -302,66 +222,6 @@ func make_promenade_awning():
 	visual_box(Vector3(10.7, -2.15, -256), Vector3(0.23, 0.18, 21), Color("#91c4ba"))
 	for offset in [-8.0, -3.0, 3.0, 8.0]:
 		visual_box(Vector3(10.7, -2.83, -256+offset), Vector3(0.22, 1.14, 0.26), HULL)
-
-func make_foredeck():
-	# The steel-blue promenade gives way to the lifeboat gap and open ocean.
-	# All details here are silhouette only; only the named gantries and decks
-	# above participate in player or plunger collision.
-	ship_shell(Vector3(27, 3.5, -246), Vector3(22, 14, 49), 9, LINE_IVORY, "Foredeck lounge")
-	ship_shell(Vector3(26, 10.65, -246), Vector3(25, 0.9, 51), 10, HULL, "Foredeck lounge visor")
-	for z in [-234.0, -242.0, -250.0, -258.0]:
-		visual_box(Vector3(15.92, 5.3, z), Vector3(0.15, 3.0, 7.0), GLASS)
-	for z in [-289.0, -310.0, -332.0]:
-		visual_box(Vector3(19, -1.5, z), Vector3(7.0, 1.7, 14.0), HULL)
-		visual_box(Vector3(17.6, -0.57, z), Vector3(6.6, 0.22, 12.2), Color("#ca7657"))
-		visual_pipe(Vector3(22, 0.5, z-5), Vector3(25, 4.7, z-5), 0.20, LINE_IVORY)
-		visual_pipe(Vector3(22, 0.5, z+5), Vector3(25, 4.7, z+5), 0.20, LINE_IVORY)
-	# The last real davit overhangs two broad orange lifeboats. Their cradles
-	# stay to starboard while the actual gold underside remains the swing cue.
-	for station in [Vector2(6.6, -387.8), Vector2(6.6, -398.7), Vector2(13.4, -429.2)]:
-		var x: float = station.x
-		var z: float = station.y
-		var rescue_boat := SphereMesh.new()
-		rescue_boat.radial_segments = 12
-		rescue_boat.rings = 6
-		var launch := part(self, Vector3(x, 0.84 if z < -420.0 else -1.38, z), rescue_boat, LIFEBOAT_ORANGE)
-		launch.scale = Vector3(5.8, 3.1, 10.2)
-		launch.set_meta("solid_fixture", true)
-		var rise := 2.22 if z < -420.0 else 0.0
-		visual_box(Vector3(x, rise - 0.24, z), Vector3(3.6, 0.23, 7.4), LINE_IVORY)
-		for window in [-2.35, 0.0, 2.35]:
-			visual_box(Vector3(x - 2.31, rise - 0.96, z+window), Vector3(0.22, 0.42, 1.20), DEEP_BLUE)
-		for side in [-1.0, 1.0]:
-			if rise > 0.0:
-				# The bow tender sits in an actual deck cradle, not on flying davit wires.
-				var crib := Vector3(x + 0.3, -2.0, z + side * 2.4)
-				visual_box(crib, Vector3(3.9, 0.34, 0.66), HULL)
-				for end in [-1.0, 1.0]:
-					visual_pipe(crib + Vector3(end * 1.6, -1.5, 0),
-						crib + Vector3(end * 0.8, 2.23, 0), 0.14, LINE_IVORY)
-			else:
-				visual_pipe(Vector3(x + 0.9, -1.0, z + side * 3.7),
-					Vector3(x + 3.4, 6.0, z + side * 3.7), 0.15, HULL)
-	# Center the mast behind the bow reading, away from the actual flight arc.
-	visual_pipe(Vector3(15, -3.8, -414), Vector3(15, 25.0, -414), 0.36, LINE_IVORY)
-	visual_pipe(Vector3(9, 18.0, -414), Vector3(21, 18.0, -414), 0.24, HULL)
-	visual_box(Vector3(17.8, 22.2, -414), Vector3(5.2, 1.95, 0.18), RED)
-	visual_box(Vector3(17.8, 22.2, -413.9), Vector3(5.2, 0.44, 0.08), LINE_IVORY)
-
-func detail_hull():
-	# Portholes and railing on the starboard perimeter, outside the flight arc.
-	for z in range(-350, 11, 10):
-		var lamp := CylinderMesh.new()
-		lamp.top_radius = 0.66
-		lamp.bottom_radius = 0.66
-		lamp.height = 0.12
-		lamp.radial_segments = 12
-		var item := part(self, Vector3(52.07, -7.2, z), lamp, LINE_IVORY)
-		item.rotation.z = PI * 0.5
-		item.set_meta("solid_fixture", true)
-		visual_box(Vector3(49, -2.35, z), Vector3(0.15, 2.0, 0.15), LINE_IVORY)
-	for y in [-1.35, -1.95]:
-		visual_pipe(Vector3(49, y, -355), Vector3(49, y, 12), 0.10, LINE_IVORY)
 
 func build_finish():
 	build_roll()

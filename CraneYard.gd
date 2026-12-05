@@ -15,7 +15,8 @@ const SIGNAL := Color("#e5823d")
 const PALE_SIGN := Color("#f2cf8b")
 const RAIL_START := Vector3(0.35, 11.10, -58.0)
 const RAIL_END := Vector3(0.35, 14.45, -69.20)
-const RAIL_WIDTH := 3.20
+const RAIL_WIDTH := 1.60
+const GRIND_CONTAINER_LAYER := 1 << 12
 const GRIND_GOLD := Color("#f0ca64")
 const SIGNAL_INK := Color("#29343b")
 const DISPATCH_BLUE := Color("#375e69")
@@ -28,7 +29,11 @@ var rail_grind: Node
 func _ready():
 	super._ready()
 	rail_grind = preload("res://RailGrind.gd").install(self)
-	rail_grind.add_ledge(RAIL_START, RAIL_END, -16.0, RAIL_WIDTH)
+	rail_grind.add_ledge(RAIL_START, RAIL_END, INF, RAIL_WIDTH)
+	# Keep the proven route solver, but replace its generic visual strip.
+	# The authored steel roof below is the actual landing geometry.
+	get_node("GrindLedge").hide()
+	player.collision_mask |= GRIND_CONTAINER_LAYER
 
 
 func prepare_course_move(dt: float):
@@ -111,6 +116,7 @@ func build_room():
 	for i in BOOMS.size():
 		build_boom(i, BOOMS[i])
 	build_underpass()
+	build_grind_container()
 	mark_grind_lane()
 
 # Station (channel centre X, half-width, Z). The retaining banks pinch
@@ -389,6 +395,87 @@ func yard_sign_text(at: Vector3, words: String, size: float, tint: Color) -> Lab
 	label.position = at
 	return label
 
+func cargo_trim(rig: Node3D, at: Vector3, size: Vector3, tint: Color) -> MeshInstance3D:
+	var model := box(at, size, tint, "", rig) as MeshInstance3D
+	model.set_meta("solid_fixture", true)
+	return model
+
+func build_grind_container():
+	# A tilted cargo cradle follows the existing route's slope. The gold edge
+	# is painted directly on the container roof, not a separate ride beam.
+	var direction := (RAIL_END - RAIL_START).normalized()
+	var side := direction.cross(Vector3.UP).normalized()
+	var up := side.cross(direction)
+	var length := RAIL_START.distance_to(RAIL_END)
+	var frame := Node3D.new()
+	frame.name = "GrindCargo"
+	add_child(frame)
+	# A tiny in-plane angle moves the far outer edge left of the ordinary
+	# tethered approach; it leaves the rig's uphill roof plane unchanged.
+	var cargo_basis := Basis(side, up, -direction) * Basis(Vector3.UP, 0.041)
+	frame.transform = Transform3D(cargo_basis, (RAIL_START + RAIL_END) * 0.5 - side * 0.093)
+	var width := 5.62
+	var height := 4.65
+	var right_edge := RAIL_WIDTH * 0.5
+	var left_edge := right_edge - width
+	var center_x := (left_edge + right_edge) * 0.5
+	var paint := Color("#637d8a")
+	var ribs := Color("#718d9b")
+	var outer := Color("#414f54")
+	var panel := box(Vector3(center_x, -height * 0.5 - 0.055, 0),
+		Vector3(width, height, length), paint, "fixture", frame) as MeshInstance3D
+	panel.name = "Rideable corrugated freight container"
+	panel.get_child(0).collision_layer = GRIND_CONTAINER_LAYER
+	for x in [left_edge, right_edge]:
+		for y in [-height + 0.19, -0.15]:
+			cargo_trim(frame, Vector3(x, y, 0), Vector3(0.24,0.24,length), outer)
+		for i in 11:
+			var z := -length * 0.5 + 0.77 + i * (length - 1.54) / 10.0
+			cargo_trim(frame, Vector3(x, -height * 0.5, z), Vector3(0.22,height - 0.57,0.27), ribs)
+		for end in [-1.0, 1.0]:
+			cargo_trim(frame, Vector3(x, -height * 0.5, end * length * 0.5),
+				Vector3(0.30,height,0.32), outer)
+	for end in [-1.0, 1.0]:
+		var z: float = end * length * 0.5
+		for y in [-height + 0.18,-0.15]:
+			cargo_trim(frame, Vector3(center_x, y, z), Vector3(width,0.24,0.26), outer)
+	# Split cargo doors, four long cam-lock bars and hinges face approach.
+	for door in [-1.0, 1.0]:
+		var x: float = center_x + door * width * 0.235
+		cargo_trim(frame, Vector3(x, -height * 0.5, length * 0.5 + 0.025),
+			Vector3(width * 0.46, height - 0.52, 0.07), paint.darkened(0.14))
+		for latch in [-1.0,1.0]:
+			var bar_x: float = x + latch * 0.50
+			cargo_trim(frame, Vector3(bar_x, -height * 0.5, length * 0.5 + 0.12),
+				Vector3(0.092,height - 0.70,0.10), GALVANIZED)
+			cargo_trim(frame, Vector3(bar_x + 0.13,-height * 0.58,length * 0.5 + 0.16),
+				Vector3(0.26,0.092,0.11), outer)
+		for h in [-0.83, -0.23]:
+			cargo_trim(frame, Vector3(x + door * width * 0.19, height * h, length * 0.5 + 0.11),
+				Vector3(0.29,0.18,0.13), outer)
+	# Distinguish the approved right-hand roof edge from the non-rideable
+	# cargo roof with full-width paint, arrows, and a dark left border.
+	cargo_trim(frame, Vector3(0, -0.013, 0), Vector3(RAIL_WIDTH, 0.036, length), GRIND_GOLD)
+	cargo_trim(frame, Vector3(-right_edge, 0.007, 0), Vector3(0.15, 0.026, length), outer)
+	for i in 4:
+		var z := length * 0.5 - 1.45 - i * 2.38
+		for s in [-1.0,1.0]:
+			var chevron := cargo_trim(frame, Vector3(s * 0.16, 0.017, z), Vector3(0.081,0.025,0.47), SIGNAL_INK)
+			chevron.rotation.y = s * 0.84
+	# Two ground-connected steel stands hold the cargo at a visible incline.
+	for fraction in [0.17,0.81]:
+		var foot := RAIL_START.lerp(RAIL_END, fraction) + side * center_x - up * (height + 0.10)
+		var leg_bottom := FLOOR_HEIGHT + 0.5
+		var h := foot.y - leg_bottom
+		var left := foot - side * (width * 0.42)
+		var right := foot + side * (width * 0.42)
+		for p in [left,right]:
+			yard_trim(Vector3(p.x, leg_bottom + h * 0.5, p.z), Vector3(0.71,h,0.82), outer)
+			yard_trim(Vector3(p.x, leg_bottom, p.z), Vector3(1.51,0.68,1.62), CEMENT)
+		yard_trim(foot,Vector3(width + 0.45,0.50,1.22),outer)
+		yard_diagonal(Vector3(left.x,leg_bottom + 1.0,left.z),right - Vector3.UP * 0.66,0.39,outer)
+		yard_diagonal(Vector3(right.x,leg_bottom + 1.0,right.z),left - Vector3.UP * 0.66,0.39,outer)
+
 func mark_grind_lane():
 	# No floating action button: the cantilevered sign teaches the gold landing.
 	var front_z := RAIL_START.z + 0.15
@@ -402,12 +489,6 @@ func mark_grind_lane():
 	label.add_to_group("yard_grind_cues")
 	yard_sign_text(Vector3(sign_x, sign_y - 0.39, front_z + 0.081), "AUTO GRIND", 0.0085, Color("#ebdfba"))
 	yard_trim(Vector3(RAIL_START.x + 1.5, sign_y - 0.2, front_z - 0.4), Vector3(3.4, 0.24, 0.22), STEEL)
-	for i in range(1, 5):
-		for side in [-1.0, 1.0]:
-			var edge := RAIL_START.lerp(RAIL_END, i * 0.2)
-			yard_trim(edge + Vector3(side * RAIL_WIDTH * 0.5, -0.28, 0),
-				Vector3(0.05, 0.2, 0.7), GRIND_GOLD)
-	yard_trim(RAIL_END + Vector3(0, -0.17, 0.30), Vector3(RAIL_WIDTH, 0.38, 0.5), PALE_SIGN)
 
 func build_underpass():
 	# Steer under the dim crosshead in the open central bay; no new system or moving hazard.

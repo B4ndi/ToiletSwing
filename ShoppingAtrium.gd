@@ -2,6 +2,8 @@ extends "res://GiantBathroom.gd"
 
 const Rounded := preload("res://RoundedCourseMesh.gd")
 
+const SHOP_FLOOR := 29.825
+const SHOP_CAPTURE_RADIUS := 6.0
 const ATRIUM_LENGTH := 176.0
 const STONE := Color("#dbc9a8")
 const RIM_STONE := Color("#b4a58b")
@@ -28,24 +30,37 @@ const CATCHES := {
 	"EastLoft": Vector3(12, 21, -111),
 	"LoftExit": Vector3(4.5, 19, -144),
 	"EastBalcony": Vector3(6, 20, -131),
-	"FinishCanopy": Vector3(0, 21, -153),
+	"FinishCanopy": Vector3(0, 24, -147),
+	"ShopLift": Vector3(0, 32.0, -171),
+	"PaperShopAwning": Vector3(0, 44.0, -179),
 }
 
 func level_key() -> String: return "level5"
-func level_goal() -> Vector3: return Vector3(0, 6, -ATRIUM_LENGTH)
+func level_goal() -> Vector3: return Vector3(0, SHOP_FLOOR + 3.3, -ATRIUM_LENGTH)
 func course_distance() -> float: return clampf(-player.position.z, 0.0, ATRIUM_LENGTH) * LENGTH / ATRIUM_LENGTH
 
 func ready_to_swing():
 	super.ready_to_swing()
 	title.text = "Shopping Atrium"
 	hud.text = course_label
-	detail.text = "%d m   ·   ★★★ 9 s   ·   ★★ 14 s\nWeave below or carry high.\nCoins  %d" % [int(ATRIUM_LENGTH), wallet]
+	detail.text = "%d m   ·   ★★★ 9 s   ·   ★★ 14 s\nClimb to the top-floor paper shop.\nCoins  %d" % [int(ATRIUM_LENGTH), wallet]
 	if best_ms > 0: detail.text += "   ·   Best  %.2f s" % (best_ms / 1000.0)
 
 func stars_for_time(ms: int) -> int:
 	if ms <= 9000: return 3
 	if ms <= 14000: return 2
 	return 1
+
+func crossed_free_swing_goal(from: Vector3, to: Vector3) -> bool:
+	if roll_secured or from.is_equal_approx(to):
+		return false
+	var nearest := Geometry3D.get_closest_point_to_segment(goal, from, to)
+	return nearest.y >= SHOP_FLOOR + 0.38 and nearest.z <= goal.z + 6.0 \
+		and nearest.distance_squared_to(goal) <= SHOP_CAPTURE_RADIUS * SHOP_CAPTURE_RADIUS
+
+func collect_roll():
+	super.collect_roll()
+	touchdown_at = Vector3(goal.x, SHOP_FLOOR + 0.37, goal.z)
 
 func configure_environment(env: Environment):
 	env.ambient_light_color = Color("#ede8df")
@@ -293,7 +308,8 @@ func canopy(catch_name: String, p: Vector3):
 	var high := catch_name == "SkybridgeHigh" or loft
 	var low := catch_name == "SkybridgeLow"
 	var facade_side := -1.0 if p.x < 0.0 else 1.0
-	var gold_colour := HIGH_PLUM if high else (LOW_INK if low else BRASS)
+	var shop := catch_name in ["ShopLift", "PaperShopAwning"]
+	var gold_colour := HIGH_PLUM if high or shop else (LOW_INK if low else BRASS)
 	var width := 12.0 if low else (7.5 if loft else (6.0 if high else 11.0))
 	var depth := 9.0 if low else 7.0
 	var hood := box(p, Vector3(width, 1.5, depth), gold_colour, "fixture")
@@ -317,6 +333,15 @@ func canopy(catch_name: String, p: Vector3):
 				Vector3(0.32, 0.08, depth * 0.94), lane_colour)
 		for dz in [-2.45, 2.45]:
 			angled_trim(p + Vector3(0, 0.7, dz), Vector3(rim_at(1.0, p.z) + 2.5, 28.2, p.z + dz) if loft else Vector3(p.x, 27.9, p.z + dz), 0.32, JADE)
+	elif shop:
+		if catch_name == "ShopLift":
+			trim(p + Vector3(0, -0.61, 3.523), Vector3(10.7, 0.21, 0.08), BRASS)
+			shop_label(p + Vector3(0, 0.08, 3.57), "UP  /  PAPER SHOP", 0.015)
+			for x in [-4.65, 4.65]:
+				angled_trim(p + Vector3(x, 0.63, 1.7), Vector3(x, 45.0, -176), 0.37, BRASS)
+		else:
+			for x in [-4.65, 4.65]:
+				angled_trim(p + Vector3(x, 0.49, 0.25), Vector3(x, 45.0, -184.2), 0.43, BRASS)
 	elif p.x == 0.0:
 		for dx in [-4.8, 4.8]:
 			angled_trim(p + Vector3(dx, 0.72, 0), Vector3(dx, 51.0, p.z), 0.34, CONCRETE)
@@ -339,19 +364,48 @@ func angled_trim(a: Vector3, b: Vector3, width: float, tint: Color):
 
 func build_finish():
 	build_roll()
-	roll.scale = Vector3.ONE * 3
-	box(Vector3(0, -0.09, goal.z), Vector3(24, 0.2, 16), JADE, "finish_pad")
-	trim(Vector3(0, -6.0, goal.z - 5), Vector3(6, 17, 3.0), CONCRETE)
-	for angle in [-0.55, 0.55]:
-		var leaf := trim(Vector3(signf(angle)*4.6, 4.6, goal.z - 4.6), Vector3(1.2, 10.0, 2.3), BRASS)
-		leaf.rotation.z = angle
-	var backdrop := trim(Vector3(0, 7.6, -187.93), Vector3(25, 23.0, 0.07), GLASS)
-	backdrop.name = "SculptureBackdrop"
-	for x in [-11.0, 11.0]:
-		trim(Vector3(x, 7.6, -187.85), Vector3(0.8, 22.8, 0.08), BRASS)
-	# A framed backdrop, wide enough to silhouette the white roll while
-	# keeping the existing blue-green finish pad and collision intact.
-	trim(Vector3(0, 17.2, -187.82), Vector3(22.0, 0.62, 0.08), ENAMEL_IVORY)
-	for x in [-10.5, 10.5]:
-		trim(Vector3(x, 8.4, -187.80), Vector3(0.49, 17.7, 0.09), ENAMEL_IVORY)
-		trim(Vector3(x * 0.83, 0.022, goal.z), Vector3(0.35, 0.024, 13.6), ENAMEL_IVORY)
+	roll.scale = Vector3.ONE * 4.3
+	box(Vector3(0, SHOP_FLOOR - 0.54, -179.7), Vector3(27, 1.08, 18.6), JADE, "floor")
+	trim(Vector3(0, SHOP_FLOOR + 0.08, -170.35), Vector3(27, 0.25, 0.50), BRASS)
+	var storefront_z := -184.4
+	trim(Vector3(0, 36.8, storefront_z), Vector3(25, 14.0, 0.55), HIGH_PLUM)
+	trim(Vector3(0, 35.4, storefront_z + 0.32), Vector3(23.4, 10.3, 0.1), GLASS)
+	trim(Vector3(0, 43.5, storefront_z + 0.40), Vector3(24, 2.7, 0.32), HIGH_PLUM)
+	for side in [-1.0, 1.0]:
+		trim(Vector3(side * 10.1, 36, storefront_z + 0.53), Vector3(0.44, 12.0, 0.26), BRASS)
+		trim(Vector3(side * 8.0, SHOP_FLOOR + 0.017, goal.z + 2.5), Vector3(0.29, 0.034, 10), ENAMEL_IVORY)
+		for level in range(2):
+			trim(Vector3(side * 8, 33.0 + level * 3.15, storefront_z + 0.9), Vector3(6.0,0.25,1.8), BRASS)
+			for column in [-1.0, 0.0, 1.0]:
+				paper_display(Vector3(side * 8 + column * 1.72, 33.7 + level * 3.15, storefront_z + 1.1), 0.70)
+	shop_label(Vector3(0, 43.6, storefront_z + 0.64), "TOILET PAPER", 0.050)
+	shop_label(Vector3(0, 40.1, storefront_z + 0.52), "TOP FLOOR  /  PAPER GOODS", 0.024)
+	# An illuminated paper-roll sign silhouettes the entry from the low hall.
+	paper_display(Vector3(0, 45.82, -176.7), 1.25)
+
+func shop_label(at: Vector3, words: String, pixel_size: float):
+	var sign := Label3D.new()
+	sign.text = words
+	sign.pixel_size = pixel_size
+	sign.font_size = 78
+	sign.modulate = SUNLIGHT
+	sign.outline_modulate = HIGH_PLUM.darkened(0.4)
+	sign.outline_size = 12
+	sign.position = at
+	add_child(sign)
+
+func paper_display(at: Vector3, radius: float):
+	var stock := CylinderMesh.new()
+	stock.top_radius = radius
+	stock.bottom_radius = radius
+	stock.height = radius * 1.58
+	var sheet := part(self, at, stock, ENAMEL_IVORY)
+	sheet.rotation.x = PI / 2.0
+	sheet.set_meta("solid_fixture", true)
+	var core := CylinderMesh.new()
+	core.top_radius = radius * 0.31
+	core.bottom_radius = radius * 0.31
+	core.height = radius * 1.59
+	var tube := part(self, at, core, HIGH_PLUM)
+	tube.rotation.x = PI / 2.0
+	tube.set_meta("solid_fixture", true)

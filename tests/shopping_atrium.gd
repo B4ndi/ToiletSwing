@@ -1,10 +1,10 @@
 extends SceneTree
 # Scripted mobile input, not a teleport or a simulated physics model.
 # Run with a clean XDG_DATA_HOME when validating progression.
-const LOW := ["EntranceCanopy", "EastArcade", "SkybridgeLow", "WestArcade", "EastBalcony", "FinishCanopy"]
-const HIGH := ["EntranceCanopy", "EastArcade", "SkybridgeHigh", "EastLoft", "LoftExit"]
-const LOW_TAPE := [Vector2(75, 3), Vector2(65, 6), Vector2(60, 6), Vector2(60, 5), Vector2(60, 6), Vector2(82, 6)]
-const HIGH_TAPE := [Vector2(75, 3), Vector2(65, 6), Vector2(82, 3), Vector2(95, 6), Vector2(90, 6)]
+const LOW := ["EntranceCanopy", "EastArcade", "SkybridgeLow", "WestArcade", "EastBalcony", "FinishCanopy", "ShopLift"]
+const HIGH := ["EntranceCanopy", "EastArcade", "SkybridgeHigh", "EastLoft", "LoftExit", "ShopLift"]
+const LOW_TAPE := [Vector2(75, 3), Vector2(65, 6), Vector2(60, 6), Vector2(60, 5), Vector2(60, 6), Vector2(95, 14), Vector2(95, 8)]
+const HIGH_TAPE := [Vector2(75, 3), Vector2(65, 6), Vector2(82, 3), Vector2(95, 6), Vector2(100, 12), Vector2(95, 8)]
 
 func _initialize(): call_deferred("run")
 
@@ -18,8 +18,17 @@ func run():
 	var early := "--early" in OS.get_cmdline_user_args()
 	var upper_imperfect := high and early
 	var route := HIGH if high else LOW
-	var tape := HIGH_TAPE if high else LOW_TAPE
+	var tape := (HIGH_TAPE if high else LOW_TAPE).duplicate()
 	var checks: Array[String] = []
+	if game.roll.position != game.goal or game.goal.y < 32.0:
+		checks.append("the actual paper roll is not on the upper level")
+	for y in [0.38, 10.0, 23.0, game.SHOP_FLOOR - 0.11]:
+		if game.crossed_free_swing_goal(Vector3(0, y, -165), Vector3(0, y, -183)):
+			checks.append("a ground or below-floor trajectory can cheese the finish")
+	if game.crossed_free_swing_goal(Vector3(11, 33, -166), Vector3(11, 33, -183)):
+		checks.append("a trajectory outside the storefront can finish")
+	if not game.crossed_free_swing_goal(Vector3(0, 33, -166), Vector3(0, 33, -183)):
+		checks.append("an actual upper-level crossing does not enter the shop")
 	# At three bends the visible deck is solid and the adjacent void is empty.
 	for z in [-35.0, -72.0, -139.0]:
 		for side in [-1.0, 1.0]:
@@ -51,6 +60,11 @@ func run():
 		if p.z < -102.0 and p.z > -150.0: westmost = minf(westmost, p.x)
 		if p.z < -145.0 and p.z > -161.0: exit_cross_speed = maxf(exit_cross_speed, game.player.velocity.x)
 		if game.roll_secured:
+			if p.y < game.SHOP_FLOOR + 0.37:
+				checks.append("run won without entering the upper floor")
+			if absf(game.touchdown_at.y - game.SHOP_FLOOR - 0.37) > 0.014:
+				checks.append("victory animation does not stay on the shop floor")
+			print("Upper storefront entry ",p,", roll at ",game.goal)
 			if catches != route.size():
 				checks.append("won without prescribed route")
 			print("Shopping Atrium ", ("high-early" if upper_imperfect else "high") if high else ("low-early" if early else "low"),
@@ -64,19 +78,23 @@ func run():
 		var target: Vector3 = game.CATCHES[route[catches]] if catches < route.size() else game.goal
 		if game.attached:
 			var controls: Vector2 = tape[catches - 1]
-			if not high and early and catches == 2: controls.y -= 4.0
+			# Release the under-bridge swing 1.5m earlier on the low line.
+			if not high and early and catches == 3: controls.y -= 1.5
+			# On the loft line, recover from an early bridge release by
+			# carrying the last loft swing slightly farther before the lift.
+			if upper_imperfect and catches == 5: controls.y += 1.5
 			if upper_imperfect and catches == 3: controls.y -= 1.0
 			var aim_x: float = lerpf(game.anchor.x, target.x, smoothstep(19.0, 0.0, p.z - game.anchor.z))
 			if catches in [3,4]: aim_x = target.x
 			var steer := clampf((aim_x-p.x)*4.6-game.player.velocity.x*4.2,-70,70)
-			game.pointer_move(Vector2(game.touch_start+steer,game.touch_height+controls.x),0)
+			drag(Vector2(game.touch_start+steer,game.touch_height+controls.x))
 			if p.z < game.anchor.z-controls.y or game.shot_time>3.8:
 				if "--trace" in OS.get_cmdline_user_args(): print("RELEASE ",route[catches-1],": ",p," velocity ",game.player.velocity)
-				game.pointer_up(0,false)
+				touch(Vector2.ZERO, false)
 		elif catches < route.size():
 			var tap := find_tap(game, route[catches], target)
 			if tap.is_finite():
-				game.pointer_down(tap,0)
+				touch(tap, true)
 				if game.attached:
 					if "--trace" in OS.get_cmdline_user_args(): print("CATCH ",route[catches],": ",p," len ",game.length_now," target ",game.anchor)
 					if catches == 0 and (game.length_now < 29 or game.length_now > 36):
@@ -86,7 +104,7 @@ func run():
 					catches += 1
 				else:
 					escaped_catches += 1
-					game.pointer_up(0,false)
+					touch(Vector2.ZERO, false)
 	if not game.roll_secured:
 		checks.append("failed %s at %s after %d catches; %d rejected taps" % [game.mode,game.player.position,catches,escaped_catches])
 	else:
@@ -99,6 +117,19 @@ func run():
 			checks.append("restart did not restore original playable state")
 	for issue in checks: push_error(issue)
 	quit(0 if checks.is_empty() else 1)
+
+func touch(point: Vector2, pressed: bool):
+	var event := InputEventScreenTouch.new()
+	event.index = 0
+	event.position = point
+	event.pressed = pressed
+	root.push_input(event, true)
+
+func drag(point: Vector2):
+	var event := InputEventScreenDrag.new()
+	event.index = 0
+	event.position = point
+	root.push_input(event, true)
 
 func find_tap(game, name_of_mesh: String, target: Vector3) -> Vector2:
 	for x in [0.0, -1.8, 1.8, -3.5, 3.5]:

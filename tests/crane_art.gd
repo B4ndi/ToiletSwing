@@ -1,6 +1,6 @@
 extends SceneTree
 ## Crane geometry contract: the two quarried banks shape the cargo channel;
-## rail and finish keep their verified positions and decorative cues stay non-physical.
+## rail endpoints stay fixed and its marked course has a real cargo roof.
 const COURSE := "res://CraneYard.tscn"
 const CHANNEL_FINGERPRINT := "78/d28a5f885bdb67257b3bc59b60ae28f43dd8ce8a00bc6c85b58005ee59ce1069"
 
@@ -10,6 +10,8 @@ func collision_fingerprint(game: Node) -> String:
 	var entries: Array[String] = []
 	for node in game.find_children("*", "StaticBody3D", true, false):
 		var solid := node as StaticBody3D
+		# The one new physical cargo roof is verified separately below.
+		if solid.collision_layer == game.GRIND_CONTAINER_LAYER: continue
 		for item in solid.get_children():
 			if item is not CollisionShape3D: continue
 			var collider := item as CollisionShape3D
@@ -56,6 +58,26 @@ func run():
 		failures.append("The ledge length or tangent changed")
 	if game.MAX_ROPE_REACH != 40.0 or game.level_goal() != Vector3(0, 6, -317):
 		failures.append("The stock 40m reach or existing finish moved")
+	var cargo := game.get_node_or_null("GrindCargo/Rideable corrugated freight container")
+	if cargo == null or cargo.find_children("*", "StaticBody3D", true, false).size() != 1:
+		failures.append("Rail is not built into a physical shipping container")
+	else:
+		var solid := cargo.find_children("*", "StaticBody3D", true, false)[0] as StaticBody3D
+		var hulls := game.find_children("*", "StaticBody3D", true, false).filter(
+			func(body): return body.collision_layer == game.GRIND_CONTAINER_LAYER)
+		if hulls.size() != 1 or solid.collision_layer != game.GRIND_CONTAINER_LAYER \
+			or not game.player.collision_mask & game.GRIND_CONTAINER_LAYER:
+			failures.append("The cargo roof must have its own player-only collision layer")
+		for portion in [0.08, 0.50, 0.92]:
+			var point: Vector3 = game.RAIL_START.lerp(game.RAIL_END, portion)
+			var query := PhysicsRayQueryParameters3D.create(point + Vector3.UP, point - Vector3.UP,
+				game.GRIND_CONTAINER_LAYER)
+			var hit: Dictionary = game.get_world_3d().direct_space_state.intersect_ray(query)
+			if hit.is_empty() or hit.collider != solid or absf(hit.position.y - point.y) > 0.09:
+				failures.append("Grind line is not flush with the real cargo roof at %s" % portion)
+	var generic_strip := game.get_node_or_null("GrindLedge") as Node3D
+	if generic_strip != null and generic_strip.visible:
+		failures.append("Generic separate beam remained visible")
 	var cues := get_nodes_in_group("yard_grind_cues")
 	if cues.size() != 2:
 		failures.append("Expected a separate sign plate and optional-route label")

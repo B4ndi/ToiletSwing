@@ -61,6 +61,8 @@ func run():
 	elif gap_early:
 		# Whole-pilot --early historically releases THIS swing later.
 		release_thresholds[6] = 2.0
+		# The earlier arc comes off the bow davit lower; hold into its next rise.
+		release_thresholds[8] = 13.0
 	var low_east := -100.0
 	var low_first_release := Vector3.INF
 	for tick in 3600:
@@ -108,9 +110,6 @@ func run():
 						[(tick-long_release_tick)/60.0, reach, -velocity.z])
 				if gap_early and catches == 8:
 					check(low_first_release.z > -287.5, "Gulf release was not earlier than baseline")
-					for issue in issues: push_error(issue)
-					quit(0 if issues.is_empty() else 1)
-					return
 				print("catch %d at %s, %s (%.2f m reach)" % [catches,str(p),str(velocity),reach])
 			else: game.pointer_up(0,false)
 	check(finished and catches == anchors.size(), "pilot failed after %d catches at %s mode=%s" %
