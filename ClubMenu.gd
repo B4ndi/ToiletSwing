@@ -271,6 +271,18 @@ func feature_course():
 	center_icon_caption(play, "play")
 	play.name = "level1CourseButton"
 
+# A long level list shouldn't make repeat testers scroll past nineteen cards.
+# Only pick a course allowed by the exact same sequential launch gate.
+func latest_unlocked_course() -> void:
+	for index in range(CourseProgression.COURSES.size() - 1, 0, -1):
+		var candidate: Dictionary = CourseProgression.COURSES[index]
+		if game.course_is_unlocked(candidate.key):
+			var play := action(column, "Continue: " + String(candidate.title), GREEN,
+				game.launch_course.bind(candidate.key))
+			play.name = "ContinueCourseButton"
+			play.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			return
+
 func show_page(tab: String):
 	previous_scroll = scroller.scroll_vertical if tab == page and is_instance_valid(scroller) else 0
 	page = tab
@@ -310,13 +322,16 @@ func show_page(tab: String):
 	match tab:
 		"Levels":
 			feature_course()
+			latest_unlocked_course()
 			aligned_label(column, "MORE COURSES", 15, SwingTheme.MUTED, true)
 			for index in range(1, CourseProgression.COURSES.size()):
 				if index == CourseProgression.ORIGINAL_COURSE_COUNT:
 					aligned_label(column, "NEW COURSES · PROTOTYPES", 15, SwingTheme.MUTED, true)
+				elif index == CourseProgression.NEXT_TEN_START:
+					aligned_label(column, "NEXT TEN · PLAYTEST", 15, SwingTheme.MUTED, true)
 				var course: Dictionary = CourseProgression.COURSES[index]
-				var description: Dictionary = COURSE_DETAILS[index - 1]
-				course_row(index, course, description.hook, description.accent)
+				var description: Dictionary = COURSE_DETAILS[index - 1] if index - 1 < COURSE_DETAILS.size() else course
+				course_row(index, course, description.get("hook", "Swing for the roll."), description.get("accent", Color("#b8d8d5")))
 		"Skins":
 			aligned_label(column, "LOCKER", 36, CREAM, true)
 			aligned_label(column, "SHITTER", 15, SwingTheme.MUTED, true)

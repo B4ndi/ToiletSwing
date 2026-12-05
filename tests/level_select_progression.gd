@@ -146,5 +146,5 @@ func run():
 		game.pearls == 5 and game.best_ms == 20000 and expanded.get_value("festival", "best_ms") == 7100 and
 		expanded.get_value("festival", "expanded_v1_best_ms") == 20000,
 		"Expanded Festival clear rewrote old credit or granted a duplicate pearl"): return
-	print("PASS all ten progression states, denied bypass, final cap, and both legacy save cases")
+	print("PASS all ", Progression.COURSES.size(), " progression states, denied bypass, final cap, and both legacy save cases")
 	quit()
