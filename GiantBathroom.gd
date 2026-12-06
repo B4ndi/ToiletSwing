@@ -385,16 +385,16 @@ func pin_skin_focus(id: String) -> void:
 	menu.show_page("Chest")
 
 func open_skin_chest() -> void:
-	if mode != "home" or menu.page != "Chest" or skin_save_in_progress: return
+	if mode != "home" or menu.page != "Chest" or skin_save_in_progress or menu.skin_wheel_revealing(): return
 	if not ChestWallet.can_open(skin_earned_coins,wallet,SkinChest.CHEST_PRICE):
-		skin_notice = "Earn more coins by finishing courses. Coin packs cannot open chests."
+		skin_notice = "Finish courses to earn coins. Paid coins can’t be used for the wheel."
 		menu.show_page("Chest")
 		return
 	var pack := SkinChest.open_chest(skin_state,skin_focus,SkinCatalog.entries(),skin_owned_ids(),skin_rng)
 	_apply_skin_transaction(pack)
 
 func redeem_skin_wildcard() -> void:
-	if mode != "home" or menu.page != "Chest" or skin_save_in_progress: return
+	if mode != "home" or menu.page != "Chest" or skin_save_in_progress or menu.skin_wheel_revealing(): return
 	var result := SkinChest.redeem_wildcard(skin_state,skin_focus,SkinCatalog.entries(),skin_owned_ids())
 	_apply_skin_transaction(result)
 
@@ -428,7 +428,8 @@ func _apply_skin_transaction(result: Dictionary) -> void:
 				if not id in owned_colours: owned_colours.append(id)
 			"toilet":
 				if not id in owned_toilet_skins: owned_toilet_skins.append(id)
-	if save_career():
+	var saved := save_career()
+	if saved:
 		skin_notice = "New skin unlocked!" if not result.unlocked.is_empty() else "Cards saved."
 	else:
 		wallet = old_wallet
@@ -439,7 +440,8 @@ func _apply_skin_transaction(result: Dictionary) -> void:
 		skin_last_open = old_result
 		skin_notice = "Could not save. No coins or tickets spent."
 	skin_save_in_progress = false
-	menu.show_page("Chest")
+	# Reveal only new paid-in-earned-coins awards, after the existing atomic save.
+	menu.show_page("Chest",saved and price > 0)
 
 func read_course_record(data: ConfigFile) -> void:
 	best_ms = maxi(0, data.get_value(level_key(), "best_ms", 0))

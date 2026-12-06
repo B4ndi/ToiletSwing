@@ -73,6 +73,7 @@ func run():
 		opened += 1
 		expect(g.skin_last_open.awards.size()==3 and g.skin_last_open.awards[0].source=="focus" and g.skin_last_open.awards[0].id==item.id,
 			"Purchased chest missed its guarantee or random count")
+		expect(await tap(button_named("SkipSkinWheelButton")),"Could not skip the saved card reveal by touch")
 	expect(g.skin_owns(item.id) and opened > 0,"A pinned common failed its guaranteed unlock cap")
 	expect(g.wallet==580-Chest.CHEST_PRICE*opened and g.skin_earned_coins==360-Chest.CHEST_PRICE*opened,
 		"Wallet charged the wrong amount")
@@ -113,12 +114,15 @@ func run():
 	var state_before: Dictionary = g.skin_state.duplicate(true)
 	var ownership: Array = g.skin_owned_ids().duplicate()
 	var wallet_before: int = g.wallet
+	var receipt_before: Dictionary = g.skin_last_open.duplicate(true)
 	var made := DirAccess.make_dir_absolute(ProjectSettings.globalize_path(CAREER + ".tmp"))
 	expect(made == OK,"Could not set up save failure")
 	if made == OK:
 		g.open_skin_chest()
 		expect(g.wallet==wallet_before and g.skin_earned_coins==Chest.CHEST_PRICE and g.skin_state==state_before and g.skin_owned_ids()==ownership,
 			"Failed atomic save lost coins, skin cards or prior ownership")
+		expect(g.skin_last_open==receipt_before and not g.menu.skin_wheel_revealing(),
+			"Failed transaction replaced the last receipt or kicked off a reveal")
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(CAREER + ".tmp"))
 	print("Chest, portrait tap, rollback, old saves and receipt isolation: ",failed," failures")
 	quit(0 if failed==0 else 1)

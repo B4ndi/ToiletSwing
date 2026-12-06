@@ -30,6 +30,7 @@ var touch_id := -1
 var touch_start := Vector2.ZERO
 var touch_dragged := false
 var previous_scroll := 0
+var skin_wheel: Control
 
 func _input(event: InputEvent):
 	if not visible or not is_instance_valid(scroller): return
@@ -285,8 +286,12 @@ func latest_unlocked_course() -> void:
 			play.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			return
 
-func show_page(tab: String):
-	previous_scroll = scroller.scroll_vertical if tab == page and is_instance_valid(scroller) else 0
+func skin_wheel_revealing() -> bool:
+	return is_instance_valid(skin_wheel) and skin_wheel.is_inside_tree() and bool(skin_wheel.get("revealing"))
+
+func show_page(tab: String, reveal_saved_spin := false):
+	previous_scroll = scroller.scroll_vertical if not reveal_saved_spin and tab == page and is_instance_valid(scroller) else 0
+	skin_wheel = null
 	page = tab
 	show()
 	for child in get_children():
@@ -335,11 +340,11 @@ func show_page(tab: String):
 				var description: Dictionary = COURSE_DETAILS[index - 1] if index - 1 < COURSE_DETAILS.size() else course
 				course_row(index, course, description.get("hook", "Swing for the roll."), description.get("accent", Color("#b8d8d5")))
 		"SkinCollection", "Chest":
-			SkinLockerMenu.build(self,tab)
+			SkinLockerMenu.build(self,tab,reveal_saved_spin)
 		"Skins":
 			aligned_label(column, "LOCKER", 36, CREAM, true)
 			action(column, "Skin collection · 5 rarities", GREEN, show_page.bind("SkinCollection"))
-			action(column, "Card chest · earned coins", TEAL, show_page.bind("Chest"))
+			action(column, "Card wheel · earned coins", TEAL, show_page.bind("Chest")).name = "SkinCardWheelEntry"
 			aligned_label(column, "SHITTER · ORIGINAL SKINS", 15, SwingTheme.MUTED, true)
 			action(column, "Trails: " + ("On" if game.trails_enabled else "Off"), TEAL, game.toggle_cosmetic_trails)
 			for key in game.COLOURS:
@@ -441,7 +446,8 @@ func show_page(tab: String):
 		nav.add_theme_constant_override("separation", 8)
 		layout.add_child(nav)
 		for destination in ["Levels","Skins","Shop"]:
-			var b := action(nav,destination,PINK if tab==destination else TEAL,show_page.bind(destination))
+			var selected: bool = tab==destination or (destination=="Skins" and tab in ["SkinCollection","Chest"])
+			var b := action(nav,destination,PINK if selected else TEAL,show_page.bind(destination))
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			center_icon_caption(b, String(destination).to_lower(), tab == destination)
+			center_icon_caption(b, String(destination).to_lower(), selected)
 	call_deferred("restore_scroll")

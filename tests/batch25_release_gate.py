@@ -20,11 +20,12 @@ finish_pad giant_bathroom intro_camera level1_tutorial level_select_progression 
 museum_hall_pass playtest_level_menu prototype_clock prototype_festival prototype_gondola
 prototype_laundry prototype_layout_common prototype_orbit rail_grind ride_contact_qa
 rounded_course_shapes shitter_speech shopping_atrium signature_cue skin_art skin_chest
-skin_locker_integration spectator_ragdolls ui_poolside venue_hull_contact water_park water_park_attractions water_park_curved_shore
+skin_locker_integration skin_card_wheel spectator_ragdolls ui_poolside venue_hull_contact water_park water_park_attractions water_park_curved_shore
 water_park_live_rejoin water_park_ordinary_route water_park_slide_autolock water_park_slide_shortcut
 workshop_routes clay_garden_replay batch_record_shop
 """
 VARIANTS = """
+skin_card_wheel --small
 water_park_ordinary_route --early-return
 cruise_ship --sheltered
 cruise_ship --port-cut
