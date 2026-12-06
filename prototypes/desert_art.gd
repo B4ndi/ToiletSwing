@@ -111,6 +111,11 @@ static func decorate(game: Node3D,spec: Dictionary):
 	var trace=dust.finish(game,"DustStreamers")
 	trace.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	stop(settings,game.STOP)
+	# Echo the layered canyon at the destination and imply the road beyond
+	# the station, instead of ending the ground underneath the prize.
+	for i: int in range(7):
+		var rear: Vector3 = game.STOP + Vector3(-116.0+i*36.0,-34.4,-74.0-13.0*cos(i*0.81))
+		mesa(world,rear,23.0+5.0*(i%3),14.5+13.0*absf(sin(i*1.31)),11+i)
 	world.finish(game,"MesasAndSaguaro")
 	settings.finish(game,"RoadsideCutAndWaterWorks")
 	Brush.label(game,game.STOP+Vector3(9.1,4.15,-15.3),"LAST CHANCE",Color("#f7e6b5"),.035,-.18)

@@ -21,6 +21,8 @@ static func decorate(g,spec:Dictionary):
 	var route:=Art.samples(spec.spawn,g.TARGETS,spec.goal)
 	var bed:float=spec.floor_y+0.018
 	var prev:Dictionary={}
+	var current := SurfaceTool.new()
+	current.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in route.size():
 		var p:Vector3=route[i];p.y=bed
 		var side:=Art.side_at(route,i)
@@ -32,7 +34,10 @@ static func decorate(g,spec:Dictionary):
 		var wr:=w*(1-0.12*sin(s*TAU*2.6+1.1))
 		var x:Dictionary={"a":p-side*wl,"b":p+side*wr,"aw":p-side*(wl+4.8),"bw":p+side*(wr+4.8)}
 		if i>0:
-			art.quad(prev.a,x.a,x.b,prev.b,RIVER)
+			# Visible shallow water and its actual first-impact face agree.
+			for vertex: Vector3 in [prev.a,x.a,x.b,prev.a,x.b,prev.b]:
+				current.set_normal(Vector3.UP)
+				current.add_vertex(vertex+Vector3.UP*0.045)
 			for factors in [["a","aw"],["b","bw"]]:
 				var k:String=factors[0];var kk:String=factors[1]
 				var u:=Vector3.UP*2.3
@@ -87,6 +92,7 @@ static func decorate(g,spec:Dictionary):
 			art.beam(q-side*1.65,q+side*1.65,.13,RED);art.beam(q-Vector3.UP*1.65,q+Vector3.UP*1.65,.13,RED)
 	# The play path is a short concrete raceway curved beneath quay level.
 	var old_left:=Vector3.ZERO;var old_right:=Vector3.ZERO
+	var old_bank_height := 0.0
 	for n in 29:
 		var t:=float(n)/28
 		var q:Vector3=g.surge_point(t)
@@ -96,17 +102,22 @@ static func decorate(g,spec:Dictionary):
 		# Widen the mouth and leave sight to the upper brackets.
 		var water:=q-Vector3.UP*maxf(1.25,(7.5*(1-smoothstep(0.0,.55,t))))
 		var l:=water-side*wide;var r:=water+side*wide
+		# This approach is a flared mouth. At full height the old side
+		# rail pierced the ordinary route just beyond the inlet. Ramp
+		# the wall up only once the ride has entered the channel.
+		var bank_height := 1.5*smoothstep(0.12,0.36,t)
 		if n:
 			art.quad(old_left,l,r,old_right,Color("#69a291"))
 			for pair in [[old_left,l],[old_right,r]]:
 				var a:Vector3=pair[0];var b:Vector3=pair[1]
-				art.quad(a,b,b+Vector3.UP*1.5,a+Vector3.UP*1.5,STONE)
-				art.beam(a+Vector3.UP*1.55,b+Vector3.UP*1.55,.14,CREAM)
+				if bank_height > .05:
+					art.quad(a,b,b+Vector3.UP*bank_height,a+Vector3.UP*old_bank_height,STONE)
+					art.beam(a+Vector3.UP*(old_bank_height+.03),b+Vector3.UP*(bank_height+.03),.12,CREAM)
 			if n%3==0:
 				var head:=water+d*1.8+Vector3.UP*.12
 				art.beam(head,water-side*.85+Vector3.UP*.12,.19,Color("#d5e6bd"))
 				art.beam(head,water+side*.85+Vector3.UP*.12,.19,Color("#d5e6bd"))
-		old_left=l;old_right=r
+		old_left=l;old_right=r;old_bank_height=bank_height
 	# Physical inlet aperture and its persistent side-mounted dual signal.
 	var inlet:Vector3=g.INLET
 	var right:=Vector3(-g.ENTRY_DIR.z,0,g.ENTRY_DIR.x)
@@ -121,12 +132,48 @@ static func decorate(g,spec:Dictionary):
 	signals(g,art,top+right*6.6-g.ENTRY_DIR*.8,right)
 	var out:Vector3=g.surge_point(.80)
 	art.label(out+Vector3(6.5,7.8,-1),"OUTFALL",CREAM,1.45,-g.surge_tangent(.8).slide(Vector3.UP).normalized())
+	liquid_channel(g,current,bed+0.045)
 	var finish:Vector3=spec.goal
+	# A dark closed bend behind the end arch adds tunnel depth. The jambs
+	# run to the ground and the rear wall is well beyond the finish trigger.
+	var heel: Vector3 = finish + Vector3(0,-4.25,-18.4)
+	var back: Node3D = g.box(heel,Vector3(30,24.2,2.5),Color("#3e4b49"),"break_floor")
+	back.name="SolidOutfallBackWall"
+	for side: float in [-1.0,1.0]:
+		var wall: Node3D = g.box(heel+Vector3(side*13.7,0,5.2),Vector3(2.45,24.2,11.1),STONE,"break_floor")
+		wall.name="SolidOutfallJamb"
+		art.beam(heel+Vector3(side*12.2,-9.7,9.8),heel+Vector3(side*12.2,-9.7,-0.8),0.31,CREAM)
+		for k in 4:
+			var stripe: Vector3 = heel+Vector3(side*12.45,float(k)*5.0-8.5,10.55)
+			art.beam(stripe,stripe+Vector3.UP*0.6,0.29,LIME)
 	art.rim(finish+Vector3(0,2.2,-8),Vector3.RIGHT*13,Vector3.UP*13,.95,BRICK,24,0,PI)
 	art.rim(finish+Vector3(0,2.2,-9.7),Vector3.RIGHT*13,Vector3.UP*13,.60,CREAM,24,0,PI)
 	art.label(finish+Vector3(0,7.2,-7.7),"DRY GOODS",YELLOW,2.05)
 	art.bake()
 	g.update_lamps()
+
+static func liquid_channel(game: Node3D, surface: SurfaceTool, y: float):
+	var panel := MeshInstance3D.new()
+	panel.name = "SolidContactFlowChannel"
+	panel.mesh = surface.commit()
+	panel.material_override = preload("res://WaterLook.gd").surface("sewer")
+	panel.set_meta("solid_fixture",true)
+	panel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	game.add_child(panel)
+	var water := StaticBody3D.new()
+	water.collision_layer = 1 << 9
+	water.collision_mask = 0
+	water.add_to_group("water")
+	panel.add_child(water)
+	var shape := CollisionShape3D.new()
+	var hull := panel.mesh.create_trimesh_shape()
+	hull.backface_collision = true
+	shape.shape = hull
+	water.add_child(shape)
+	var bounds := panel.mesh.get_aabb()
+	bounds.position.y = y-1.7
+	bounds.size.y = 1.7
+	water.set_meta("pool_bounds",bounds)
 
 static func vault(a,c:Vector3,right:Vector3,forward:Vector3,r:float,h:float):
 	a.rim(c,right*r,Vector3.UP*h,.72,BRICK,16,0,PI)

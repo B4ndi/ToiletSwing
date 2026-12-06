@@ -171,11 +171,38 @@ static func cabin(game: Node3D, parent: Node3D, target: Vector3, size: Vector3, 
 	var model := Node3D.new()
 	model.name = "Gondola %02d" % (index + 1)
 	parent.add_child(model)
-	model.position = target
+	var offset := Vector3.ZERO
+	if index in [7,8,15,16]:
+		# At the traverse crossheads and rescue station, the high line tops the
+		# maintenance deck. The brightly painted car hangs OUTBOARD instead
+		# of hiding a pass-through right where Shitter is meant to fly.
+		offset = Vector3(8.2,0,-8.2) if index<15 else Vector3(12.2,0,3.4)
+		var mount := target+Vector3.UP*(CABLE_Y-.28)
+		beam(game,parent,mount,mount+offset,0.42,STEEL)
+		beam(game,parent,mount+Vector3.UP*.86,mount+offset*.64,0.23,SLATE)
+		var seam := target+Vector3(size.x*.44,ledge_y-.11,-size.z*.42)
+		var foot := target+offset+Vector3(-width*.43,ledge_y+.30,depth*.37)
+		beam(game,parent,seam,foot,.39,STEEL)
+	model.position = target+offset
 	# Body only above the real mount. Underbody does not extend the collider.
 	cube(game, model, Vector3(0, ledge_y + 0.40, 0), Vector3(width + 0.40, 0.8, depth + 0.36), SLATE)
 	cube(game, model, Vector3(0, ledge_y + 2.3, 0), Vector3(width, 3.3, depth), shade)
 	cube(game, model, Vector3(0, ledge_y + 4.16, 0), Vector3(width + 0.28, 0.52, depth + 0.27), CREAM)
+	# The floor, cabin and roof match their three visual boxes exactly.
+	# A rider-only mask leaves all grip rays and the normal deck unchanged.
+	var shell := StaticBody3D.new()
+	shell.name = "Occupied car"
+	shell.collision_layer = 1<<8
+	shell.collision_mask = 0
+	shell.add_to_group("break_floor")
+	model.add_child(shell)
+	for part: Array in [[.40,width+.40,.8,depth+.36],[2.3,width,3.3,depth],[4.16,width+.28,.52,depth+.27]]:
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(part[1],part[2],part[3])
+		var solid := CollisionShape3D.new()
+		solid.shape = shape
+		solid.position = Vector3(0,ledge_y+float(part[0]),0)
+		shell.add_child(solid)
 	for side: float in [-1.0, 1.0]:
 		cube(game, model, Vector3(0, ledge_y + 2.60, side * (depth * 0.5 + 0.022)), Vector3(width * 0.84, 1.84, 0.05), GLASS)
 		cube(game, model, Vector3(0, ledge_y + 3.2, side * (depth * 0.5 + 0.058)), Vector3(width * 0.79, 0.24, 0.025), WINDOW_BLUE)
@@ -226,8 +253,10 @@ static func landscape(game: Node3D, parent: Node3D, route: PackedVector3Array, l
 	var ice := SurfaceTool.new()
 	var basin := SurfaceTool.new()
 	var backcountry := SurfaceTool.new()
+	var groomed := SurfaceTool.new()
+	var tracks := SurfaceTool.new()
 	var grove: Array[Vector4] = []
-	for surf: SurfaceTool in [snow, rocks, ice, basin, backcountry]:
+	for surf: SurfaceTool in [snow, rocks, ice, basin, backcountry, groomed, tracks]:
 		surf.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var prev: Array = []
 	var prior_outer: Array = []
@@ -255,6 +284,21 @@ static func landscape(game: Node3D, parent: Node3D, route: PackedVector3Array, l
 			var rim_pt := center + normal * side * outer
 			rim_pt.y = low + 65.0 + sin(phase * 1.35) * 18.0 + t * 16.0
 			edges.append([inner_pt, mid_pt, rim_pt])
+			# After the chute the valley is much farther below the rider.
+			# Offset, asymmetrical tributaries of pine establish distance and
+			# speed against the snow. Use the actual slope samples: trees
+			# follow the mountain instead of floating on its surface.
+			if t>.52 and t<1.085:
+				var thicket := sin(t*15.0+side*1.55)+.35*cos(t*32.0)
+				if thicket>-.45:
+					for cluster in 3:
+						var between := .16+.12*cluster+.08*sin(t*54.0+2.4*cluster)
+						var tree := inner_pt.lerp(mid_pt,between)
+						tree += tangent.normalized()*(cluster-1)*1.7
+						grove.append(Vector4(tree.x,tree.y-.29,tree.z,1.34+.38*cos(t*81.0+cluster*2.0)))
+				if thicket>.28 and i%2==0:
+					var tree := mid_pt.lerp(rim_pt,.18+.11*sin(t*34+side))
+					grove.append(Vector4(tree.x,tree.y-.35,tree.z,1.46+.21*cos(t*45.0)))
 			if i % 4 == 0 and i < samples - 5:
 				var tree := inner_pt.lerp(mid_pt, 0.31 + 0.2 * absf(sin(phase * 4.0)))
 				grove.append(Vector4(tree.x, tree.y, tree.z, 0.7 + absf(sin(phase * 2.4)) * 0.6))
@@ -264,7 +308,25 @@ static func landscape(game: Node3D, parent: Node3D, route: PackedVector3Array, l
 		far_right.y = low - 19.0
 		if i > 0:
 			quad(backcountry, prior_outer[0], prior_outer[1], far_right, far_left, false)
-			quad(basin, prev[0][0], prev[1][0], edges[1][0], edges[0][0], false)
+			# Carve a meandering run *into* the valley surface instead of
+			# placing a coplanar strip over snow. Two quiet groomed tracks
+			# establish scale from above without suggesting a swinging rail.
+			if i>=38:
+				var ta := lerpf(-.11,1.11,float(i-1)/float(samples))
+				var ub := .48+.29*sin(t*21.0-1.1)+.08*sin(t*53.0)
+				var ua := .48+.29*sin(ta*21.0-1.1)+.08*sin(ta*53.0)
+				var bounds := [-.070,-.018,-.013,.013,.018,.070]
+				var pa: Vector3 = prev[0][0]
+				var pb: Vector3 = edges[0][0]
+				for stop in bounds.size()+1:
+					var xa: Vector3 = prev[1][0] if stop==bounds.size() else prev[0][0].lerp(prev[1][0],ua+float(bounds[stop]))
+					var xb: Vector3 = edges[1][0] if stop==bounds.size() else edges[0][0].lerp(edges[1][0],ub+float(bounds[stop]))
+					var surf: SurfaceTool = basin if stop in [0,6] else (tracks if stop in [2,4] else groomed)
+					quad(surf,pa,xa,xb,pb,false)
+					pa=xa
+					pb=xb
+			else:
+				quad(basin,prev[0][0],prev[1][0],edges[1][0],edges[0][0],false)
 			for j in 2:
 				quad(snow, prev[j][0], edges[j][0], edges[j][1], prev[j][1], j == 1)
 				quad(rocks if (i / 9 + j) % 3 == 0 else ice, prev[j][1], edges[j][1], edges[j][2], prev[j][2], j == 1)
@@ -272,6 +334,8 @@ static func landscape(game: Node3D, parent: Node3D, route: PackedVector3Array, l
 		prior_outer = [far_left, far_right]
 	finish_mesh(parent, backcountry, RIDGE.darkened(0.1))
 	finish_mesh(parent, basin, SNOW.darkened(0.12))
+	finish_mesh(parent, groomed, Color("#8daaba"))
+	finish_mesh(parent, tracks, Color("#7794a6"))
 	finish_mesh(parent, snow, SNOW)
 	finish_mesh(parent, rocks, STONE)
 	finish_mesh(parent, ice, ICE)

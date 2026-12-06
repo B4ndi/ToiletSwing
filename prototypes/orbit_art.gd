@@ -1,4 +1,5 @@
 extends RefCounted
+const ScenicBatch := preload("res://prototypes/CourseScenicBatch.gd")
 ## Visual-only kit: keep the middle of the ride cone completely clear.
 ## The route supplies every real anchor and this kit dresses their outer ends.
 
@@ -104,6 +105,7 @@ static func decorate(game: Node3D, spec: Dictionary) -> void:
 
 	# A warm, ringed destination is visible over the final approach.
 	_airlock(game, stage, goal + Vector3(0, 5.4, -10.0), 12.4, true)
+	_crew_quarters(stage,goal)
 	_beam(game, stage, hits[14][1] + Vector3(0,11.5,0), goal + Vector3(0,21,-10), 1.4, STEEL)
 
 static func _drum(game: Node3D, stage: Node3D, center: Vector3, radius: float, height: float, comms: bool) -> void:
@@ -284,3 +286,45 @@ static func _service_pod(game: Node3D, stage: Node3D, anchor: Vector3, size: Vec
 	_beam(game, stage, latch, core + Vector3(-4.0,-3.3,0), 1.55, STEEL)
 	_beam(game, stage, latch + Vector3(0,0,-2.8), core + Vector3(-5.0,2.0,-4.6), 0.95, PANEL)
 	_sign(stage, core + Vector3(0,0,11.69), "SERVICE POD", 0.010, IVORY)
+
+static func _crew_quarters(stage: Node3D, goal: Vector3) -> void:
+	# A pressure lock belongs to a pressurized vessel. Keep the sky visible
+	# beyond it and the playable solar gap entirely open. Everything here
+	# lives BEHIND the existing airlock bulkhead, never within the aperture.
+	var b := ScenicBatch.new()
+	var p := goal+Vector3(0,5.4,-16.2)
+	var hull := Color("#384a60")
+	var trim := Color("#657684")
+	var glass := Color("#24394c")
+	var lamp := Color("#bfc6a4")
+	b.hull(p,Vector2(21,14.0),19.0,5.7,hull)
+	b.hull(p+Vector3(0,0,-16.4),Vector2(24,15.9),4.2,6.2,trim)
+	for side: float in [-1,1]:
+		var q := p+Vector3(side*26.2,2.2,-7)
+		b.hull(q,Vector2(7.8,7.4),16,3.5,Color("#82939c"))
+		b.hull(q+Vector3(0,0,-13.1),Vector2(8.5,8.0),2.5,3.55,hull)
+		for k in 3:
+			var port := q+Vector3((k-1)*3.36,.85,.075)
+			b.box(port,Vector3(2.85,2.6,.2),glass)
+			b.box(port+Vector3(-.18,.13,.16),Vector3(1.55,1.63,.12),lamp if (k+int(side))%2==0 else trim)
+		b.box(q+Vector3(0,-3.0,.1),Vector3(10.7,.40,.19),Color("#ba8d68"))
+		var tail := q+Vector3(side*11.1,-2.4,-7.8)
+		b.box(tail,Vector3(10.4,1.2,1.0),trim)
+		for k in 3:
+			b.box(tail+Vector3(side*float(k-1)*2.3,0,-1.7),Vector3(1.45,8.2,2.2),Color("#53657b"))
+	# The sweep approaches from starboard. A lower asymmetric port ward and
+	# a visible docking neck give the ring something to lead into even when
+	# the high starboard module leaves the narrow phone field of view.
+	var port := p+Vector3(-34,-7,4.0)
+	b.hull(p+Vector3(-22,-5,1.0),Vector2(10.5,3.4),5.0,1.4,trim)
+	b.hull(port,Vector2(13.4,7.8),14.0,4.0,Color("#83919e"))
+	b.hull(port+Vector3(0,0,-12.2),Vector2(14.25,8.45),3.6,4.7,hull)
+	b.hull(port+Vector3(0,1.3,.17),Vector2(10.9,2.75),.42,1.45,Color("#26384c"))
+	for k in 5:
+		var pane := port+Vector3((k-2)*3.65,1.3,.34)
+		b.box(pane,Vector3(2.6,2.4,.30),[Color("#bdba99"),Color("#628d9b"),Color("#a5b8b5")][k%3])
+	b.box(port+Vector3(0,-3.15,.30),Vector3(18.6,.65,.40),Color("#b98366"))
+	b.box(port+Vector3(-15,-1,-6),Vector3(7.3,1.4,1.2),trim)
+	for k in 4:
+		b.box(port+Vector3(-18-k*2.6,0,-6.1),Vector3(2.3,9.2-.75*k,1.45),Color("#536986"))
+	b.finish(stage,"Pressurised berth and crew observation ports")

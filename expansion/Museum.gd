@@ -223,7 +223,7 @@ func _museum():
 	s.disc(whale+Vector3.UP*.55,17,29,1.4,MARBLE,STONE)
 	for j in 22:
 		var theta := TAU*j/22.0
-		if j in [1,2,8,9,10,11,18,19]: continue
+		if j in [1,2,8,9,10,11,15,18,19]: continue
 		var p := whale+Vector3(54*cos(theta),0,51*sin(theta))
 		_column(s,p,34.0,1.45)
 	# Skylight arc over the whale: open centre and ends for portraits/sightlines.
@@ -231,6 +231,11 @@ func _museum():
 		var t := TAU*j/22.; var u := TAU*(j+1)/22.
 		var a := whale+Vector3(54*cos(t),35,51*sin(t))
 		var b := whale+Vector3(54*cos(u),35,51*sin(u))
+		# The return from Whalebone North crosses this oval exactly at bay 15.
+		# Span between its neighboring columns with a raised arch, rather
+		# than drawing stone and gilt through the rider on the normal swing.
+		if j==15: a.y+=12.0
+		if j+1==15: b.y+=12.0
 		s.rod(a,b,1.0,STONE)
 		s.rod(a+Vector3.UP*2,b+Vector3.UP*2,0.48,PALE)
 		if j%3 == 0:
@@ -271,12 +276,17 @@ func _museum():
 	s.block(DOOR+Vector3(0,20.8,0),Vector3(30.4,2.0,3.1),STONE)
 	s.block(DOOR+Vector3(-12.0,18.85,0),Vector3(48.5,.55,1.1),GILT)
 	# Curator's eccentric prize: a gilt toilet-roll exhibit, not a shop sign.
-	s.disc(ROLL-Vector3.UP*5.7,11.3,12.25,4.2,PALE,MARBLE)
+	# The marble stem supports the actual 12 m finish pad. A broad lip at
+	# rider height would slice through a low incoming swing before it scores;
+	# keep the footprint of the wide steps down on the exhibition floor.
+	s.disc(ROLL-Vector3.UP*23.2,10.0,11.0,3.2,STONE,MARBLE)
+	s.disc(ROLL-Vector3.UP*21.9,8.2,9.0,1.3,PALE,STONE)
+	s.rod(ROLL-Vector3.UP*21.9,ROLL-Vector3.UP*5.38,4.3,MARBLE,14,4.8)
 	for side: float in [-1,1]:
-		_column(s,ROLL+Vector3(13.7*side,-23.3,-6.0),32.6,1.65)
-	s.block(ROLL+Vector3(0,10.8,-7.65),Vector3(32,4.0,4.2),MARBLE)
+		_column(s,ROLL+Vector3(17.2*side,-23.3,-8.5),32.6,1.42)
+	s.block(ROLL+Vector3(0,10.8,-7.65),Vector3(36.8,4.0,4.2),MARBLE)
 	s.flush(self,"RotundaGalleryAndSuspendedWhale")
-	Ink.label(self,SENSOR+Vector3(0,20.2,0),"COLLECTIONS",.032,SAFFRON)
+	Ink.label(self,SENSOR+Vector3(0,20.2,0),"COLLECTIONS",.028,PALE)
 	Ink.label(self,ROLL+Vector3(0,11,-5.39),"THE LAST ROLL",.045,PALE)
 
 func _column(s,p: Vector3,h: float,r: float):

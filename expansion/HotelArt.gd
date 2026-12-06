@@ -23,7 +23,7 @@ static func decorate(g: Node3D):
 	var raw:Array=[Vector3(0,0,25),g.START]
 	for mark:Array in marks: raw.append(mark[1])
 	raw.append(g.FINISH)
-	raw.append(g.FINISH+Vector3(-8,0,-17))
+	raw.append(g.FINISH+Vector3(-1,0,-32))
 	var path=d.paths(raw,-17.96)
 	# A broad but winding floor of tesserae. Its brass pinstripes lead up to the lift.
 	d.strip(path,-20.0,21.0,TEAL,"CrescentTerrazzo")
@@ -129,6 +129,23 @@ static func decorate(g: Node3D):
 	d.text(start+Vector3(0,3.7,-2.02),"EXPRESS  ↑",1.55,CREAM)
 	_lift_car(g,d)
 	var suite:Vector3=g.FINISH
+	# An attached roof suite, not a piece of balcony floating above a
+	# suddenly truncated carpet. Mass sits BEHIND the roll's final approach.
+	var suite_back := Vector3(suite.x,-5.0,suite.z-21.4)
+	d.rounded(suite_back,Vector3(28,25.8,21.5),5.2,ROSE,"PenthouseMasonry")
+	var wall := BoxShape3D.new()
+	wall.size = Vector3(24.8,24.0,15.0)
+	d.contact(suite_back + Vector3.BACK*-1.2,wall,Basis.IDENTITY,"SolidSuiteWing")
+	d.rounded(suite_back+Vector3.UP*12.8,Vector3(30,1.45,23.7),4.0,PLUM,"SlateCoping")
+	for off: float in [-8.4,0.0,8.4]:
+		var jamb := suite_back + Vector3(off,2.1,9.6)
+		d.rounded(jamb,Vector3(4.2,7.8,0.44),0.22,PLUM,"TallSuiteRecess")
+		d.rounded(jamb+Vector3(0,0.18,0.28),Vector3(2.7,5.7,0.17),0.08,CREAM,"WindowsOfTheSuite")
+	for side: float in [-1.0,1.0]:
+		var base := suite+Vector3(side*8.8,-17.8,-5.4)
+		d.cyl(base + Vector3.UP*6.3,Vector3(1.55,12.6,1.55),PLUM)
+		d.cyl(base + Vector3.UP*12.6,Vector3(2.08,0.94,2.08),BRASS)
+		d.rod(base + Vector3.UP*7.0,suite+Vector3(side*7.7,-5.2,-13.4),0.45,ROSE)
 	d.rounded(suite+Vector3(0,-5.7,-4),Vector3(25,1.6,19),6.8,PLUM,"PenthouseTerrace")
 	d.rounded(suite+Vector3(0,-4.94,-4),Vector3(23.8,0.35,18),7.2,STUCCO,"PenthouseParapet")
 	d.cube(suite+Vector3(0,2.0,-8.0),Vector3(14,10,1.0),ROSE)

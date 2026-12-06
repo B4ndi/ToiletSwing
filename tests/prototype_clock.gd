@@ -20,7 +20,7 @@ func drag(point: Vector2):
 	root.push_input(e, true)
 
 func shot(game, target: MeshInstance3D) -> Vector2:
-	var size: Vector3 = target.mesh.size
+	var size: Vector3 = target.mesh.get_aabb().size
 	for x in [0.0, -0.2, 0.2, -0.36, 0.36, -0.46, 0.46]:
 		for z in [0.0, -0.20, 0.20, 0.43, -0.43]:
 			var world := target.to_global(Vector3(x * size.x, -0.49 * size.y, z * size.z))
@@ -34,7 +34,7 @@ func shot(game, target: MeshInstance3D) -> Vector2:
 func projected_grip(game, target: MeshInstance3D) -> Vector2:
 	# Scan the projected solid shape; the center can be offscreen while a
 	# meaningful part of the slab remains in view. Reach is not required yet.
-	var size: Vector3 = target.mesh.size
+	var size: Vector3 = target.mesh.get_aabb().size
 	var crop := Rect2(Vector2(14, 93), Vector2(362, 662))
 	for x in [0.0, -.35, .35]:
 		for y in [-.49, 0.0]:

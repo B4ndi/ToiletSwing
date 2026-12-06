@@ -49,6 +49,11 @@ func prototype_spec() -> Dictionary:
 		"floor_y":-18.0,"custom_ground":true,"route_camera":true,"route_intro":true,"route_points":route,
 		"sky":Color("#b0b4a2"),"accent":Color("#f2b459"),"floor_color":Color("#536b61"),"gold":15700,"silver":22200}
 
+func _ready():
+	super._ready()
+	player.collision_mask |= 1 << 9
+
+
 func build_finish():
 	# The works delivers to a round inspection cover, not a square pallet
 	# whose front corners could wipe the rider out before the paper.

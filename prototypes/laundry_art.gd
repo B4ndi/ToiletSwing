@@ -1,4 +1,5 @@
 extends RefCounted
+const ScenicBatch := preload("res://prototypes/CourseScenicBatch.gd")
 ## Low, pastel industrial laundry. All washers, pipes and signs here are scenery;
 ## the route's pipes are the only swing surfaces dressed by this kit.
 
@@ -43,6 +44,7 @@ static func decorate(game: Node3D, spec: Dictionary) -> void:
 	for i: int in range(anchors.size()):
 		_plumbing(game, stage, anchors[i][1], anchors[i][2], _roof_hinge(i+1)+2.7, i)
 	_shelf(game, stage, goal, floor_y)
+	_dispatch_cubbies(stage, goal, floor_y)
 	if game.has_method("spin_axis_point"):
 		_spin_cycle(game, stage)
 
@@ -544,3 +546,36 @@ static func _shelf(game: Node3D, stage: Node3D, goal: Vector3, floor_y: float) -
 			var dye := MILK if side < 0 else MINT
 			_box(game,stage,Vector3(x+side*5.85+n*1.24,y-1.45,z+0.72),Vector3(1.50,1.10,1.09),dye)
 			_box(game,stage,Vector3(x+side*5.85+n*1.24,y-1.49,z+1.28),Vector3(1.19,0.28,0.04),OCHRE)
+
+static func _dispatch_cubbies(stage: Node3D, goal: Vector3, floor_y: float) -> void:
+	# The front counter has a home: a deep central alcove with linen in
+	# sorting compartments on its wings. Never in front of the existing counter.
+	var b := ScenicBatch.new()
+	var z := goal.z-8.5
+	var top := goal.y+11.8
+	var gap := 11.3
+	var taupe := Color("#aa9a7f")
+	var enamel := Color("#77978c")
+	var cream := Color("#e8d6b0")
+	b.box(Vector3(goal.x,(top+floor_y)*.5,z-1.6),Vector3(44,top-floor_y,1.2),Color("#5b6962"))
+	b.box(Vector3(goal.x,top-.6,z+1.2),Vector3(44,1.1,5.1),enamel)
+	b.box(Vector3(goal.x,top-.66,z+3.78),Vector3(44,.25,.12),cream)
+	for side: float in [-1,1]:
+		var w := 10.1
+		var x := goal.x+side*(gap+w*.5)
+		b.box(Vector3(x,(top+floor_y)*.5,z),Vector3(w,top-floor_y-.5,1.1),Color("#455953"))
+		for edge: float in [-1,1]:
+			b.box(Vector3(x+edge*w*.5,(top+floor_y)*.5,z+1.0),Vector3(.38,top-floor_y,2.55),enamel)
+		for row in 4:
+			var y := lerpf(floor_y+1.9,top-3.1,float(row)/3)
+			b.box(Vector3(x,y,z+1.0),Vector3(w,.42,2.5),taupe)
+			for stack in (1 if row==3 else 2):
+				var dx := -2.0+stack*4.25 if row!=3 else 0.1
+				var layers := 2+(row+stack)%2
+				var shade: Color = [cream,Color("#cc987f"),Color("#acc9b6")][(row+stack+int(side+1))%3]
+				for layer in layers:
+					var offset := .2*sin(float(layer+row+stack)*2.3)
+					var bundle := Vector3(x+dx+offset,y+.48+layer*.51,z+1.27)
+					b.box(bundle,Vector3(3.1+.3*float(layer%2),.54,1.75),shade.darkened(.05*float(layer%2)))
+					b.box(bundle+Vector3(0,-.07,.882),Vector3(2.38,.09,.025),shade.darkened(.18))
+	b.finish(stage,"Folded-linen dispatch wall")

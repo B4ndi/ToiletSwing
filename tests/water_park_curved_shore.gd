@@ -32,7 +32,7 @@ func run():
 	# The new wall is broader at midcourse, while the old southern box
 	# cannot block the empty water where the bridge begins.
 	var space: PhysicsDirectSpaceState3D = game.get_world_3d().direct_space_state
-	var side_ray := PhysicsRayQueryParameters3D.create(Vector3(65,7,-110),Vector3(92,7,-110),1)
+	var side_ray := PhysicsRayQueryParameters3D.create(Vector3(65,Shore.ISLAND_Y-2,-110),Vector3(92,Shore.ISLAND_Y-2,-110),1)
 	var side_hit: Dictionary = space.intersect_ray(side_ray)
 	check(not side_hit.is_empty() and side_hit.collider.is_in_group("fixture")
 		and side_hit.position.x > 68 and side_hit.position.x < 75, "Rounded island side is missing or still at the old width")

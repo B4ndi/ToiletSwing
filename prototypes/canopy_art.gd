@@ -84,9 +84,18 @@ static func decorate(game: Node3D,spec: Dictionary):
 	# Ring-walk crossings off the line: sagging parallel ropes against sky,
 	# with each plank perpendicular to travel.
 	bridge(scenery,Vector3(-21,8,-113),Vector3(-66,7,-109),3.5)
-	bridge(scenery,Vector3(14,12,-243),Vector3(57,14,-221),4.2)
+	# The original shallow footbridge crossed the actual saddle swing at
+	# chest height. Lower only its suspended middle; its two ring-walk
+	# landings and the genuine wood grips stay where they are.
+	bridge(scenery,Vector3(14,12,-243),Vector3(57,14,-221),4.2,10.6)
 	bridge(scenery,Vector3(-13,9,-254),Vector3(-18,10,-314),3.6)
 	observatory(scenery,spec.goal)
+	# Let the observatory overlook a forest, not the end of a green mesh.
+	for j: int in range(19):
+		var row := int(j / 7)
+		var band: float = float(j % 7)
+		var foot: Vector3 = spec.goal + Vector3(-88.0+band*27.0+row*10.0,-45.0,-38.0-19.0*row+sin(j*1.81)*11.0)
+		forest_silhouette(grove,foot,13.0+8.0*absf(sin(j*1.783)),j,1.0 if j%2 else -1.0)
 	grove.finish(game,"HazeAndFernUnderstorey")
 	scenery.finish(game,"KapokFieldStation")
 	canopy.finish(game,"SunlitEmergentCrowns")
@@ -137,12 +146,12 @@ static func ring_walk(b,p: Vector3,r: float,phase: float):
 		b.tube(edge,edge+Vector3.UP*2.4,.17,.13,BARK,5)
 		b.beam(edge+Vector3.UP*2.15,next+Vector3.UP*2.15,.11,.14,MANILA)
 
-static func bridge(b,a: Vector3,c: Vector3,width: float):
+static func bridge(b,a: Vector3,c: Vector3,width: float,sag:=2.6):
 	var side:=Vector3.UP.cross(c-a).normalized();var n:=ceili(a.distance_to(c)/2.3)
 	for j in n:
 		var t:=float(j)/n;var t2:=float(j+1)/n
-		var p:=a.lerp(c,t)-Vector3.UP*sin(PI*t)*2.6
-		var q:=a.lerp(c,t2)-Vector3.UP*sin(PI*t2)*2.6
+		var p:=a.lerp(c,t)-Vector3.UP*sin(PI*t)*sag
+		var q:=a.lerp(c,t2)-Vector3.UP*sin(PI*t2)*sag
 		b.beam(p.lerp(q,.06),p.lerp(q,.94),width,.35,TIMBER.lightened(.10 if j%2 else .03))
 		for sign_side: float in [-1,1]:
 			var x:=p+side*width*.5*sign_side;var y:=q+side*width*.5*sign_side

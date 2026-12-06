@@ -49,7 +49,7 @@ func run():
 	if failures > 0:
 		quit(1)
 		return
-	require(Progression.COURSES.size() == 20 and Progression.NEXT_TEN_START == 10,"Expected ten old and ten new courses")
+	require(Progression.COURSES.size() == 25 and Progression.NEXT_TEN_START == 10 and Progression.NEXT_FIVE_START == 20,"Expected twenty existing and five additional courses")
 	var boot := ConfigFile.new()
 	boot.set_value("orbit","best_ms",29970)
 	boot.set_value("player","coins",750)

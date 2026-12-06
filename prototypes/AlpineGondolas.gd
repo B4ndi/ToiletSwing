@@ -53,6 +53,8 @@ var powder_camera_sweep := PhysicsShapeQueryParameters3D.new()
 
 func _ready():
 	super._ready()
+	# Decorative passenger cars are solid to Shitter, never extra rope targets.
+	player.collision_mask |= 1<<8
 	var lens := SphereShape3D.new()
 	lens.radius = 0.26
 	powder_camera_sweep.shape = lens

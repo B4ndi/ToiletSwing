@@ -144,16 +144,55 @@ func follow(game, weight: float):
 	sweep.transform = Transform3D(Basis.IDENTITY, sweep_start)
 	sweep.motion = offset
 	sweep.exclude = [game.player.get_rid()]
-	sweep.collision_mask = 1 | game.WATER_LAYER
+	var solid_camera: bool = game.has_method("level_key") and game.level_key() in ["level1","aquarium","hotel","sewer"]
+	sweep.collision_mask = (game.player.collision_mask & ~game.START_STALL_LAYER) if solid_camera else (1 | game.WATER_LAYER)
 	if origin.distance_to(game.spawn_point) > 4: sweep.collision_mask |= game.START_STALL_LAYER
 	var travel := game.get_world_3d().direct_space_state.cast_motion(sweep) as PackedFloat32Array
 	var safe := maxf(0.05, offset.length() * travel[0] - 0.08)
 	var obstructed := travel[0] < 0.99
+	# If there is no room behind the rider, try a lower shoulder before
+	# collapsing the lens into the toilet. Never change the travel frame.
+	if solid_camera and active and obstructed and safe < 2.45:
+		var right := forward.cross(Vector3.UP)
+		var minimum := safe + 1.15
+		for lateral: float in [-1.2, 1.2]:
+			var alternate := offset + right * lateral - Vector3.UP * 1.25
+			sweep.motion = alternate
+			var alternative := game.get_world_3d().direct_space_state.cast_motion(sweep) as PackedFloat32Array
+			var clearance := alternate.length() * alternative[0] - 0.08
+			if clearance > minimum:
+				minimum = clearance
+				offset = alternate
+				safe = clearance
+		sweep_end = sweep_start + offset
 	if obstructed and not blocked: obstruction_events += 1
 	blocked = obstructed
 	distance = safe if snap or safe < distance else lerpf(distance, safe, 1.0 - exp(-4.0 * dt))
 	cam.position = sweep_start + offset.normalized() * distance
-	sight_obstructed = not game.surface_hit(cam.position, sweep_start, 1).is_empty()
+	# A sphere cast ignores shapes it starts inside (a frequent corner case
+	# when the shoulder sweeps up from a rope alongside a partition). Check
+	# the resulting sightline too and pull onto the rider side of that wall.
+	var obstruction: Dictionary = game.surface_hit(sweep_start, cam.position, sweep.collision_mask) if solid_camera else {}
+	if not obstruction.is_empty():
+		var wall_distance := sweep_start.distance_to(obstruction.position)
+		var stop := maxf(0.025, wall_distance - RADIUS - 0.06)
+		if stop < distance:
+			distance = stop
+			cam.position = sweep_start + offset.normalized() * distance
+	# A broad receiver can hide the passenger even when the shoulder point
+	# itself is not occluded. Dip the camera, not the player, on these routes.
+	var torso := origin + Vector3.UP * 0.16
+	if solid_camera and active and distance > 3.0 and not game.surface_hit(cam.position, torso, sweep.collision_mask).is_empty():
+		var side := forward.cross(Vector3.UP)
+		for tweak: Vector3 in [Vector3.DOWN * 1.1, Vector3.DOWN * 2.0 + side*0.45, Vector3.DOWN * 2.0 - side*0.45]:
+			var eye := cam.position + tweak
+			if not game.surface_hit(eye, torso, sweep.collision_mask).is_empty(): continue
+			sweep.motion = eye - sweep_start
+			var route := game.get_world_3d().direct_space_state.cast_motion(sweep) as PackedFloat32Array
+			if route[0] < 0.96: continue
+			cam.position = eye
+			break
+	sight_obstructed = not game.surface_hit(cam.position, sweep_start, sweep.collision_mask if solid_camera else 1).is_empty()
 	clear_foreground(game, dt)
 	var look := origin + Vector3.UP * 2.6 + forward * 4.8
 	if active:

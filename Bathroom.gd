@@ -380,6 +380,8 @@ func crash(normal: Vector3, pool := AABB()):
 	var speed := player.velocity.slide(normal)*0.62+normal*2.4+Vector3.UP*3.7
 	if pool.has_volume():
 		speed = player.velocity.slide(normal) * 0.42 + Vector3.DOWN * 1.5
+		var impact_center := Vector3(player.position.x, pool.end.y, player.position.z)
+		preload("res://WaterImpact.gd").spawn(wreck, impact_center, player.velocity)
 	spill_bowl(speed)
 	var bodies := {}
 	for key: String in silhouette:
@@ -659,9 +661,8 @@ func build_start_stall():
 
 func pool_surface(center: Vector3, size: Vector2, depth: float):
 	var water := box(center - Vector3.UP * 0.04, Vector3(size.x, 0.08, size.y), TEAL, "water")
-	var shader := ShaderMaterial.new()
-	shader.shader = preload("res://BathWater.gdshader")
-	water.material_override = shader
+	var profile := str(call("level_key")) if has_method("level_key") else "level1"
+	water.material_override = preload("res://WaterLook.gd").surface(profile)
 	var bounds := AABB(center - Vector3(size.x / 2.0, depth, size.y / 2.0),
 		Vector3(size.x, depth, size.y))
 	water.get_child(0).set_meta("pool_bounds", bounds)

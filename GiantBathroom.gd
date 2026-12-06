@@ -62,6 +62,7 @@ var equipped := "Original"
 var toilet_skin := "Classic"
 var trails_enabled := true
 var cosmetic_trail: Node3D
+var spectators: Node3D
 var dryer_lift: Node3D
 var owned_toilet_skins: Array = ["Classic"]
 var transactions: Array = []
@@ -137,6 +138,7 @@ func _ready():
 	apply_toilet_skin(rider, toilet_skin, trails_enabled)
 	apply_rider_skin(rider, equipped, trails_enabled)
 	cosmetic_trail = CosmeticTrail.install(self)
+	spectators = preload("res://SpectatorRagdolls.gd").install(self)
 	if level_key() == "level1":
 		dryer_lift = preload("res://DryerLift.gd").new()
 		dryer_lift.name = "DryerLift"
@@ -187,6 +189,7 @@ func launch_level() -> bool:
 	return true
 
 func open_levels():
+	if is_instance_valid(spectators): spectators.reset_attempt()
 	mode = "home"
 	lesson = ""
 	release()
@@ -576,6 +579,13 @@ func mark_fork_face(z: float):
 		bathroom_trim(Vector3(side * 1.76, 16, z + 0.032), Vector3(0.97, 9.2, 0.064), inset)
 		bathroom_trim(Vector3(side * 1.76, 16, z + 0.073), Vector3(0.44, 8.65, 0.035), enamel)
 		bathroom_trim(Vector3(side * 2.523, 16, z - 7.0), Vector3(0.046, 1.25, 14.0), enamel)
+		# Repeat the direction near the rider's eye at the divider nose.
+		# Painted, flush and physically consistent with the existing wall.
+		for level: float in [3.8,7.5,11.2]:
+			var chevron_base := Vector3(side*1.28,level,z+0.044)
+			for diagonal: float in [-1.0,1.0]:
+				var slash := bathroom_trim(chevron_base + Vector3(0,diagonal*0.25,0),Vector3(1.10,0.16,0.052),enamel)
+				slash.rotation.z = side*diagonal*-0.51
 
 # Doors and partitions occupy only the new recess beyond the original 72 m hall.
 func build_outer_stalls(side: int, z: float):
@@ -776,6 +786,7 @@ func prepare_course_velocity(dt: float):
 
 
 func reset():
+	if is_instance_valid(spectators): spectators.reset_attempt()
 	super.reset()
 	if is_instance_valid(dryer_lift):
 		dryer_lift.reset()

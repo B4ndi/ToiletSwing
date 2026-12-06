@@ -3,6 +3,7 @@ extends RefCounted
 ## A legacy best keeps that course replayable without waiving earlier gates.
 const ORIGINAL_COURSE_COUNT := 5
 const NEXT_TEN_START := 10
+const NEXT_FIVE_START := 20
 const COURSES := [
 	{"key": "level1", "title": "Giant Public Bathroom", "scene": "res://GiantBathroom.tscn"},
 	{"key": "level2", "title": "Water Park", "scene": "res://WaterPark.tscn"},
@@ -24,6 +25,11 @@ const COURSES := [
 	{"key": "desert", "title": "Desert Rest Stop", "scene": "res://expansion/Desert.tscn", "hook": "Cross the wash on a gust", "accent": Color("#ecc29a")},
 	{"key": "sewer", "title": "Stormwater Works", "scene": "res://expansion/Sewer.tscn", "hook": "Catch the overflow surge", "accent": Color("#afd8c6")},
 	{"key": "foundry", "title": "Foundry Run", "scene": "res://expansion/Foundry.tscn", "hook": "Cross the molten river", "accent": Color("#f0c09d")},
+	{"key": "roadworks", "title": "Cliffside Roadworks", "scene": "res://expansion/Roadworks.tscn", "hook": "Coast across the broken switchback", "accent": Color("#e8c389")},
+	{"key": "hardware", "title": "Giant Hardware Store", "scene": "res://expansion/Hardware.tscn", "hook": "Thread the pegboard window", "accent": Color("#f3b298")},
+	{"key": "pottery", "title": "Pottery Studio", "scene": "res://expansion/Pottery.tscn", "hook": "Thread the glaze bowl", "accent": Color("#efc8aa")},
+	{"key": "garden", "title": "Garden Centre", "scene": "res://expansion/Garden.tscn", "hook": "Drop through the skylight", "accent": Color("#bfe2b1")},
+	{"key": "record_shop", "title": "Giant Record Shop", "scene": "res://expansion/RecordShop.tscn", "hook": "Hold the arc across the vinyl aisle", "accent": Color("#d9b4d5")},
 ]
 
 

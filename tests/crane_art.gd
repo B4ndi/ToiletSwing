@@ -49,7 +49,7 @@ func run():
 	anchors.sort_custom(func(a,b): return int(a.get_meta("yard_index")) < int(b.get_meta("yard_index")))
 	if anchors.size() != 6 or not anchors[3].position.is_equal_approx(Vector3(-15.5, 29.5, -150)):
 		failures.append("Expected the West spreader after the underpass")
-	elif not is_equal_approx(anchors[3].mesh.size.x, 16.0):
+	elif not is_equal_approx(anchors[3].mesh.get_aabb().size.x, 16.0):
 		failures.append("The West spreader must not read as another 23m gantry")
 	var guide = game.rail_grind
 	if guide.ledges.size() != 1 or not guide.ledges[0].start.is_equal_approx(Vector3(0.35, 11.10, -58.0)):

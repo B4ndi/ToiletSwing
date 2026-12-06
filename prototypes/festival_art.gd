@@ -1,4 +1,5 @@
 extends RefCounted
+const ScenicBatch := preload("res://prototypes/CourseScenicBatch.gd")
 ## Setting only. Gameplay rigs own their collision and aim targets.
 const INK := Color("#33424c")
 const TENT := Color("#ddd0b0")
@@ -67,6 +68,7 @@ static func decorate(game: Node3D, spec: Dictionary) -> void:
 		_chicane_wall(game, world, barriers[i][0], barriers[i][1], i, float(openings[i]))
 	_tree_groves(game, world, path)
 	_show_stage(game, world, goal, g)
+	_stage_shell(world, goal, g)
 	_box(game, world, Vector3(-8.0, 2.6, 3.0), Vector3(8.4, 3.7, 0.42), INK)
 	_box(game, world, Vector3(-8.0, 4.5, 3.0), Vector3(8.4, 0.16, 0.58), CORAL)
 	_label(world, Vector3(-8.0, 3.2, 3.24), "FLUSH FEST", 0.023, CREAM)
@@ -693,3 +695,38 @@ static func _show_stage(game: Node3D, parent: Node3D, goal: Vector3, ground: flo
 	for i in range(13):
 		var tint := MINT if i % 2 == 0 else LIME
 		_box(game,parent,Vector3(x+(i-6)*1.75,y+3.05,z-0.42),Vector3(0.26,0.24,0.29),tint)
+
+static func _stage_shell(world: Node3D, goal: Vector3, ground: float) -> void:
+	# Concert tent and folded drapes are BEHIND the prize and its playable
+	# pad. The existing marquee is still the most legible shape in front.
+	var b := ScenicBatch.new()
+	var z := goal.z-17.3
+	var x := goal.x
+	var base := ground+0.4
+	var eave := goal.y+8.2
+	var peak := goal.y+16.2
+	var plum := Color("#534453")
+	var oxblood := Color("#a64f58")
+	var roof := Color("#d87960")
+	var back := Vector3(x,peak,z-13.0)
+	var tip := Vector3(x,peak+0.65,z+5.0)
+	for side: float in [-1,1]:
+		var rear := Vector3(x+side*18,eave-0.5,z-13.0)
+		var wing := Vector3(x+side*18,eave,z+5.0)
+		b.quad(tip,back,rear,wing,roof if side<0 else roof.darkened(.15))
+		b.quad(tip-Vector3.UP*.52,tip,wing,wing-Vector3.UP*.52,CREAM)
+		# Tapering flutes read as cloth; no collision-like pillar crosses the rider.
+		for i in 5:
+			var x0 := (11.0+float(i)*1.23)*side+x
+			var x1 := x0+side*1.23
+			var high := eave+.5+maxf(0.0,15.0-absf(x0-x))*.13
+			var fold_z := z+3.0+float(i%2)*.52
+			b.quad(Vector3(x0,base+.3,z),Vector3(x0,high,fold_z),
+				Vector3(x1,high,fold_z+side*.22),Vector3(x1,base+.3,z+.25),
+				oxblood.darkened(.11*float(i%2)))
+		b.box(Vector3(x+side*17.2,(base+eave)*.5,z-6.0),Vector3(1.15,eave-base,12.3),plum)
+	b.quad(Vector3(x-17,base,z-12),Vector3(x-17,eave,z-12),
+		Vector3(x+17,eave,z-12),Vector3(x+17,base,z-12),plum)
+	b.tri(Vector3(x-18,eave,z-12),back,Vector3(x+18,eave,z-12),plum.lightened(.07))
+	b.box(Vector3(x,base+.5,z-6.1),Vector3(36,1.0,13),INK)
+	b.finish(world,"Backstage drapes and pitched concert canopy")

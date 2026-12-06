@@ -211,6 +211,9 @@ static func foundry(game):
 	var lava:=PackedVector3Array([Vector3(140,-.8,-104),Vector3(108,-.8,-131),Vector3(81,-.8,-148),Vector3(72,-.8,-164),Vector3(62,-.8,-183),Vector3(48,-.8,-197),Vector3(24,-.8,-208),Vector3(2,-.8,-224),Vector3(-30,-.8,-242),Vector3(-71,-.8,-248),Vector3(-108,-.8,-266)])
 	s.ribbon(lava,[10.,13.,10.,18.,19.,14.,12.,17.,11.,12.,7.],molten,slag,1.5,.7,.1)
 	var river:=s.finish(game,"LiquidIron")
+	var glow := ShaderMaterial.new()
+	glow.shader = preload("res://MoltenFlow.gdshader")
+	river.material_override = glow
 	var body:=StaticBody3D.new()
 	body.name="MoltenContact"; body.collision_layer=64; body.collision_mask=0; body.add_to_group("break_floor")
 	var cs:=CollisionShape3D.new(); cs.shape=river.mesh.create_trimesh_shape(); body.add_child(cs); river.add_child(body)
@@ -314,6 +317,18 @@ static func foundry(game):
 
 	# Ingot dies and a finished-paper headstock frame the last descending carry.
 	var p:Vector3=game.CASTING
+	# Set the delivery landing into a real casting bay with tapered supports
+	# down into the yard. Rear bulk stays beyond the roll's flight path.
+	s.island(Vector3(p.x,-18.70,p.z-17.0),37.0,36.0,4.0,ore,tar,0.3,0.07)
+	for x: float in [-7.2,7.2]:
+		var column_at := Vector3(p.x+x,-0.7,p.z-3.1)
+		s.column(column_at,1.9,0.92,36.8,rust,8)
+		s.beam(column_at + Vector3(0,-12.0,0),p+Vector3(x,-7.2,-1.0),0.66,0.84,slate)
+	for i: int in range(3):
+		var rear := p + Vector3((i-1)*15.0,-2.5,-34.0 + (i%2)*3.8)
+		s.cube(rear,Vector3(15.1,30.6,17.2),brick)
+		s.cube(rear+Vector3(0,15.5,0),Vector3(15.9,1.1,17.7),coal)
+		s.cube(rear+Vector3(0,6.7,8.68),Vector3(8.6,5.0,0.17),slate)
 	s.cube(p+Vector3(0,-5.9,0),Vector3(17.2,2.0,14.5),tar)
 	for x:float in [-8.,8.]:
 		s.cube(p+Vector3(x,-11.3,0),Vector3(2.0,10.5,6.5),rust)

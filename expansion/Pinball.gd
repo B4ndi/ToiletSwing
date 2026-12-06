@@ -54,6 +54,15 @@ func prototype_spec() -> Dictionary:
 
 func build_room():
 	super.build_room()
+	# The spelling target is almost level with the lens as Shitter crests
+	# underneath it. A clear acrylic target, edge-lit like a rollover lane,
+	# shows the rider through its centre without moving the aim/contact shape.
+	var clear_bank := get_node("SpellOutBank") as MeshInstance3D
+	var acrylic := StandardMaterial3D.new()
+	acrylic.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	acrylic.albedo_color = Color(0.24,0.74,0.72,0.16)
+	acrylic.roughness = 0.27
+	clear_bank.material_override = acrylic
 	for row in INNER:
 		var wire := box(row[1],row[2],BRASS,"fixture")
 		wire.name = row[0]
@@ -177,6 +186,12 @@ func _table() -> void:
 		s.ring(Vector3(post.x,-16.50,post.z),2.9,2.9,0.75,CYAN,14)
 		for dx: float in [-0.36,0.36]:
 			s.block(p+Vector3(row[2].x*dx,1.12,0),Vector3(0.7,0.28,6.5),LIGHT)
+		if row[0]=="SpellOutBank":
+			for side: float in [-1.,1.]:
+				var edge := p+Vector3(side*5.22,0,0)
+				s.rod(edge+Vector3(0,0.4,-3.37),edge+Vector3(0,0.4,3.37),.18,CYAN,8)
+				for end: float in [-1.,1.]:
+					s.rod(edge+Vector3(0,-.2,3.13*end),edge+Vector3(0,1.02,3.13*end),.23,BRASS,8)
 	for row in INNER:
 		var p: Vector3 = row[1]
 		s.rod(p+Vector3(-4,1,0),p+Vector3(-12,3,0),0.5,BRASS)
@@ -224,6 +239,7 @@ func _cabinet(s):
 		if j%3==1:
 			for xx: float in [v.x+4,v.y-4]:
 				s.block(Vector3(xx,-47,v.z),Vector3(6,55,8),PLAYFIELD)
+	_rubber_return(s,stations)
 	# Broad, legible inlays: stars, return arrows and bank targets printed
 	# in the table itself, never a fake hover target at swinging height.
 	for stamp: Array in [[Vector3(-17,-17.39,-53),11.],[Vector3(86,-17.39,-144),14.],[Vector3(-40,-17.39,-222),16.],[Vector3(45,-17.39,-278),13.],[Vector3(-20,-17.39,-339),11.]]:
@@ -281,3 +297,60 @@ func _neighbor(s,c: Vector3, side: float, scale_factor: float):
 	for i in 3:
 		var at:=c+up*45*q+facing*19*q+across*(5+i*5)*q
 		s.rod(at,at+up*1.2*q,1.6*q,BRASS,10)
+
+func _rubber_return(s, stations: Array) -> void:
+	# The hidden trough would be invisible at chase height. A raised return on
+	# the far edge, with twin wire rails and three captive chrome balls, gives
+	# the back half a continuous silhouette that reads as part of the machine.
+	var purple := Color("#563c62")
+	var shade := Color("#3d304e")
+	var steel := Color("#a9afbb")
+	var deeps := Color("#485672")
+	var left: Array[Vector3] = []
+	var right: Array[Vector3] = []
+	for i in range(1,stations.size()-1):
+		var q: Vector3=stations[i]
+		left.append(Vector3(q.x+1.9,-6.5+sin(i*.52)*1.35,q.z))
+		right.append(Vector3(q.y-1.4,-3.6+sin(i*.61)*1.85,q.z))
+	for side in [-1,1]:
+		var line: Array[Vector3] = left if side==-1 else right
+		var previous: Vector3=line[0]
+		for i in range(1,line.size()):
+			var current:=line[i]
+			var a:=Vector3(previous.x,-17.45,previous.z)
+			var b:=Vector3(current.x,-17.45,current.z)
+			var facing:=Vector3.RIGHT*float(-side)
+			s.quad(a,b,current,previous,purple if i%3 else shade,facing)
+			s.rod(previous,current,.93,shade,8)
+			if side==-1:
+				s.rod(previous+facing*.86,current+facing*.86,.31,PINK,8)
+				# A changing row of recessed rollover inserts, not a target halo.
+				if i%2==0:
+					for f in [.22,.47,.72]:
+						var midpoint: Vector3=previous.lerp(current,f)+facing*.88-Vector3.UP*2.0
+						s.rod(midpoint,midpoint+facing*.46,.64,BRASS if i%4 else AQUA,8)
+			else:
+				s.rod(previous+Vector3.UP*.85+facing*1.25,current+Vector3.UP*.85+facing*1.25,.28,steel,8)
+				s.rod(previous+Vector3.UP*.85+facing*4.0,current+Vector3.UP*.85+facing*4.0,.28,steel,8)
+				for f in [.18,.73]:
+					var p:=previous.lerp(current,f)+Vector3.UP*.50
+					s.rod(p,p+facing*4.35,.27,deeps,6)
+			previous=current
+	# The balls have a painted two-tone reflection. They read at phone scale
+	# without screen-space reflections or another translucent material.
+	for index in [2,5,9]:
+		var p:=right[index]+Vector3(-2.6,2.63,0)
+		var rad:=2.35
+		var north:=Vector3(-.53,.85,.28).normalized()
+		for lat in 6:
+			var y0:=PI*lat/6.0; var y1:=PI*(lat+1)/6.0
+			for az in 12:
+				var lo:=TAU*az/12.0; var hi:=TAU*(az+1)/12.0
+				var a:=Vector3(sin(y0)*cos(lo),cos(y0),sin(y0)*sin(lo))
+				var b:=Vector3(sin(y0)*cos(hi),cos(y0),sin(y0)*sin(hi))
+				var c:=Vector3(sin(y1)*cos(hi),cos(y1),sin(y1)*sin(hi))
+				var d:=Vector3(sin(y1)*cos(lo),cos(y1),sin(y1)*sin(lo))
+				var n:=(a+b+c+d).normalized()
+				var color:=steel if n.y>-.02 else deeps
+				if n.dot(north)>.76: color=Color("#fff2d7")
+				s.quad(p+a*rad,p+b*rad,p+c*rad,p+d*rad,color,n)

@@ -36,10 +36,25 @@ static func decorate(g,spec:Dictionary):
 				var up:=Vector3.UP*(0.065 if pair[2]==GLOW else 0.0)
 				art.quad(previous[a]+up,previous[b]+up,cross_section[b]+up,cross_section[a]+up,pair[2])
 			for k in ["lo","ro"]:
-				# Far habitats wrap around the player; their gently scalloped
-				# silhouettes interrupt the horizon without filling the sight line.
-				var offset:=Vector3.UP*(30.0+6.0*sin(s*TAU*2.65+(0.7 if k=="lo" else 2.0)))
-				art.quad(previous[k],cross_section[k],cross_section[k]+offset,previous[k]+offset,TANK)
+				# Paint a layered water column *behind* the exhibit glass. The old
+				# single strip stopped below the camera's height during the high
+				# recatch. Deeper bays rise in silhouette without sealing the roof.
+				var phase:=0.7 if k=="lo" else 2.0
+				var prev_s:=float(i-1)/float(route.size()-1)
+				var h0:=50.0+8.0*sin(prev_s*TAU*2.65+phase)
+				var h1:=50.0+8.0*sin(s*TAU*2.65+phase)
+				var far_a:Vector3=previous[k];var far_b:Vector3=cross_section[k]
+				_habitat_wall(art,far_a,far_b,h0,h1,prev_s,s,phase)
+				var into:=(-side if k=="ro" else side)
+				if i%4==1:
+					art.beam(far_b+into*.32,far_b+into*.32+Vector3.UP*(h1+.28),.32,INK)
+				# Faint reflected water streak, running along a far panel, never
+				# an object in front of a tappable overhead feeder.
+				if i%4!=0:
+					var height:=h0*.64+2.5*sin(i*.85+phase)
+					var ra:=far_a.lerp(far_b,.10)+into*.50+Vector3.UP*height
+					var rb:=far_a.lerp(far_b,.81)+into*.50+Vector3.UP*(height+2.3*sin(i*.75))
+					art.quad(ra,rb,rb+Vector3.UP*.36,ra+Vector3.UP*.16,Color("#62959c"))
 			for k in ["l","r"]:
 				var l:Vector3=cross_section[k];var pl:Vector3=previous[k]
 				art.quad(pl,l,l+Vector3.UP*18,pl+Vector3.UP*18,Color(0.58,0.87,0.92,0.13))
@@ -67,6 +82,10 @@ static func decorate(g,spec:Dictionary):
 			if i<30: school(art,bay,side,forward)
 			elif i>33 and i<51:
 				jelly(art,bay,2.9,Color("#c197c3"));jelly(art,bay+forward*6+Vector3.UP*4,1.4,Color("#b3d6e5"))
+		if i in [4,10,15,36,46,53]:
+			var sign_:float=-1 if i%3 else 1
+			var drift:=base+side*sign_*(width+13.5)+Vector3.UP*(33.+4.*sin(i*.67))
+			exhibit_fish(art,drift,side,forward,sign_)
 	# Every teal grasp plate belongs to a cantilever/lighting bar mounted on
 	# the dry gallery. Do not overlay decorative faces on tappable plates.
 	for i in g.TARGETS.size():
@@ -177,3 +196,32 @@ static func bubbles(g,parent:Node3D):
 	draw.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	draw.custom_aabb=AABB(g.BUBBLE_AT+Vector3(-15,-24,-15),Vector3(30,55,30))
 	parent.add_child(draw);g.bubble_visuals=draw
+
+static func _habitat_wall(a,p:Vector3,q:Vector3,ha:float,hb:float,sa:float,sb:float,phase:float):
+	# Four wide depth bands bend independently, reading as water in perspective
+	# rather than four identical stripes. One batched opaque surface, no shader.
+	var bands:=[0.0,.30,.56,.84,1.0]
+	var shades:=[Color("#274d62"),Color("#34667a"),Color("#427d8b"),Color("#528995")]
+	for k in 4:
+		var low_wave_a:=sin(sa*TAU*3.3+phase+k*.91)*2.0 if k>0 else 0.0
+		var low_wave_b:=sin(sb*TAU*3.3+phase+k*.91)*2.0 if k>0 else 0.0
+		var hi_wave_a:=sin(sa*TAU*3.3+phase+(k+1)*.91)*2.0 if k<3 else 0.0
+		var hi_wave_b:=sin(sb*TAU*3.3+phase+(k+1)*.91)*2.0 if k<3 else 0.0
+		var lo:float=bands[k];var hi:float=bands[k+1]
+		a.quad(p+Vector3.UP*(ha*lo+low_wave_a),q+Vector3.UP*(hb*lo+low_wave_b),
+			q+Vector3.UP*(hb*hi+hi_wave_b),p+Vector3.UP*(ha*hi+hi_wave_a),shades[k])
+
+static func exhibit_fish(a,at:Vector3,side:Vector3,fwd:Vector3,hand:float):
+	# Three tangs at different depths: broad fins, forked tails, dark nose and
+	# a pale side stripe. They stay behind the glass without per-frame updates.
+	for j in 3:
+		var p:=at+side*hand*(j*2.2)+fwd*(j*5.2)+Vector3.UP*(2.6*sin(j*2.0))
+		var scale_:=1.25 if j==0 else .90
+		var flank:Vector3=-side*hand*.58*scale_
+		var snout:=p+fwd*3.6*scale_;var tail:=p-fwd*2.55*scale_
+		var top:=p+Vector3.UP*1.65*scale_;var belly:=p-Vector3.UP*1.12*scale_
+		a.tri(snout,top,p+flank,Color("#a9c4bd"));a.tri(top,tail,p+flank,Color("#89adb1"))
+		a.tri(snout,belly,p+flank,Color("#dcd0ae"));a.tri(belly,tail,p+flank,Color("#99b2ac"))
+		a.tri(tail,tail-fwd*1.65*scale_+Vector3.UP*1.36*scale_,tail-fwd*1.65*scale_-Vector3.UP*.95*scale_,Color("#c6a385"))
+		a.tri(top,top-fwd*1.55*scale_+Vector3.UP*.55*scale_,p-fwd*2.0*scale_,Color("#678fa1"))
+		a.tri(p+flank+Vector3.UP*.45,p+flank+fwd*1.75,p+flank-fwd*1.60,Color("#ddcca9"))

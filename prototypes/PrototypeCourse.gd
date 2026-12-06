@@ -9,6 +9,7 @@ var route_points := PackedVector3Array()
 var route_distances := PackedFloat32Array()
 var route_length := 0.0
 # Route geometry is presentation/wayfinding metadata, never a movement spline.
+const GripSilhouettes := preload("res://GripSilhouettes.gd")
 const ROUTE_VERTICAL_WEIGHT := 0.40
 const EXPANDED_RECORD := "expanded_v1"
 
@@ -77,11 +78,15 @@ func build_room():
 	for fixture: Array in prototype.get("fixtures", []):
 		box(fixture[0], fixture[1], tint.darkened(0.57), "fixture")
 	var first := true
+	var ordinal := 0
 	for target: Array in prototype.get("reach_targets", []):
 		var anchor := box(target[1], target[2], tint, "fixture")
 		anchor.name = target[0]
 		var size: Vector3 = target[2]
 		var p: Vector3 = target[1]
+		GripSilhouettes.apply(anchor, size, GripSilhouettes.style(level_key(), String(target[0]), ordinal))
+		GripSilhouettes.identify(self, anchor, level_key(), size, ordinal)
+		ordinal += 1
 		box(p - Vector3.UP * (size.y * 0.5 + 0.03), Vector3(size.x * 0.80, 0.06, 0.32), Color("#f6e3aa")).set_meta("solid_fixture", true)
 		if first:
 			mark_first_beam(anchor)
@@ -121,7 +126,7 @@ func ready_to_swing():
 	super.ready_to_swing()
 	menu.hide()
 	title.text = String(prototype.get("title", "Prototype"))
-	detail.text = "%d m  ·  COURSE PROTOTYPE\n%s\n★★★ %.1f s   ·   ★★ %.1f s" % [roundi(route_length if route_length > 0.0 else absf(goal.z - spawn_point.z)), String(prototype.get("hint", "Grab the paper.")), float(prototype.get("gold", 20000)) / 1000.0, float(prototype.get("silver", 30000)) / 1000.0]
+	detail.text = "%d m  ·  COURSE LENGTH\n%s\n★★★ %.1f s   ·   ★★ %.1f s" % [roundi(route_length if route_length > 0.0 else absf(goal.z - spawn_point.z)), String(prototype.get("hint", "Grab the paper.")), float(prototype.get("gold", 20000)) / 1000.0, float(prototype.get("silver", 30000)) / 1000.0]
 	if best_ms > 0: detail.text += "\nBest on this layout: %.2f s" % (best_ms / 1000.0)
 
 func collect_roll():

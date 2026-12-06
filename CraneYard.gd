@@ -125,6 +125,7 @@ func build_room():
 	build_yard_floor()
 	build_cargo_channel()
 	build_dispatch_yard()
+	preload("res://CourseBackdrop.gd").crane(self)
 	for i in BOOMS.size():
 		build_boom(i, BOOMS[i])
 	build_underpass()
@@ -267,6 +268,7 @@ func build_boom(index: int, at: Vector3):
 	var catch_bar := box(at, Vector3(width, 2.6, 5.2), shade, "floor")
 	catch_bar.add_to_group("course_anchors")
 	catch_bar.set_meta("yard_index", index)
+	preload("res://GripSilhouettes.gd").apply(catch_bar, Vector3(width, 2.6, 5.2), "bracket" if index in [2,3] else "rib")
 	for side in [-1, 1]:
 		yard_trim(at + Vector3((width * 0.5 - 1.3) * side, 0, 0), Vector3(0.55, 2.66, 5.25), PALE_SIGN)
 	var side := -1 if index % 2 == 0 else 1

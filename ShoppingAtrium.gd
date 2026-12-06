@@ -122,6 +122,9 @@ func storefront_arch():
 		box(Vector3(side * radius, (transom - 16.0) * 0.5, z), Vector3(2.2, transom + 16.0, 2.2), STONE, "fixture")
 		trim(Vector3(side * radius, 14.0, z + 1.13), Vector3(0.85, 13.0, 0.08), LOW_INK if side < 0.0 else HIGH_PLUM)
 
+	# A small sign before the spring of the arch lets the shop read
+	# before the structural crossing masks part of its storefront.
+	shop_label(Vector3(12.0, 36.8, -143.5), "PAPER SHOP  > ", 0.027, 0.0)
 	var crown := SurfaceTool.new()
 	crown.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in 44:
@@ -136,7 +139,7 @@ func storefront_arch():
 		quad(crown, inner_b + depth, outer_b + depth, outer_a + depth, inner_a + depth, false)
 		quad(crown, inner_b, inner_b + depth, inner_a + depth, inner_a, false)
 		quad(crown, outer_a, outer_a + depth, outer_b + depth, outer_b, false)
-	atrium_skin(crown, STONE, "Continuous storefront arch")
+	atrium_skin(crown, STONE.lerp(CONCRETE, 0.33), "Continuous storefront arch")
 
 func outer_at(side: float, z: float) -> float:
 	# Walls flare around the open atrium, then pinch around its entry and exit.
@@ -322,6 +325,7 @@ func canopy(catch_name: String, p: Vector3):
 	var depth := 9.0 if low else 7.0
 	var hood := box(p, Vector3(width, 1.5, depth), gold_colour, "fixture")
 	hood.name = catch_name
+	preload("res://GripSilhouettes.gd").apply(hood, Vector3(width, 1.5, depth), "canopy" if shop or loft else ("rib" if high or low else "dish"))
 	hood.add_to_group("atrium_catches")
 	trim(p + Vector3(0, 0.76, 0), Vector3(width, 0.20, depth), STONE)
 	for dz in [-depth * 0.45, depth * 0.45]:

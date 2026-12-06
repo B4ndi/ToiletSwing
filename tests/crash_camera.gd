@@ -54,6 +54,11 @@ func replay(label: String, pos: Vector3, speed: Vector3, wet: bool):
 	check(game.mode == "crash", label + ": no physical crash")
 	if game.mode != "crash": return
 	check(game.wreck_water.has_volume() == wet, label + ": wrong impact source")
+	var effect: Node3D = game.wreck.get_node_or_null("LiquidImpact")
+	check(is_instance_valid(effect) == wet, label + ": surface spray implied a fake water crash")
+	if wet and is_instance_valid(effect):
+		check(effect.get_child_count() == 5 and absf(effect.global_position.y - game.wreck_water.end.y) < 0.001,
+			label + ": missing or misplaced directional spray/rings")
 	check(game.rag_center != game.rag_head and game.rag_center.get_parent() == game.wreck and
 		game.rag_head.get_parent() == game.wreck and not game.rider.visible, label + ": tracking intact model or wrong pieces")
 	var max_distance := 0.0

@@ -191,14 +191,14 @@ static func _plane(d,p:Vector3):
 # customs. Skylights expose strips of blue; the transfer across claim 03 is
 # deliberately open. Wide enough for the camera even on the express line.
 static func _terminals(d,raw:Array):
-	for span in [[0,6,0],[6,12,1],[15,raw.size()-1,2]]:
+	for span in [[0,6,0],[6,12,1],[12,15,3],[15,raw.size()-1,2]]:
 		var knots:Array=[]
 		for j in range(span[0],span[1]+1): knots.append(raw[j])
 		var path:PackedVector3Array=d.paths(knots,0.0)
-		var inner:float=[35.0,33.0,35.0][span[2]]
-		var outer:float=[45.0,54.5,42.0][span[2]]
-		var ceiling:float=[34.5,38.0,36.0][span[2]]
-		var dark:Color=[Color("#50626a"),Color("#3c5257"),Color("#566970")][span[2]]
+		var inner:float=[35.0,33.0,35.0,40.0][span[2]]
+		var outer:float=[45.0,54.5,42.0,47.0][span[2]]
+		var ceiling:float=[34.5,38.0,36.0,44.0][span[2]]
+		var dark:Color=[Color("#50626a"),Color("#3c5257"),Color("#566970"),Color("#647984")][span[2]]
 		var facade:=PackedVector3Array()
 		var innerwall:=PackedVector3Array()
 		var ribbon:=PackedVector3Array()
@@ -228,7 +228,7 @@ static func _terminals(d,raw:Array):
 		d.strip(ribbon,-inner,-8.0,dark,"GateAtriumRoof")
 		d.strip(ribbon,8.0,outer,dark,"AirsideVault")
 		# A wider terrazzo area grounds the building and the carousels.
-		var base:PackedVector3Array=d.paths(knots,-17.03)
+		var base:PackedVector3Array=d.paths(knots,-17.09-float(span[2])*0.10)
 		d.strip(base,-inner-3.0,outer+3.0,Color("#939d99"),"TerminalApron")
 		for i in facade.size()-1:
 			var a:=facade[i]
@@ -245,5 +245,7 @@ static func _terminals(d,raw:Array):
 			var c:=innerwall[i]
 			var e:=innerwall[i+1]
 			d.beam(c+Vector3.UP*(-7.1),e+Vector3.UP*(-7.1),0.94,19.8,Color("#788482"))
+			if span[2] == 3 and c.distance_squared_to(e) > 0.4:
+				d.deck_contact(c+Vector3.UP*(-7.1),e+Vector3.UP*(-7.1),0.94,19.8,"ClaimConnectorGlassWall")
 			if i%2==0:
 				d.beam(c+Vector3.UP*1.6,e+Vector3.UP*1.6,1.08,2.4,AMBER)

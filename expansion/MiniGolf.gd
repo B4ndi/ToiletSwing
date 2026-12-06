@@ -90,6 +90,7 @@ func build_room():
 			band.set_meta("solid_fixture",true)
 	sails.rotation.z = PHASE
 	preload("res://expansion/FoundryGreenScenery.gd").golf(self)
+	_build_nineteenth_hole()
 
 func advance_swivels(dt: float):
 	if mode == "play" and is_instance_valid(sails):
@@ -121,3 +122,60 @@ func reset():
 
 func crossed_free_swing_goal(from: Vector3, to: Vector3) -> bool:
 	return not roll_secured and not from.is_equal_approx(to) and Geometry3D.get_closest_point_to_segment(goal,from,to).distance_to(goal)<=7.6
+
+func _build_nineteenth_hole() -> void:
+	var s=preload("res://expansion/FoundryGreenScenery.gd").new()
+	var lawn:=Color("#72956b")
+	var shady:=Color("#506c58")
+	var dark:=Color("#496252")
+	var leaf:=Color("#73916e")
+	var stone:=Color("#a19178")
+	var red:=Color("#a46159")
+	var cream:=Color("#e5cf9d")
+	var slate:=Color("#526d66")
+	var window:=Color("#455d58")
+	# The ninth green now sits on a real contoured mound. The lower ring extends
+	# into the old fairway and the near faces slope away from the airborne roll.
+	var center:=Vector3(CUP.x,-2.18,CUP.z)
+	for i in 36:
+		var a:=TAU*i/36; var b:=TAU*(i+1)/36
+		var n:=Vector3(cos(a),0,sin(a)); var m:=Vector3(cos(b),0,sin(b))
+		var wide:=Vector3(21.8,0,20.6);var mid:=Vector3(16.7,0,15.5)
+		var top:=Vector3(9.1,0,9.0)
+		var aa:=center+n*wide-Vector3.UP*13.8;var ab:=center+m*wide-Vector3.UP*13.8
+		var ba:=center+n*mid-Vector3.UP*8.4;var bb:=center+m*mid-Vector3.UP*8.4
+		var ca:=center+n*top;var cb:=center+m*top
+		s.quad(aa,ab,bb,ba,shady,n+m+Vector3.UP*.2)
+		s.quad(ba,bb,cb,ca,lawn,n+m+Vector3.UP*.45)
+	# Beyond, not on, the finish: clubhouse with shallow eaves, open veranda
+	# and a lit equipment window. A row of putters replaces stock clip-art signs.
+	var at:=Vector3(10,-8.7,-335)
+	s.island(at-Vector3.UP*2.1,41.5,29.0,9.0,lawn,shady,.74,.08)
+	s.cube(at+Vector3.UP*2.5,Vector3(26,9.4,10),cream)
+	s.cube(at+Vector3(0,3.0,5.1),Vector3(22.7,4.7,.33),window)
+	for ix in 4:
+		s.cube(at+Vector3(-8.2+ix*5.4,3.0,5.31),Vector3(.32,4.8,.28),cream)
+	var l:=at+Vector3(-15.2,7.0,-6.6); var r:=at+Vector3(15.2,7.0,-6.6)
+	var f:=Vector3(0,0,13.2); var ridge:=Vector3(0,4.7,6.6)
+	s.quad(l,r,r+ridge,l+ridge,red,Vector3(0,.5,-1))
+	s.quad(l+ridge,r+ridge,r+f,l+f,red.darkened(.12),Vector3(0,.5,1))
+	s.tri(l,l+ridge,l+f,slate,Vector3.LEFT);s.tri(r,r+f,r+ridge,slate,Vector3.RIGHT)
+	s.cube(at+Vector3(0,5.9,8.2),Vector3(28,0.48,6),slate)
+	s.cube(at+Vector3(0,-1.45,8.2),Vector3(29,1.15,8.0),stone)
+	for x in [-12.8,-4.1,4.1,12.8]:
+		s.cube(at+Vector3(x,2.2,10.5),Vector3(.58,7.4,.58),cream)
+	for i in 5:
+		var p:=at+Vector3(-7.5+i*1.14,.1,9.4)
+		s.beam(p,p+Vector3(.40,3.5,-.4),.16,.16,window)
+		s.cube(p+Vector3(.30,0,0),Vector3(.88,.28,.39),slate)
+	# Low hedges and two curving banks contain the grounds without a box wall.
+	for rec: Array in [[-71,-69,-1],[-78,-124,-1],[-58,-164,-1],[69,-194,1],[88,-246,1],[70,-299,1],[47,-330,1],[-32,-311,-1]]:
+		var p:=Vector3(float(rec[0]),-14.5,float(rec[1]))
+		var sign_:int=rec[2]
+		s.island(p-Vector3.UP*.4,15.2,22.2,4.6,lawn,shady,p.z*.08,.095)
+		for j in 4:
+			var foot:=p+Vector3(sign_*sin(j*.75)*3.1,0,(j-1.5)*6.4)
+			var h:=3.6+.9*sin(j+p.x)
+			s.column(foot+Vector3.UP*h*.5,4.2,3.1,h,dark,8,1.25)
+			s.column(foot+Vector3.UP*(h+.30),3.4,2.6,.64,leaf,8,1.20)
+	s.finish(self,"NinthGreenClubhouseAndBoundaryHedges")

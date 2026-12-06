@@ -25,8 +25,18 @@ func run():
 	check(corner.is_empty(), "Water Park round launch still has an invisible rectangular corner")
 	check(park.find_children("Slide tower curved deck*", "MeshInstance3D", true, false).size() == 3,
 		"Water Park tower must have three curved levels")
-	check(park.find_children("Scalloped splash pond*", "MeshInstance3D", true, false).size() == 6,
-		"Water Park side pools lost their layered shape")
+	var ponds:=park.find_children("Scalloped splash pond*","MeshInstance3D",true,false)
+	check(ponds.size()==2 and park.find_children("Splash pond lip*","MeshInstance3D",true,false).size()==2,
+		"Both side pools need a distinct scalloped solid coping and a single actual water surface")
+	for pond:MeshInstance3D in ponds:
+		var p:=pond.global_position
+		var contact:=ray(park,p+Vector3.UP,p-Vector3.UP,1|park.WATER_LAYER)
+		var rim_at:=p+Vector3(0,0,-25.65)
+		var rim:=ray(park,rim_at+Vector3.UP,rim_at-Vector3.UP,1|park.WATER_LAYER)
+		check(not contact.is_empty() and contact.collider.is_in_group("water") and is_equal_approx(contact.position.y,p.y),
+			"Scalloped water layer must be water on contact, not painted dry ground")
+		check(not rim.is_empty() and rim.collider.is_in_group("fixture") and rim.collider.get_parent().name.begins_with("Splash pond lip"),
+			"Pond water extended through its solid visible lip")
 
 	var yard := await visit("CraneYard") as Node3D
 	for side in ["West", "East"]:

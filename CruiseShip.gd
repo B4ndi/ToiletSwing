@@ -59,7 +59,7 @@ func build_room():
 	make_recovery_hoop(RECOVERY_CATCH)
 	make_recovery_hoop(Vector3(9, 12.0, -192))
 	for cover in SHELTER_CATCHES:
-		make_recovery_hoop(cover, "SHELTER" if cover == PORT_RECOVERY else "PROMENADE")
+		make_recovery_hoop(cover, "SHELTER" if cover == PORT_RECOVERY else ("PROMENADE" if cover.z > -320.0 else ""))
 	make_porthole_davit()
 	make_promenade_awning()
 	build_shelter_curve()
@@ -150,6 +150,7 @@ func recovery_deck(center: Vector3, size: Vector3):
 func make_recovery_hoop(center: Vector3, caption := "SAFE DECK"):
 	# A lower canopy beam on the deck gets a dropped rider back into motion.
 	var beam := box(center, Vector3(9, 1.65, 3), SHELTER_MINT, "cruise_catch")
+	preload("res://GripSilhouettes.gd").apply(beam, Vector3(9, 1.65, 3), "canopy")
 	beam.add_to_group("cruise_gantry")
 	beam.set_meta("catch_center", center)
 	for side in [-1.0, 1.0]:
@@ -158,13 +159,14 @@ func make_recovery_hoop(center: Vector3, caption := "SAFE DECK"):
 		var wing := center + Vector3(side * 5.15, 0.89, 0)
 		visual_box(wing, Vector3(1.45, 0.28, 3.0), CANOPY_NAVY)
 		visual_box(wing + Vector3(0, -0.07, 1.54), Vector3(1.5, 0.38, 0.1), SHELTER_MINT)
-	mark_panel(center + Vector3(0, -0.04, 1.52), caption, 142, 0.009, DEEP_BLUE)
+	if not caption.is_empty(): mark_panel(center + Vector3(0, 0.11, 1.52), caption, 142, 0.009, DEEP_BLUE)
 
 func make_porthole_davit():
 	# A compact underside off the sheltered port rail splits the promenade
 	# swing. Its outboard position leaves the long center and high lines open.
 	var center := PORTHOLE_DAVIT
 	var beam := box(center, Vector3(7.5, 1.6, 3.1), SHELTER_MINT, "cruise_catch")
+	preload("res://GripSilhouettes.gd").apply(beam, Vector3(7.5, 1.6, 3.1), "bracket")
 	beam.name = "PortholeDavit"
 	beam.add_to_group("cruise_gantry")
 	beam.set_meta("catch_center", center)
@@ -176,7 +178,7 @@ func make_porthole_davit():
 		visual_pipe(mount + offset + Vector3.UP * 2.4, center + Vector3(2.8, 0.95, dz), 0.20, HULL)
 	for side in [-1.0, 1.0]:
 		visual_box(center + Vector3(side * 3.56, -0.48, 0), Vector3(0.21, 0.42, 3.16), BRASS)
-	mark_panel(center + Vector3(0, 0.02, 1.57), "PORT CUT", 130, 0.009, DEEP_BLUE)
+	mark_panel(center + Vector3(-1.05, 0.04, 1.57), "PORT CUT", 130, 0.009, DEEP_BLUE)
 
 func make_gantry(center: Vector3, long_commit: bool):
 	var width := 22.0 if long_commit else 23.0
@@ -184,6 +186,7 @@ func make_gantry(center: Vector3, long_commit: bool):
 	# Named physical surfaces let the portrait pilot distinguish the painted
 	# underside from background furniture and from an overlapping ray.
 	var catch_surface := box(center, Vector3(width, 3.4, depth), BRASS, "cruise_catch")
+	preload("res://GripSilhouettes.gd").apply(catch_surface, Vector3(width, 3.4, depth), "duct" if long_commit else "canopy")
 	catch_surface.add_to_group("cruise_gantry")
 	catch_surface.set_meta("catch_center", center)
 	# Suspend the tested catch from equipment anchored on the ship's deck.

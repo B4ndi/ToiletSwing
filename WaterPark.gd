@@ -2,6 +2,8 @@ extends "res://GiantBathroom.gd"
 
 const Shore := preload("res://ParkScenery.gd")
 
+const AttractionArt := preload("res://ParkAttractions.gd")
+
 var slide_shortcut: Node3D
 
 
@@ -65,11 +67,18 @@ func course_distance() -> float:
 		return (150 + clampf(course_pos.x, 0, 120)) * 600.0 / 420.0
 	return (270 + clampf(course_pos.z + 150, 0, 150)) * 600.0 / 420.0
 
+func configure_environment(env: Environment):
+	super.configure_environment(env)
+	env.background_color = Color("#a1d3d7")
+	env.ambient_light_color = Color("#e5eee3")
+	env.ambient_light_energy = 0.50
+
 func build_room():
 	course_label = "WATER PARK"
 	spawn_point.y += 4.0
 	var basin := Shore.pool_outline()
 	build_curved_basin(basin)
+	Shore.build_headland(self,basin)
 	var apron := Rounded.place(self, Vector3(0, -6, 4), Rounded.prism(Vector3(30, 20, 18), 7.5), park_matte(Color("#baa68b")), "Rounded launch terrace")
 	landscape_body(apron, apron.mesh, "break_floor")
 	build_curved_island(Shore.island_outline(), Color("#a3947d"), "Promenade island")
@@ -93,73 +102,28 @@ func build_room():
 		# Return leg: steer out to the tall dump bucket, then cut back down under the low ring.
 		[Vector3(247, 4, -188), "bucket"],
 		[Vector3(231, -3, -111), "ring"],
+		[Vector3(230, 0, -76), "lane"],
 		[Vector3(240, 0, -25), "shower"]
 	]
 	for fixture in fixtures:
 		build_park_fixture(fixture[0], fixture[1])
-	# Perimeter scenery is visual only; do not register aim or physics surfaces.
+	# Dry banks and built park furniture are physical; splashes use real water contact.
 	Shore.build(self)
 
 func build_park_fixture(origin: Vector3, kind: String):
-	var teal := Color("#53938d")
-	var yellow := Color("#e6ad50")
-	var coral := Color("#dc856f")
-	var ivory := Color("#e8dfbd")
-	if kind == "lifeguard":
-		for x in [-12.0, 12.0]:
-			for z in [-6.0, 6.0]:
-				box(origin + Vector3(x, 7, z), Vector3(3, 46, 3), ivory, "fixture")
-		for side in [-1, 1]:
-			conduit(origin + Vector3(side*12,4,-6),origin + Vector3(side*12,23,6),0.8,coral,true)
-			box(origin + Vector3(side*12,27,0),Vector3(1,1,15),ivory)
-		box(origin + Vector3(0, 29, 0), Vector3(30, 4, 18), coral, "fixture")
-		box(origin + Vector3(0, 25, 0), Vector3(22, 2, 14), yellow, "fixture")
-		return
-	if kind == "shower":
-		var column := origin + Vector3(-18, 0, 0)
-		box(column + Vector3(0, 8, 0), Vector3(4, 48, 4), teal, "fixture")
-		box(origin + Vector3(-9, 31, 0), Vector3(22, 4, 4), teal, "fixture")
-		var head := CylinderMesh.new()
-		head.top_radius = 7
-		head.bottom_radius = 8
-		head.height = 3
-		head.radial_segments = 12
-		part(self, origin + Vector3(0, 28, 0), head, ivory)
-		turned(self, origin + Vector3.UP * 28, [[6.2,1.4],[7.1,1.4],[8.2,-1.3],[7.8,-1.7]], Vector2.ONE, yellow, 12)
-		for i in 8:
-			var angle := TAU * i / 8.0
-			var nozzle := origin + Vector3(4.8*cos(angle),26.45,4.8*sin(angle))
-			turned(self,nozzle,[[0.45,0],[0.38,-0.22],[0.12,-0.22]],Vector2.ONE,teal,6).set_meta("solid_fixture",true)
-		return
-	# Supports stand outside the swing lane; the broad overhead frame is a target.
-	for side in [-1, 1]:
-		box(origin + Vector3(side * 16, 9, 0), Vector3(3, 50, 3), teal, "fixture")
-	box(origin + Vector3(0, 32, 0), Vector3(35, 4, 4), yellow, "fixture")
+	var style := "Rainflower"
 	if kind == "bucket":
-		var bucket := CylinderMesh.new()
-		bucket.top_radius = 6
-		bucket.bottom_radius = 4
-		bucket.height = 8
-		bucket.radial_segments = 12
-		part(self, origin + Vector3(0, 24, 0), bucket, yellow)
-		turned(self, origin + Vector3.UP * 28, [[5.8,-0.6],[6.4,-0.6],[6.4,0.6],[5.8,0.6]], Vector2.ONE, coral, 12)
-		for side in [-1, 1]:
-			box(origin + Vector3(side * 6, 29, 0), Vector3(1.5, 5, 1.5), coral, "fixture")
-	else:
-		var ring := TorusMesh.new()
-		ring.inner_radius = 4
-		ring.outer_radius = 8
-		ring.rings = 16
-		ring.ring_segments = 8
-		part(self, origin + Vector3(0, 24, 0), ring, ivory)
-		for i in 4:
-			var angle := i * PI / 2
-			var strap := origin + Vector3(6*cos(angle),24,6*sin(angle))
-			var band := box(strap,Vector3(4.1,3.6,1.4),coral)
-			band.rotation.y = -angle
-			band.set_meta("solid_fixture",true)
-		for side in [-1, 1]:
-			conduit(origin + Vector3(side * 5, 25, 0), origin + Vector3(0, 32, 0), 0.8, coral, true)
+		style = "Coral Tipping Cup" if origin.x < 10 else ("Golden Tipping Cup" if origin.x < 160 else "Tidal Tipping Cup")
+	elif kind == "lifeguard": style = "Lifeguard Perch"
+	elif kind == "ring": style = "Rescue Float"
+	elif kind == "lane": style = "Lap Line"
+	elif origin.z < -335 or (origin.x > 210 and origin.z > -40): style = "Sunshade"
+	elif origin.z < -290: style = "Jellybell"
+	elif origin.z < -205: style = "Coralshade"
+	var attraction := AttractionArt.new().install(self,origin,style)
+	# The physical contact and the eligible plunger surface are the rendered
+	# mesh itself, not invisible boxes in front of an open bucket or ring.
+	landscape_body(attraction,attraction.mesh,"fixture")
 
 func landscape_face(surface: SurfaceTool, poly: PackedVector2Array, y: float, up := true):
 	var indices := Geometry2D.triangulate_polygon(poly)
@@ -214,9 +178,7 @@ func build_curved_basin(outline: PackedVector2Array):
 	var water_mesh := cap_mesh(outline, -15.0)
 	var water := park_art_surface(Vector3.ZERO, water_mesh, Color("#408889"))
 	water.name = "Curved pool surface"
-	var ripple := ShaderMaterial.new()
-	ripple.shader = preload("res://BathWater.gdshader")
-	water.material_override = ripple
+	water.material_override = preload("res://WaterLook.gd").surface("level2")
 	var water_contact := landscape_body(water, water_mesh, "water")
 	var bounds := water_mesh.get_aabb()
 	bounds.position.y -= 2.0
@@ -231,20 +193,22 @@ func build_curved_basin(outline: PackedVector2Array):
 	landscape_body(self, dry_bank, "break_floor")
 
 func build_curved_island(outline: PackedVector2Array, stone: Color, label_text: String):
-	var solid := wall_mesh(outline, -16.0, 30.0)
-	var wall := park_art_surface(Vector3.ZERO, wall_mesh(outline, -16.0, 30.0, false), stone)
+	var height := Shore.ISLAND_Y
+	var solid := wall_mesh(outline, -16.0, height)
+	var wall := park_art_surface(Vector3.ZERO, wall_mesh(outline, -16.0, height, false), stone)
 	wall.name = label_text
 	landscape_body(wall, solid, "fixture")
-	var deck := park_art_surface(Vector3.ZERO, cap_mesh(outline, 30.0), Color("#a99677"))
+	var deck := park_art_surface(Vector3.ZERO, cap_mesh(outline, height), Color("#ceb68e"))
 	deck.name = "Island walking terrace"
-	# Slim recessed courses along the curved wall break up the vertical face.
+	# A pale waterline and a coping stone, sharing the same actual wall.
 	var center := Vector2.ZERO
-	for p in outline: center += p
+	for point in outline: center += point
 	center /= float(outline.size())
 	var emboss := PackedVector2Array()
-	for p in outline: emboss.append(Shore.loop_point(p, center, 0.12))
-	for band in [[-5.8,-4.65,Color("#998972")],[10.9,11.4,Color("#877b65")],[27.6,28.24,Color("#637b70")]]:
-		park_art_surface(Vector3.ZERO, wall_mesh(emboss, band[0], band[1], false), band[2])
+	for point in outline: emboss.append(Shore.loop_point(point,center,0.075))
+	park_art_surface(Vector3.ZERO,wall_mesh(emboss,-14.85,-13.98,false),Color("#7baa9b"))
+	park_art_surface(Vector3.ZERO,wall_mesh(emboss,height-0.49,height-0.08,false),Color("#e9dabe"))
+
 
 # Shared park materials keep the original gold catch fixtures brighter than the scenery.
 const FLUME_SIDES := 24
@@ -314,6 +278,25 @@ func park_round_prism(pos: Vector3, size: Vector3, radius: float, colour: Color)
 
 const Rounded := preload("res://RoundedCourseMesh.gd")
 
+func balcony_ring(size:Vector3,radius:float)->ArrayMesh:
+	# The stair physically rises inside an open well; neither paint nor
+	# collision should place a solid plate across each flight.
+	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var loop:=Rounded.rounded_rect(Vector2(size.x,size.z),radius)
+	var up:=Vector3.UP*size.y*0.5
+	for i in loop.size():
+		var a:=Vector3(loop[i].x,0,loop[i].y)
+		var q:=loop[(i+1)%loop.size()]
+		var b:=Vector3(q.x,0,q.y)
+		var u:=a.normalized()*12.05;var v:=b.normalized()*12.05
+		for quad in [[a+up,b+up,v+up,u+up,Vector3.UP],[a-up,b-up,v-up,u-up,Vector3.DOWN],
+			[a-up,b-up,b+up,a+up,(a+b).normalized()],[u-up,v-up,v+up,u+up,-(u+v).normalized()]]:
+			var point_a:Vector3=quad[0];var point_b:Vector3=quad[1];var point_c:Vector3=quad[2]
+			var front:bool=-(point_b-point_a).cross(point_c-point_a).dot(quad[4])>0
+			for j in ([0,1,2,0,2,3] if front else [0,2,1,0,3,2]):
+				st.set_normal(quad[4]);st.add_vertex(quad[j])
+	return st.commit()
+
 func build_slide_tower():
 	var center := Vector3(120, 0, -110)
 	for x in [-19.0, 19.0]:
@@ -327,17 +310,41 @@ func build_slide_tower():
 		var fascia := SLIDE_ROSE.darkened(0.12) if height == 69.0 else DECK_TEAL
 		# Deep curves read as balconies from the water, not softened cubes.
 		# Retain broad shoulders where the flumes touch the two sides.
-		var deck := Rounded.place(self, pos, Rounded.prism(Vector3(44, 2, 44), 10.5),
+		var deck := Rounded.place(self, pos, balcony_ring(Vector3(44, 2, 44), 10.5),
 			park_matte(fascia), "Slide tower curved deck")
 		landscape_body(deck, deck.mesh, "fixture")
 		# Outer caps sit above the fascia instead of sharing its faces.
 		for y in [-1.054, 1.054]:
-			Rounded.place(self, pos + Vector3.UP * y, Rounded.prism(Vector3(44.06, 0.15, 44.06), 10.52),
+			var cap:=Rounded.place(self, pos + Vector3.UP * y, balcony_ring(Vector3(44.06, 0.15, 44.06), 10.52),
 				park_matte(DECK_PORCELAIN), "Porcelain coping")
+			landscape_body(cap,cap.mesh,"fixture")
+	build_tower_stair(center)
 	build_slide(center + Vector3(-22, 70, -10), Vector3(-18, 29, -200), SLIDE_ROSE)
 	build_slide(center + Vector3(-22, 66, 10), Vector3(-22, 29, -55), SLIDE_APRICOT)
 	build_slide(center + Vector3(22, 70, -10), Vector3(260, 29, -200), SLIDE_TEAL)
 	build_slide(center + Vector3(22, 66, 10), Vector3(262, 29, -55), SLIDE_BLUE)
+
+func build_tower_stair(center:Vector3):
+	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var steps:=111
+	var lo:=Shore.ISLAND_Y+0.03;var hi:=70.02
+	for i in steps:
+		var p:=float(i)/steps;var q:=float(i+1)/steps
+		var a:=(p*2.5-0.2)*TAU;var b:=(q*2.5-0.2)*TAU
+		var axis:=Vector3(cos(a),0,sin(a));var bx:=Vector3(cos(b),0,sin(b))
+		var ya:=lerpf(lo,hi,p);var yb:=lerpf(lo,hi,q)
+		var A:=axis*7.2+Vector3.UP*yb;var B:=bx*7.2+Vector3.UP*yb
+		var C:=bx*12.4+Vector3.UP*yb;var D:=axis*12.4+Vector3.UP*yb
+		var drop:=Vector3.DOWN*(yb-ya+0.30)
+		for spec in [[A,B,C,Vector3.UP],[A,C,D,Vector3.UP],[A,D,D+drop,-axis.cross(Vector3.UP)],[A,D+drop,A+drop,-axis.cross(Vector3.UP)],
+			[D,C,C+drop,axis],[D,C+drop,D+drop,axis]]:
+			for j in 3:
+				st.set_normal(spec[3]);st.add_vertex(spec[j])
+	var mesh:=st.commit()
+	var model:=park_art_surface(center,mesh,Color("#e9d3ae"));model.name="Helical tower stair"
+	var mat:=park_matte(Color("#e9d3ae")).duplicate() as StandardMaterial3D
+	mat.cull_mode=BaseMaterial3D.CULL_DISABLED;model.material_override=mat
+	landscape_body(model,mesh,"fixture")
 
 # Art-only parts must not generate a new aim surface in the shared room builder.
 func park_trim_box(center: Vector3, size: Vector3, colour: Color) -> MeshInstance3D:
@@ -441,6 +448,19 @@ func build_slide(start: Vector3, end: Vector3, colour: Color):
 			park_round_prism(point - Vector3.UP * 4.55, Vector3(3.05, 0.55, 2.85), 0.34, SUPPORT_FOOT)
 			park_round_prism(Vector3(point.x, -14.6, point.z), Vector3(3.6, 0.75, 3.6), 0.55, SUPPORT_FOOT)
 		points.append(point)
+	# These four enclosed flumes used to end as blind flat plugs 44 m
+	# above the pool. Carry their plumbing down into the water outside
+	# the optional open chute. There is now no fake mid-air slide mouth.
+	var out := Vector3.RIGHT if end.x > 120 else Vector3.LEFT
+	var tangent := points[-2].direction_to(points[-1])
+	var elbow_base:=end+tangent*5.0
+	for extra:Vector3 in [elbow_base, elbow_base+out*13.0+Vector3.DOWN*2.0,
+		elbow_base+out*19.1+Vector3.DOWN*8.5, elbow_base+out*23.0+Vector3.DOWN*19,
+		elbow_base+out*24.6+Vector3.DOWN*33, elbow_base+out*25.4+Vector3.DOWN*47]:
+		conduit(points[-1],extra,4.4,colour,true)
+		var joint:=get_child(get_child_count()-1) as MeshInstance3D
+		joint.hide()
+		points.append(extra)
 	var visual_centers := park_flume_centers(points)
 	park_flume_ribbon(visual_centers, 4.28, colour)
 	for i in [4, 8, 12]:

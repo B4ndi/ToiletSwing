@@ -196,14 +196,36 @@ func make_wheelhouse():
 func make_lifeboats():
 	# Raised orange tenders are prominent from the ride's port camera.
 	for side: float in [-1.0,1.0]:
-		var x := 35.3 + side*20.7
+		var row := 35.3 + side*20.7
 		for z in [-58.0,-83.0,-108.0,-133.0,-158.0,-183.0,-208.0,-233.0]:
+			# Recess the last port tender in its own berth. The existing
+			# sheltered glide physically crossed its former outboard belly.
+			var x := row + (4.4 if side < 0.0 and z < -230.0 else 0.0)
 			var oval := SphereMesh.new()
 			oval.radial_segments = 18
 			oval.rings = 9
 			var raft := Form.place(ship,Vector3(x,6.6,z),oval,paint(RESCUE),"Enclosed lifeboat")
 			raft.scale = Vector3(7.5,4.8,17.2)
-			body("Lifeboat cabin",Vector3(x,8.43,z),Vector3(5.0,1.35,10.7),2.18,RESCUE.lightened(0.22))
+			# The real tender shell is a rider contact, not a plunger target.
+			# Bake the oval scale into the hull vertices so the static body's
+			# transform is not nonuniform and follows the sculpted face.
+			var shell := StaticBody3D.new()
+			shell.name = "SolidTenderHull"
+			ship.add_child(shell,true)
+			shell.position = raft.position
+			shell.collision_layer = SHIP_CONTACT_LAYER
+			shell.collision_mask = 0
+			shell.add_to_group("break_floor")
+			var hull_shape := ConcavePolygonShape3D.new()
+			var triangles := raft.mesh.get_faces()
+			for t in triangles.size(): triangles[t] *= raft.scale
+			hull_shape.set_faces(triangles)
+			hull_shape.backface_collision = true
+			var sculpted := CollisionShape3D.new()
+			sculpted.shape = hull_shape
+			shell.add_child(sculpted)
+			var cabin := body("Lifeboat cabin",Vector3(x,8.43,z),Vector3(5.0,1.35,10.7),2.18,RESCUE.lightened(0.22))
+			contact(cabin)
 			for dz in [-3.0,0.0,3.0]:
 				panel(Vector3(x+side*2.54,8.44,z+dz),Vector3(0.21,0.59,1.45),INK)
 			for dz in [-5.8,5.8]:

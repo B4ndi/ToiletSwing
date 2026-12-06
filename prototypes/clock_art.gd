@@ -1,4 +1,5 @@
 extends RefCounted
+const ScenicBatch := preload("res://prototypes/CourseScenicBatch.gd")
 ## Clocktower setting. Catch motion and collision are owned by the course.
 const BRICK := Color("#835f5a")
 const BASE := Color("#4c4653")
@@ -37,6 +38,7 @@ static func decorate(game: Node3D, spec: Dictionary) -> void:
 	_end_clock(game, art, goal, ground, 40.0)
 	_finish_side(game, art, goal, ground)
 	_surrounding_town(game, art, drum, ground)
+	_distant_rooftops(art, ground)
 	_batched_stone(art)
 	if spec.has("bell_pull") and spec.has("bell_hatch"):
 		_interactive_bell(game, spec)
@@ -529,3 +531,39 @@ static func _interactive_bell(game: Node3D, spec: Dictionary) -> void:
 	rig.add_child(hatch_sign)
 	if game.has_signal("bell_struck"):
 		game.connect("bell_struck", Callable(rig, "struck"))
+
+static func _distant_rooftops(art: Node3D, ground: float) -> void:
+	# A distant arc closes the cut edge of town terrain. Its staggered roof
+	# ridges are one draw and much lower contrast than the playable belfry.
+	var b := ScenicBatch.new()
+	var c := Vector3(23,ground,-134)
+	var n := 68
+	var bank := Color("#867575")
+	for i in n:
+		var angle := TAU*float(i)/n
+		var next := TAU*float(i+1)/n
+		var theta := (angle+next)*.5
+		var a := c+Vector3(cos(angle)*195,0,sin(angle)*200)
+		var d := c+Vector3(cos(next)*195,0,sin(next)*200)
+		var outward := Vector3(cos(theta),0,sin(theta))
+		var dr := outward*12.0
+		var rise := 14.0+.9*float((i*7)%13)+3.0*sin(theta*4.0)
+		var y := Vector3.UP*rise
+		var tint: Color = [Color("#ad8b7f"),Color("#a0827d"),Color("#a98b86"),Color("#b09687")][i%4]
+		var gutter := (a+d)*.5+y
+		var ridge := gutter+Vector3.UP*(3.8+float(i%4)*1.6)
+		var roof: Color = [Color("#7e727c"),Color("#8e777b"),Color("#988082")][i%3]
+		b.quad(a-Vector3.UP*19,d-Vector3.UP*19,d+Vector3.UP*.7,a+Vector3.UP*.7,bank)
+		b.quad(a,d,d+y,a+y,tint)
+		b.tri(a+y,ridge,d+y,tint.darkened(.04))
+		b.quad(a+y,a+y+dr,ridge+dr,ridge,roof.darkened(.08))
+		b.quad(ridge,ridge+dr,d+y+dr,d+y,roof)
+		if i%3==0:
+			var chimney := d.lerp(a,.73)+y+dr*.6+Vector3.UP*3.5
+			b.box(chimney,Vector3(1.65,6.4,1.8),roof.darkened(.12))
+		for slit: float in [.26,.64]:
+			var center := a.lerp(d,slit)+Vector3.UP*(rise*.57)-outward*.08
+			var half := (d-a).normalized()*.69
+			b.quad(center-half-Vector3.UP*1.42,center+half-Vector3.UP*1.42,
+				center+half+Vector3.UP*1.42,center-half+Vector3.UP*1.42,tint.darkened(.21))
+	b.finish(art,"Distant occupied roofline and retaining bank")
