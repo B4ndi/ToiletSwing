@@ -4,6 +4,7 @@ extends RefCounted
 const ORIGINAL_COURSE_COUNT := 5
 const NEXT_TEN_START := 10
 const NEXT_FIVE_START := 20
+const NEW_COURSES_START := 25
 const COURSES := [
 	{"key": "level1", "title": "Giant Public Bathroom", "scene": "res://GiantBathroom.tscn"},
 	{"key": "level2", "title": "Water Park", "scene": "res://WaterPark.tscn"},
@@ -30,6 +31,11 @@ const COURSES := [
 	{"key": "pottery", "title": "Pottery Studio", "scene": "res://expansion/Pottery.tscn", "hook": "Thread the glaze bowl", "accent": Color("#efc8aa")},
 	{"key": "garden", "title": "Garden Centre", "scene": "res://expansion/Garden.tscn", "hook": "Drop through the skylight", "accent": Color("#bfe2b1")},
 	{"key": "record_shop", "title": "Giant Record Shop", "scene": "res://expansion/RecordShop.tscn", "hook": "Hold the arc across the vinyl aisle", "accent": Color("#d9b4d5")},
+	{"key": "mail_train", "title": "Mountain Mail Train", "scene": "res://expansion/MailTrain.tscn", "hook": "Catch the mail train at the viaduct", "accent": Color("#e6b08a")},
+	{"key": "backstage", "title": "Backstage Theatre", "scene": "res://expansion/Backstage.tscn", "hook": "Slip through the scenery change", "accent": Color("#e5a4b1")},
+	{"key": "rainy_rooftops", "title": "Rainy Rooftops", "scene": "res://expansion/RainyRooftops.tscn", "hook": "Bounce off the striped awning", "accent": Color("#a9c8ea")},
+	{"key": "sushi_bar", "title": "Giant Sushi Bar", "scene": "res://expansion/SushiBar.tscn", "hook": "Time the chopsticks over the counter", "accent": Color("#f3b79f")},
+	{"key": "radio_array", "title": "Mountain Radio Array", "scene": "res://expansion/RadioArray.tscn", "hook": "Swing across the turning dish", "accent": Color("#bbd3b1")},
 ]
 
 

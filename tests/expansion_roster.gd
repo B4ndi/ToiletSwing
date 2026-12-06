@@ -49,7 +49,11 @@ func run():
 	if failures > 0:
 		quit(1)
 		return
-	require(Progression.COURSES.size() == 25 and Progression.NEXT_TEN_START == 10 and Progression.NEXT_FIVE_START == 20,"Expected twenty existing and five additional courses")
+	require(Progression.COURSES.size() == 30 and Progression.NEXT_TEN_START == 10 and Progression.NEXT_FIVE_START == 20 and Progression.NEW_COURSES_START == 25,"Expected twenty-five existing and five additional courses")
+	var new_keys: Array[String] = []
+	for entry: Dictionary in Progression.COURSES.slice(Progression.NEW_COURSES_START):
+		new_keys.append(entry.key)
+	require(new_keys == ["mail_train", "backstage", "rainy_rooftops", "sushi_bar", "radio_array"], "Unexpected course order or save keys for courses 26–30")
 	var boot := ConfigFile.new()
 	boot.set_value("orbit","best_ms",29970)
 	boot.set_value("player","coins",750)

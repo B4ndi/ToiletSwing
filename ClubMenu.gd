@@ -336,6 +336,10 @@ func show_page(tab: String, reveal_saved_spin := false):
 					aligned_label(column, "NEW COURSES · PROTOTYPES", 15, SwingTheme.MUTED, true)
 				elif index == CourseProgression.NEXT_TEN_START:
 					aligned_label(column, "NEXT TEN · PLAYTEST", 15, SwingTheme.MUTED, true)
+				elif index == CourseProgression.NEXT_FIVE_START:
+					aligned_label(column, "WORKSHOP COURSES", 15, SwingTheme.MUTED, true)
+				elif index == CourseProgression.NEW_COURSES_START:
+					aligned_label(column, "NEWEST COURSES", 15, SwingTheme.MUTED, true)
 				var course: Dictionary = CourseProgression.COURSES[index]
 				var description: Dictionary = COURSE_DETAILS[index - 1] if index - 1 < COURSE_DETAILS.size() else course
 				course_row(index, course, description.get("hook", "Swing for the roll."), description.get("accent", Color("#b8d8d5")))
