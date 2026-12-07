@@ -23,6 +23,7 @@ const GREY := Color("#949a9c")
 const CAREER := "user://career.cfg"
 const CourseProgression := preload("res://CourseProgression.gd")
 const SwingTheme := preload("res://SwingTheme.gd")
+const PhoneSafeArea := preload("res://PhoneSafeArea.gd")
 const RiderCosmetics := preload("res://RiderCosmetics.gd")
 const ToiletCosmetics := preload("res://ToiletCosmetics.gd")
 const CosmeticTrail := preload("res://CosmeticTrail.gd")
@@ -89,6 +90,7 @@ var learned := 0
 var lesson := ""
 var restart_button := Button.new()
 var instruction := Label.new()
+var phone_hud_top := 0.0
 
 func _ready():
 	var career := ConfigFile.new()
@@ -709,9 +711,24 @@ func build_ui():
 	instruction.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	instruction.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	instruction.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	get_viewport().size_changed.connect(_refresh_phone_hud_insets)
+	_refresh_phone_hud_insets()
 	SwingTheme.label(instruction, "accent")
 	instruction.add_theme_constant_override("outline_size",5)
 	instruction.add_theme_font_size_override("font_size",22)
+
+func _refresh_phone_hud_insets() -> void:
+	var safe := PhoneSafeArea.vertical(get_viewport())
+	# Existing geometry is preserved on a screen without cutouts.
+	phone_hud_top = maxf(0.0, safe.x + 10.0 - 28.0)
+	var chip_top := maxf(0.0, safe.x + 10.0 - 36.0)
+	race_bar.offset_top = 36.0 + chip_top
+	restart_button.offset_top = 36.0 + chip_top
+	restart_button.offset_bottom = 88.0 + chip_top
+	instruction.offset_top = 112.0 + chip_top
+	var foot := maxf(0.0, safe.y + 8.0 - 28.0)
+	home_button.offset_top = -80.0 - foot
+	home_button.offset_bottom = -28.0 - foot
 
 func ready_to_swing():
 	menu.hide()
@@ -828,7 +845,7 @@ func _physics_process(dt: float):
 	home_button.visible = mode in ["ready","play"]
 	race_bar.visible = mode == "play"
 	hud.visible = mode != "play" or (lesson == "" and (aim_message_time > 0 or trick_remaining > 0 or trick_feedback > 0 or waiting_for_first_shot))
-	hud.position = Vector2(18, 103) if mode == "play" else Vector2(26, 28)
+	hud.position = (Vector2(18, 103) if mode == "play" else Vector2(26, 28)) + Vector2(0.0, phone_hud_top)
 	restart_button.visible=mode=="play"
 	if mode=="play" and learned==1 and attached and shot_time>=flight: lesson=DRAG
 	instruction.text=lesson
