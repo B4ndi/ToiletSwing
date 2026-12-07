@@ -39,6 +39,11 @@ const ART := {
 	"movie_backlot":"M3 10h18v11H3zm0 0L2 6l18-4 1 4zm3-5 3 3m3-4 3 2m3-3 2 2M9 13l6 3-6 3z",
 	"kite_beach":"M12 2l8 8-8 7-8-7zm0 0v15m-8-7h16m-8 7c0 2-4 1-4 3s5 0 5 2M6 19l2 1-2 2",
 	"after_hours_library":"M3 5c4-1 7 0 9 2 2-2 5-3 9-2v13c-4-1-7 0-9 2-2-2-5-3-9-2zm9 2v13M6 9l3 1m-3 3 3 1m6-4 3-1m-3 5 3-1",
+	"sewing_studio":"M5 5h13l-2 3v10H7V8zm1 3h11M7 16h9m1-10 4 2-3 8m1 3-3 2H5",
+	"salt_flats":"m2 18 5-11 4 5 3-3 4 6 4 3m-20 3h20M7 7l1 6 3 2m4-8 2-3 3 1",
+	"skate_bowl":"M2 8c4 0 5 2 7 6 2 3 4 3 6 0 2-4 3-6 7-6M2 9v11h20V9M8 11h7m-7 1h.01m6 0h.01",
+	"phone_repair":"M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm2 5 2 3 2-1-1 5 4-4m-5 7h4",
+	"lantern_canal_market":"M9 3h6l3 5v6l-3 4H9l-3-4V8zm-3 5h12M6 14h12m-6-6v6M2 21c3-2 4 2 8 0s5 2 8 0 3 0 4 0",
 }
 static var _cache := {}
 var key := "level1"

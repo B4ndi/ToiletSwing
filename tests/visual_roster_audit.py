@@ -25,6 +25,9 @@ REPLAYS={
  "bakery":("bakery_routes",[]),"fossil_dig":("fossil_dig_routes",[]),
  "movie_backlot":("movie_backlot_routes",[]),"kite_beach":("kite_beach_routes",[]),
  "after_hours_library":("after_hours_library_routes",[]),
+ "sewing_studio":("sewing_studio_routes",[]),"salt_flats":("salt_flats_routes",[]),
+ "skate_bowl":("skate_bowl_routes",[]),"phone_repair":("phone_repair_routes",[]),
+ "lantern_canal_market":("lantern_canal_market_routes",[]),
 }
 HOOK='''
 var audit_index := 0

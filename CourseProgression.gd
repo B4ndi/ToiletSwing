@@ -6,6 +6,7 @@ const NEXT_TEN_START := 10
 const NEXT_FIVE_START := 20
 const NEW_COURSES_START := 25
 const BATCH_35_START := 30
+const BATCH_40_START := 35
 const COURSES := [
 	{"key": "level1", "title": "Giant Public Bathroom", "scene": "res://GiantBathroom.tscn"},
 	{"key": "level2", "title": "Water Park", "scene": "res://WaterPark.tscn"},
@@ -42,6 +43,11 @@ const COURSES := [
 	{"key": "movie_backlot", "title": "Movie Backlot", "scene": "res://expansion/MovieBacklot.tscn", "hook": "Crash through the stunt door", "accent": Color("#c6a9ea")},
 	{"key": "kite_beach", "title": "Kite Beach", "scene": "res://expansion/KiteBeach.tscn", "hook": "Cut the headland when the kites part", "accent": Color("#8dd9d7")},
 	{"key": "after_hours_library", "title": "After-Hours Library", "scene": "res://expansion/AfterHoursLibrary.tscn", "hook": "Open the hidden book return", "accent": Color("#e7abbd")},
+	{"key": "sewing_studio", "title": "Giant Sewing Studio", "scene": "res://expansion/SewingStudio.tscn", "hook": "Pull the treadle to part the fabric", "accent": Color("#ecadc1")},
+	{"key": "salt_flats", "title": "Salt Flats Mirage", "scene": "res://expansion/SaltFlats.tscn", "hook": "Glide across the salt pans", "accent": Color("#b6dad7")},
+	{"key": "skate_bowl", "title": "Indoor Skate Bowl", "scene": "res://expansion/SkateBowl.tscn", "hook": "Bank off the painted bowl lip", "accent": Color("#efb982")},
+	{"key": "phone_repair", "title": "Giant Phone Repair", "scene": "res://expansion/PhoneRepair.tscn", "hook": "Flip open the screen", "accent": Color("#beb9ea")},
+	{"key": "lantern_canal_market", "title": "Lantern Canal Market", "scene": "res://expansion/LanternCanalMarket.tscn", "hook": "Turn the bridge to cut the canal", "accent": Color("#e4bc78")},
 ]
 
 

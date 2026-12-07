@@ -49,17 +49,22 @@ func run():
 	if failures > 0:
 		quit(1)
 		return
-	require(Progression.COURSES.size() == 35 and Progression.NEXT_TEN_START == 10 and Progression.NEXT_FIVE_START == 20 and Progression.NEW_COURSES_START == 25 and Progression.BATCH_35_START == 30,"Expected twenty-five existing and two sets of five additional courses")
+	require(Progression.COURSES.size() == 40 and Progression.NEXT_TEN_START == 10 and Progression.NEXT_FIVE_START == 20 and Progression.NEW_COURSES_START == 25 and Progression.BATCH_35_START == 30 and Progression.BATCH_40_START == 35,"Expected 35 existing and five additional courses")
 	var new_keys: Array[String] = []
 	for entry: Dictionary in Progression.COURSES.slice(Progression.NEW_COURSES_START, Progression.BATCH_35_START):
 		new_keys.append(entry.key)
 	require(new_keys == ["mail_train", "backstage", "rainy_rooftops", "sushi_bar", "radio_array"], "Unexpected course order or save keys for courses 26–30")
 	# The save keys are part of the upgrade contract, not display names.
 	var batch_35_keys: Array[String] = []
-	for entry: Dictionary in Progression.COURSES.slice(Progression.BATCH_35_START):
+	for entry: Dictionary in Progression.COURSES.slice(Progression.BATCH_35_START,Progression.BATCH_40_START):
 		batch_35_keys.append(entry.key)
 	require(batch_35_keys == ["bakery", "fossil_dig", "movie_backlot", "kite_beach", "after_hours_library"],
 		"Unexpected course order or save keys for courses 31–35")
+	var batch_40_keys: Array[String] = []
+	for entry: Dictionary in Progression.COURSES.slice(Progression.BATCH_40_START):
+		batch_40_keys.append(entry.key)
+	require(batch_40_keys == ["sewing_studio", "salt_flats", "skate_bowl", "phone_repair", "lantern_canal_market"],
+		"Unexpected course order or save keys for courses 36–40")
 	var boot := ConfigFile.new()
 	boot.set_value("orbit","best_ms",29970)
 	boot.set_value("player","coins",750)

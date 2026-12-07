@@ -18,11 +18,11 @@ const CUT := [
 	["DoughHook",Vector3(23,26,-147),"hook"],
 	["BowlScraper",Vector3(50,28,-157),"scraper"]]
 const HOME := [
-	["OvenPeel",Vector3(78,32.5,-176),"peel"],
+	["OvenPeel",Vector3(78,38,-176),"peel"],
 	["OvenDial",Vector3(105,31,-171),"dial"],
 	["SteamHoodHandle",Vector3(106,31.2,-138),"handle"],
 	["PastryBrush",Vector3(103,32,-122),"brush"],
-	["GlazeWhisk",Vector3(93,29,-109),"whisk"],
+	["GlazeWhisk",Vector3(93,35,-109),"whisk"],
 	["CoolingBasket",Vector3(91,28,-93),"basket"],
 	["GlazeComb",Vector3(100,29,-80),"scraper"],
 	["SugarSieve",Vector3(119,33,-79),"sieve"],
