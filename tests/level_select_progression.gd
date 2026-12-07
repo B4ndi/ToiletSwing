@@ -65,6 +65,7 @@ func run():
 	tap(first)
 	if not check(game.mode == "pullback", "First level failed a portrait touch"): return
 	var earned := 0
+	var daily_expected := maxi(0, int(preload("res://DailyRoll.gd").quote(null,preload("res://DailyRoll.gd").today()).coins))
 	for index in Progression.campaign().size():
 		var course: Dictionary = Progression.campaign()[index]
 		if not check(game.level_key() == course.key, "Wrong course scene"): return
@@ -76,7 +77,8 @@ func run():
 		for n in range(155): await physics_frame
 		if not check(game.menu.page == "Victory" and game.reward_saved and game.first_bonus,
 			"Real victory reward did not persist: " + String(course.title)): return
-		earned += game.PAYOUT[game.stars_for_time(24000)]
+		earned += game.PAYOUT[game.stars_for_time(24000)] + (daily_expected if index == 0 else 0)
+		if not check(game.daily_earned_this_run == (daily_expected if index == 0 else 0), "Daily reward must not repeat on the campaign chain"): return
 		var save := ConfigFile.new()
 		if not check(save.load(CAREER) == OK and save.get_value(course.key, "best_ms", 0) == 24000 and
 			save.get_value("player", "pearls", 0) == index + 1 and save.get_value("player", "coins", 0) == earned,

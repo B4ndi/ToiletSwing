@@ -27,18 +27,18 @@ func run():
 	g.collect_roll()
 	g.collect_roll()
 	g.end_run(true,"")
-	ok = ok and g.menu.page == "Victory" and g.pearls == 1 and g.wallet == 225
+	ok = ok and g.menu.page == "Victory" and g.pearls == 1 and g.wallet == 245
 	g.choose_colour("Pearl")
 	g.restart()
 	g.race_seconds = 30
 	g.collect_roll()
-	ok = ok and g.pearls == 1 and g.wallet == 300 and not g.first_bonus and not "Pearl" in g.owned_colours
+	ok = ok and g.pearls == 1 and g.wallet == 320 and not g.first_bonus and not "Pearl" in g.owned_colours
 	var receipt := {"productId":"com.b4ndi.toiletswing.coins250","transactionId":"test","purchaseState":"purchased"}
 	g.deliver_purchase(receipt)
 	reload_current_scene()
 	await scene_changed
 	g=current_scene
 	g.deliver_purchase(receipt)
-	ok = ok and g.wallet == 550 and g.equipped == "Original" and g.best_ms == 24000
+	ok = ok and g.wallet == 570 and g.equipped == "Original" and g.best_ms == 24000
 	print("Level selection, locked skin guards, first clear, receipt dedupe and reload: ",ok)
 	quit(0 if ok else 1)

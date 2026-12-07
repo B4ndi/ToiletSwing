@@ -31,6 +31,8 @@ const ToiletEdition := preload("res://ToiletEdition.gd")
 const CosmeticTrail := preload("res://CosmeticTrail.gd")
 const PearlRewards := preload("res://PearlRewards.gd")
 const PearlFinish := preload("res://PearlFinish.gd")
+const DailyRoll := preload("res://DailyRoll.gd")
+const MAX_BANK := 9223372036854775807
 const ChestWallet := preload("res://ChestWallet.gd")
 const SkinCatalog := preload("res://SkinCatalog.gd")
 const RiderEdition := preload("res://RiderEdition.gd")
@@ -85,6 +87,9 @@ var skin_save_in_progress := false
 var pearl_equipped: Array[String] = []
 var pearl_notice := ""
 var pearl_finish_effect: Node3D
+var daily_ledger: Dictionary = DailyRoll.sanitize(null)
+var daily_earned_this_run := 0
+var course_coins_this_run := 0
 var earned_stars := 0
 var reward_saved := false
 var race_bar := PanelContainer.new()
@@ -111,6 +116,7 @@ func _ready():
 		read_course_record(career)
 		pearls = CourseProgression.recovered_pearls(career, cleared_courses.size())
 		pearl_equipped = PearlRewards.sanitize_enabled(career.get_value("pearl_cabinet", "enabled", []))
+		daily_ledger = DailyRoll.sanitize(career.get_value("daily_roll","ledger",{}))
 		var saved_riders: Variant = career.get_value("player", "colours", owned_colours)
 		var saved_toilets: Variant = career.get_value("player", "toilet_skins", owned_toilet_skins)
 		if saved_riders is Array: owned_colours = saved_riders
@@ -175,6 +181,9 @@ func _ready():
 		# Finish outstanding receipts from earlier builds; no new purchases are offered.
 		shop_native.connect("purchase_updated", deliver_purchase)
 		shop_native.call("initConnection")
+
+func daily_reward_quote() -> Dictionary:
+	return DailyRoll.quote(daily_ledger, DailyRoll.today())
 
 func pearl_reward_unlocked(id: String) -> bool:
 	return PearlRewards.unlocked(id, pearls, cleared_courses)
@@ -413,6 +422,8 @@ func _commit_locker_and_career(data: ConfigFile) -> bool:
 	data.set_value("locker","last_skin",skin_last_spin.get("id",""))
 	if not pearl_equipped.is_empty() or data.has_section("pearl_cabinet"):
 		data.set_value("pearl_cabinet", "enabled", pearl_equipped)
+	if int(daily_ledger.last_day) >= 0 or data.has_section("daily_roll"):
+		data.set_value("daily_roll","ledger",daily_ledger)
 	for obsolete: String in ["state","focus","last_open"]:
 		if data.has_section_key("locker", obsolete):
 			data.erase_section_key("locker", obsolete)
@@ -763,6 +774,8 @@ func reset():
 	first_bonus = false
 	attempt_progress = 0.0
 	race_seconds = 0.0
+	daily_earned_this_run = 0
+	course_coins_this_run = 0
 	earned_stars = 0
 	reward_saved = false
 
@@ -780,8 +793,20 @@ func collect_roll():
 	first_bonus = not cleared_courses.has(level_key())
 	if first_bonus: pearls += 1
 	best_ms = ms if best_ms == 0 else mini(best_ms, ms)
-	wallet += PAYOUT[earned_stars]
-	skin_earned_coins += PAYOUT[earned_stars]
+	# The day stamp and both wallets use the same atomic career save. Don't
+	# claim a day if a damaged/saturated wallet cannot take the full bonus.
+	var old_ledger := daily_ledger
+	var capacity := mini(MAX_BANK - wallet, MAX_BANK - skin_earned_coins)
+	course_coins_this_run = mini(PAYOUT[earned_stars], capacity)
+	daily_earned_this_run = 0
+	if course_is_unlocked(level_key()):
+		var daily := daily_reward_quote()
+		if daily.eligible and int(daily.coins) <= capacity - course_coins_this_run:
+			daily_ledger = daily.state
+			daily_earned_this_run = int(daily.coins)
+	var grant := course_coins_this_run + daily_earned_this_run
+	wallet += grant
+	skin_earned_coins += grant
 	reward_saved = save_career()
 	if reward_saved:
 		cleared_courses[level_key()] = true
@@ -789,8 +814,11 @@ func collect_roll():
 		if pearl_reward_enabled("royal_pearl"):
 			pearl_finish_effect = PearlFinish.play(self)
 	else:
-		wallet -= PAYOUT[earned_stars]
-		skin_earned_coins -= PAYOUT[earned_stars]
+		wallet -= grant
+		skin_earned_coins -= grant
+		daily_ledger = old_ledger
+		daily_earned_this_run = 0
+		course_coins_this_run = 0
 		best_ms = previous_best
 		if first_bonus: pearls -= 1
 		first_bonus = false

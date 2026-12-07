@@ -4,6 +4,7 @@ extends RefCounted
 const Kit := preload("res://SwingTheme.gd")
 const Roster := preload("res://CourseProgression.gd")
 const Trail := preload("res://PaperTrailMap.gd")
+const DailyRollCard := preload("res://DailyRollCard.gd")
 const PearlRewards := preload("res://PearlRewards.gd")
 const PAPER := Color("#f1e6d2")
 const CREAM := Color("#fff7e7")
@@ -313,6 +314,7 @@ static func play_ticket(menu, trail: Control, index: int, done: int, stop: Butto
 	browse.accessibility_name="Browse the map starting at level %d" % [index+1]
 	raised_button(browse,Color("#a2eade"),Color("#548c85"))
 	caption(menu,browse,"See map",icon("up"),17,Kit.INK)
+	DailyRollCard.build(menu,body)
 	return shell
 
 static func raised_button(b: Button, fill: Color, edge: Color, dark_text := true) -> void:

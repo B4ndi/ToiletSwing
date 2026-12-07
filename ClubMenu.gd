@@ -7,6 +7,7 @@ const AboutMenu := preload("res://AboutMenu.gd")
 const SkinCatalog := preload("res://SkinCatalog.gd")
 const COIN := preload("res://assets/menu/coin.png")
 const HomeMenu := preload("res://HomeMenu.gd")
+const DailyRollCard := preload("res://DailyRollCard.gd")
 const PhoneSafeArea := preload("res://PhoneSafeArea.gd")
 const CREAM := SwingTheme.INK
 const INK := SwingTheme.INK
@@ -311,7 +312,11 @@ func show_page(tab: String, reveal_saved_spin: Dictionary = {}):
 			label_on(c,"FINISH TIME",15,CREAM)
 			label_on(c,"%.2f s" % game.race_seconds,36,CREAM)
 			if game.reward_saved:
-				coin_row(c,"+%d" % game.PAYOUT[game.earned_stars],CREAM,26)
+				coin_row(c,"+%d" % game.course_coins_this_run,CREAM,26)
+				var daily_line := DailyRollCard.win_line(game.daily_earned_this_run)
+				if not daily_line.is_empty():
+					var note := label_on(c,daily_line,17,CREAM)
+					note.name = "DailyRollWinReward"
 				if game.first_bonus: label_on(c,"◆  +1 Pearl · First clear",18,CREAM)
 				label_on(c,"Personal best   %.2f s" % (game.best_ms/1000.0),16,CREAM)
 			else: label_on(c,"Reward could not be saved",16,CREAM)
