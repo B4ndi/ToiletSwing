@@ -117,7 +117,8 @@ static func details(slot: int) -> Dictionary:
 		return {"hint":item[0],"tone":Color(TOUR_SWATCHES[slot]),"summary":item[2]}
 	var item: Dictionary = Roster.COURSES[slot]
 	return {"hint":String(item.get("hook","Swing for the roll.")),
-		"tone":Color(TOUR_SWATCHES[slot]), "summary":String(item.get("hook","Swing for the roll.")) + "."}
+		"tone":Color(TOUR_SWATCHES[slot]) if slot < TOUR_SWATCHES.size() else item.get("accent", MINT),
+		"summary":String(item.get("hook","Swing for the roll")) + "."}
 
 static func landing_course(game) -> int:
 	# Offer the successor of the furthest genuine clear, including prior

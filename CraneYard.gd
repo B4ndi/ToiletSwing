@@ -17,6 +17,7 @@ const RAIL_START := Vector3(0.35, 11.10, -58.0)
 const RAIL_END := Vector3(0.35, 14.45, -69.20)
 const RAIL_WIDTH := 1.60
 const GRIND_CONTAINER_LAYER := 1 << 12
+const YARD_SCENERY_LAYER := 1 << 13
 const GRIND_GOLD := Color("#f0ca64")
 const SIGNAL_INK := Color("#29343b")
 const DISPATCH_BLUE := Color("#375e69")
@@ -35,7 +36,7 @@ func _ready():
 	# Keep the proven route solver, but replace its generic visual strip.
 	# The authored steel roof below is the actual landing geometry.
 	get_node("GrindLedge").hide()
-	player.collision_mask |= GRIND_CONTAINER_LAYER
+	player.collision_mask |= GRIND_CONTAINER_LAYER | YARD_SCENERY_LAYER
 
 
 func prepare_course_move(dt: float):
@@ -520,6 +521,16 @@ func mark_grind_lane():
 	var sign_y := RAIL_START.y - 1.1
 	var board := yard_trim(Vector3(sign_x, sign_y, front_z), Vector3(3.35, 1.55, 0.13), SIGNAL_INK)
 	board.add_to_group("yard_grind_cues")
+	var sign_body := StaticBody3D.new()
+	sign_body.collision_layer = YARD_SCENERY_LAYER
+	sign_body.collision_mask = 0
+	board.add_child(sign_body)
+	sign_body.add_to_group("break_floor")
+	var face := CollisionShape3D.new()
+	var sign_shape := BoxShape3D.new()
+	sign_shape.size = board.mesh.size
+	face.shape = sign_shape
+	sign_body.add_child(face)
 	yard_trim(Vector3(sign_x, sign_y + 0.63, front_z + 0.071), Vector3(3.17, 0.13, 0.016), GRIND_GOLD)
 	yard_trim(Vector3(sign_x, sign_y - 0.63, front_z + 0.071), Vector3(3.17, 0.10, 0.016), GRIND_GOLD)
 	var label := yard_sign_text(Vector3(sign_x, sign_y + 0.16, front_z + 0.081), "LAND HERE", 0.0095, GRIND_GOLD)
@@ -544,7 +555,15 @@ func build_finish():
 	roll.scale = Vector3.ONE * 3
 	box(Vector3(goal.x, -0.1, goal.z), Vector3(29, 0.2, 21), DISPATCH_BLUE, "finish_pad")
 	# Read a single contrasting bay and two tall painted badges after the
-	# top-out, without putting any new collision in the descent.
+	# top-out. Support the bay below its surface, outside the descent.
+	for dz: float in [-7.2, 7.2]:
+		var bearer := box(Vector3(goal.x,-0.60,goal.z+dz),Vector3(30.4,0.82,1.05),STEEL,"break_floor")
+		bearer.name = "Dispatch quay bearer"
+		bearer.get_child(0).collision_layer = YARD_SCENERY_LAYER
+		for dx: float in [-12.4,12.4]:
+			var pile := box(Vector3(goal.x+dx,(FLOOR_HEIGHT-1.0)/2.0,goal.z+dz), Vector3(1.14,-FLOOR_HEIGHT-1.0,1.18),CEMENT,"break_floor")
+			pile.name = "Dispatch quay pile"
+			pile.get_child(0).collision_layer = YARD_SCENERY_LAYER
 	for z in [-6.5, 7.2]:
 		yard_trim(Vector3(goal.x, 0.022, goal.z + z), Vector3(22.2, 0.045, 0.36), PALE_SIGN)
 	for side in [-1.0, 1.0]:

@@ -51,6 +51,15 @@ var powder_camera_override := false
 var powder_stock_camera := Transform3D.IDENTITY
 var powder_camera_sweep := PhysicsShapeQueryParameters3D.new()
 
+func build_room():
+	super.build_room()
+	# This is the open corner under a gondola step, not a solid cube.
+	# Keep the metal nose that supports the real front-facing rope catch.
+	preload("res://prototypes/OpenGripHardware.gd").build(get_node("RavineLift"),[
+		[Vector3(-6,-.8,-4.5),Vector3(4.55,.8,4.5)],
+		[Vector3(4.55,-.8,-4.5),Vector3(6,.8,2.38)],
+		[Vector3(4.55,.12,2.38),Vector3(6,.8,4.5)]])
+
 func _ready():
 	super._ready()
 	# Decorative passenger cars are solid to Shitter, never extra rope targets.

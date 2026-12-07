@@ -1,6 +1,7 @@
 extends RefCounted
 ## All static dressing is one vertex-coloured mesh. The moving label and
-## flip-sleeve are separate; neither creates any collision. Each catch *is*
+## flip-sleeve are separate. Hard furniture stops the rider without becoming a
+## new grapple target. Each catch *is*
 ## a piece of equipment: its trimesh is cooked from the visible material.
 const Brush := preload("res://expansion/PinMuseumScenery.gd")
 const INK := Color("#292d3b")
@@ -101,6 +102,22 @@ static func label(host: Node3D,p: Vector3,txt: String,px: float,col: Color,yaw:=
 	n.outline_size=2
 	n.shaded=false
 	return n
+
+# Rider-only surfaces: normal and off-line contacts meet the actual sides of
+# the racks, not a filled AABB across the whole shop or a new aim target.
+static func furniture(n:MeshInstance3D, role:="break_floor") -> void:
+	var b:=StaticBody3D.new()
+	b.name="FurnitureCollision"
+	b.collision_layer=256
+	b.collision_mask=0
+	b.add_to_group(role)
+	if role=="finish_pad": b.add_to_group("break_floor")
+	n.add_child(b)
+	var shape:=n.mesh.create_trimesh_shape()
+	shape.backface_collision=true
+	var hit:=CollisionShape3D.new()
+	hit.shape=shape
+	b.add_child(hit)
 
 static func floor_record(k,center: Vector3,r: float,face: Color,angle:=0.0):
 	k.disc(center,r,r,.8,VINYL,INK,56)
@@ -230,20 +247,28 @@ static func decorate(g):
 	k.path(road,55,-13.42,OAK)
 	for side in [-1,1]:
 		k.path(road,.36,-13.38,CREAM,side*23)
+	k.disc(Vector3(-16,-11.96,-58),23.5,23.5,1.81,WALNUT,WALNUT)
 	floor_record(k,Vector3(-16,-11.2,-58),30,ROSE,.28)
 	var hub := Vector3(47,-10.4,-169)
 	floor_record(k,hub,40.0,ROSE,-.2)
+	k.disc(Vector3(-4,-12.21,-263),24.5,24.5,1.56,WALNUT,WALNUT)
 	floor_record(k,Vector3(-4,-11.45,-263),31.5,MINT,-.4)
 	# Walnut turntable on short feet, counterweight, S tonearm and needle.
 	k.block(hub-Vector3.UP*1.85,Vector3(90,2.6,85),WALNUT)
-	k.block(hub+Vector3(-37,4,-27),Vector3(8,9,8),WALNUT)
-	surround(k,hub+Vector3(-37,10,-27),Vector3.UP,Vector3.FORWARD,[Vector2(-3,0),Vector2(-3,4.5),Vector2(2,4.1),Vector2(2,0)],[INK,BRASS,STEEL])
+	k.block(hub+Vector3(-40,4,-17),Vector3(8,9,8),WALNUT)
+	surround(k,hub+Vector3(-40,10,-17),Vector3.UP,Vector3.FORWARD,[Vector2(-3,0),Vector2(-3,4.5),Vector2(2,4.1),Vector2(2,0)],[INK,BRASS,STEEL])
 	var needle: Vector3=g.ENTRY[-1][1]
-	var old:=hub+Vector3(-37,12,-27)
-	for a: Vector3 in [hub+Vector3(-37,30,-27),hub+Vector3(-22,34,-25),hub+Vector3(-9,34,-18),needle+Vector3(-5,2,-1.8),needle+Vector3(0,.8,-2)]:
+	var old:=hub+Vector3(-40,12,-17)
+	for a: Vector3 in [hub+Vector3(-40,30,-17),hub+Vector3(-22,34,-25),hub+Vector3(-9,34,-18),needle+Vector3(-5,2,-1.8),needle+Vector3(0,.8,-2)]:
 		k.rod(old,a,.87,STEEL,10)
 		old=a
 	# Spindle is a real faceted knob projecting out of the label on a narrow column.
+	# Cable from the inner Runout jack to a weighted floor socket (previously
+	# this second pink catch hovered on its own).
+	var jack:Vector3=g.CUT[1][1] - Vector3.RIGHT*5.75
+	var cleat:=jack+Vector3(-11,-3.5,1.8)
+	k.rod(jack,cleat,.49,INK)
+	k.rod(cleat,Vector3(cleat.x,-13.72,cleat.z),.58,STEEL)
 	k.rod(Vector3(47,-10,-169),g.CUT[0][1]-Vector3.UP*1.55,1.15,INK,10)
 	# Fixtures are integral to stockroom racks, hi-fi leads or mixer tracks.
 	var rows:Array=g.ENTRY+g.GROOVE+g.RUNOUT
@@ -255,19 +280,19 @@ static func decorate(g):
 			var start:=c+Vector3(0,3.2,-.1)
 			var crown:=c+Vector3(side*17,3.2,-.1)
 			k.rod(start,crown,.48,STEEL)
-			k.rod(crown,Vector3(crown.x,-12,crown.z),.7,WALNUT)
+			k.rod(crown,Vector3(crown.x,-13.72,crown.z),.7,WALNUT)
 		elif FIXTURES[i]=="plug":
 			var last:=c+Vector3(-5.8,0,0)
 			for p: Vector3 in [c+Vector3(-10,-1.4,-1),c+Vector3(-16,-6,-3.8),c+Vector3(-24,-7,-5)]:
 				k.rod(last,p,.55,INK); last=p
-			k.rod(last,Vector3(last.x,-12,last.z),1.05,STEEL)
+			k.rod(last,Vector3(last.x,-13.72,last.z),1.05,STEEL)
 		else:
 			# At Backbeat the aisle bends around the mixing desk. Its
 			# socket is cantilevered from the outside, not a post through
 			# the rider's chase camera on the rising swing.
 			var support_x:float=-16.0 if rows[i][0]=="Backbeat" else 0.0
 			var support_top:=c+Vector3(support_x,-2.3,-6.75)
-			k.rod(Vector3(support_top.x,-12,support_top.z),support_top,.68,WALNUT)
+			k.rod(Vector3(support_top.x,-13.72,support_top.z),support_top,.68,WALNUT)
 			if support_x!=0.0: k.rod(support_top,c+Vector3(0,-2.25,-5),.52,STEEL)
 			k.block(c+Vector3(0,-2.25,-4.0),Vector3(2.4,.7,9),VINYL)
 	for data: Array in [
@@ -280,14 +305,23 @@ static func decorate(g):
 		bin(k,Vector3(data[0],-13.4,data[1]),data[2],data[3],absi(int(data[0]))%5)
 	# Destination: the enormous center of a roll resembles an LP label.
 	var finish: Vector3=g.PAPER
-	k.disc(finish-Vector3.UP*5.81,12,12,1.65,INK,WALNUT)
-	k.ring(finish-Vector3.UP*5.77,11.3,11.3,.88,BRASS)
+	var cap:=finish+Vector3(0,-4.2,-3.15) # set back like a shop counter; keep a late rising transfer clear
+	var edge_top:=cap-Vector3.UP*1.5
+	k.rod(Vector3(cap.x,-13.72,cap.z),edge_top,3.25,WALNUT,18,3.6)
+	var counter:=Brush.new()
+	counter.disc(cap,4.25,4.25,1.52,INK,WALNUT)
+	for j in 36:
+		var a:=TAU*j/36;var b:=TAU*(j+1)/36
+		var c:=cap-Vector3.UP*1.52
+		counter.tri(c,c+Vector3(cos(a)*4.25,0,sin(a)*4.25),c+Vector3(cos(b)*4.25,0,sin(b)*4.25),WALNUT,Vector3.DOWN)
+	counter.ring(cap+Vector3.UP*.025,3.74,3.74,.42,BRASS)
+	furniture(counter.flush(g,"LastPressingsCounter"),"finish_pad")
 	# The flip sleeve hinges on a real merch easel, not a floating card.
 	for x: float in [71.5,80.5]:
 		k.rod(Vector3(x,-10,-181.6),Vector3(x,11,-179),.46,WALNUT)
 		k.rod(Vector3(x,-10,-175.2),Vector3(x,11,-179),.46,WALNUT)
 	k.rod(Vector3(70.5,10.8,-179),Vector3(81.5,10.8,-179),.53,BRASS)
-	k.flush(g,"RecordBinsSleevesAndTonearms")
+	furniture(k.flush(g,"RecordBinsSleevesAndTonearms"))
 	g.platter=Node3D.new()
 	g.platter.name="DeckBSpinningLabel"; g.add_child(g.platter); g.platter.position=hub+Vector3.UP*.18
 	var pin=Brush.new()
@@ -301,14 +335,14 @@ static func decorate(g):
 	g.sleeve.position=Vector3(76,11,-179)
 	var card=Brush.new()
 	display(card,Vector3.ZERO,ROSE,0,.67)
-	card.flush(g.sleeve,"BsideCover")
+	furniture(card.flush(g.sleeve,"BsideCover"))
 	g.sleeve.rotation.x=.25
 	# A VU meter on the right edge of the *deck*, facing the actual approach.
 	var meter:=Brush.new()
 	var meter_at:=Vector3(64,15,-173)
 	meter.block(meter_at-Vector3.BACK*.5,Vector3(11,4.3,.78),INK)
 	meter.rod(Vector3(meter_at.x,-10.2,meter_at.z-.62),meter_at-Vector3.BACK*.62,.45,STEEL)
-	meter.flush(g,"VuMeterCase")
+	furniture(meter.flush(g,"VuMeterCase"))
 	g.quiet_mat=g._lamp_mat(Color("#615f63"))
 	for i in 3:
 		var lamp:=MeshInstance3D.new()

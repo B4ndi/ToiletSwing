@@ -124,15 +124,22 @@ static func rig(d,p:Vector3,i:int,g):
 	var z:float=1 if i%2==0 else -1
 	# Each fixture grows from a roadside upright or a clearly visible crane cable.
 	var base:=p+Vector3(13.7*z,-32,-1.0)
+	# On the return hairpin, a world-X offset alternated the piers INTO
+	# the flight corridor. Cantilever them from the outside bank instead.
+	if i>=9:
+		var outward:=Vector3(p.x-90.,0,p.z+164.).normalized()
+		base=p+outward*25.5-Vector3.UP*32.
 	var high:=base+Vector3.UP*35.0
-	d.rod(base,high,1.22,IRON)
+	# Pile extends into the road cut or quarry bed even where the
+	# hairpin drops away from the mast's XY footprint.
+	d.rod(Vector3(base.x,-68.2,base.z),high,1.22,IRON)
 	if i in [2,3,5,8,11,14,17]:
 		var tip:=p+Vector3(0,7.2,0)
 		d.beam(high,tip,1.15,1.04,YELLOW)
 		d.rod(high-Vector3.UP*3.8,tip,0.37,RUST)
-		d.rod(tip,p+Vector3.UP*1.95,.17,RUBBER)
+		d.rod(tip,p+Vector3.UP*.65,.24,RUBBER)
 	else:
-		d.beam(high,p+Vector3.UP*2.15,1.0,.8,IRON)
+		d.beam(high,p+Vector3.UP*.65,1.0,.8,IRON)
 		d.rod(high-Vector3.UP*3.4,p+Vector3(2.4*z,2.0,0),.43,IRON)
 static func digger(d,at:Vector3,rot:float,scale_factor:float):
 	var b:=Basis(Vector3.UP,rot)
@@ -167,8 +174,8 @@ static func decorate(g):
 		d.deck_contact(cat[i]-Vector3.UP*.36,cat[i+1]-Vector3.UP*.36,7.2,.72,"Gallery")
 		if i%3==0:
 			d.beam(cat[i]-Vector3(3.6,-.03,0),cat[i]+Vector3(3.6,.03,0),.32,.2,IRON)
-			d.rod(cat[i]-Vector3(2.9,0,0),cat[i]-Vector3(2.9,18,0),.54,IRON)
-			d.rod(cat[i]+Vector3(2.9,0,0),cat[i]+Vector3(2.9,-18,0),.54,IRON)
+			d.rod(cat[i]-Vector3(2.9,0,0),Vector3(cat[i].x-2.9,-67.4,cat[i].z),.54,IRON)
+			d.rod(cat[i]+Vector3(2.9,0,0),Vector3(cat[i].x+2.9,-67.4,cat[i].z),.54,IRON)
 	for j in (g.ENTRY+g.OUTSIDE+g.CUT+g.HOME).size():
 		var t:Array=(g.ENTRY+g.OUTSIDE+g.CUT+g.HOME)[j]
 		rig(d,t[1],j,g)
@@ -215,12 +222,17 @@ static func decorate(g):
 		var c:Vector3=ga.lerp(gb,.05+i*.11)
 		d.beam(c-right_v*2.3-Vector3.UP*.95,c+right_v*2.3-Vector3.UP*.95,2.2,.58,LINE if i%2==0 else RUST)
 		if i%3==1:
-			d.rod(c-Vector3.UP*2,c-Vector3.UP*28,.95,IRON)
+			d.rod(c-Vector3.UP*1.1,Vector3(c.x,-67.4,c.z),.95,IRON)
 			d.beam(c-Vector3.UP*3.2-right_v*2,c-Vector3.UP*1.2+right_v*2,.45,.45,IRON)
 	var finish:Vector3=g.FINISH-Vector3.UP*4.5
-	d.rounded(finish-Vector3.UP*.75,Vector3(19,1.4,14),3.5,IRON,"SupplyDepot")
+	var depot:=d.rounded(finish-Vector3.UP*.75,Vector3(19,1.4,14),3.5,IRON,"SupplyDepot")
+	preload("res://expansion/WorksContacts.gd").mesh_surface(g,depot)
 	var canopy:=finish+Vector3(-9,8,-7)
 	d.cube(canopy,Vector3(16,1,8.5),RUST)
 	for x in [-6.5,6.5]:d.rod(canopy+Vector3(x,-7.4,-1),canopy+Vector3(x,0,-1),.68,IRON)
 	d.text(canopy+Vector3(0,-1.2,4.35),"ROLL  DEPOT",1.35,LINE)
+	preload("res://expansion/WorksContacts.gd").mounted_props(g,d)
+	for node in d.world.get_children():
+		if node is MeshInstance3D and (str(node.name).contains("Shoulder") or str(node.name).begins_with("MachineryLayby")):
+			preload("res://expansion/WorksContacts.gd").mesh_surface(g,node)
 	d.seal()

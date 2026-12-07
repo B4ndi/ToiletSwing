@@ -72,6 +72,9 @@ func run():
 		release_thresholds[9] = 5.0
 		down_drag.insert(8, 65.0)
 		down_drag[9] = 45.0
+		# With the bow now physically solid, the very early port line needs to
+		# hold the final davit 3 m longer instead of finishing underneath it.
+		if early: release_thresholds[10] = 7.0
 	var port_cut_tick := -1
 	var low_east := -100.0
 	var low_first_release := Vector3.INF

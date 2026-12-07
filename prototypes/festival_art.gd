@@ -1,4 +1,5 @@
 extends RefCounted
+const VENUE_LAYER := 1 << 13 # independent rider shell, not a new aim surface
 const ScenicBatch := preload("res://prototypes/CourseScenicBatch.gd")
 ## Setting only. Gameplay rigs own their collision and aim targets.
 const INK := Color("#33424c")
@@ -18,6 +19,7 @@ const SUN := Color("#edbc56")
 const WHEEL_RED := Color("#bb5754")
 
 static func decorate(game: Node3D, spec: Dictionary) -> void:
+	game.player.collision_mask |= VENUE_LAYER
 	var world := Node3D.new()
 	world.name = "Flush Fest river meadow"
 	game.add_child(world)
@@ -69,7 +71,9 @@ static func decorate(game: Node3D, spec: Dictionary) -> void:
 	_tree_groves(game, world, path)
 	_show_stage(game, world, goal, g)
 	_stage_shell(world, goal, g)
-	_box(game, world, Vector3(-8.0, 2.6, 3.0), Vector3(8.4, 3.7, 0.42), INK)
+	for x: float in [-10.85,-5.15]:
+		_box(game,world,Vector3(x,0.42,2.94),Vector3(0.32,0.96,0.38),INK)
+	_box(game, world, Vector3(-8.0, 2.6, 3.0), Vector3(8.4, 3.7, 0.42), INK,true)
 	_box(game, world, Vector3(-8.0, 4.5, 3.0), Vector3(8.4, 0.16, 0.58), CORAL)
 	_label(world, Vector3(-8.0, 3.2, 3.24), "FLUSH FEST", 0.023, CREAM)
 	_label(world, Vector3(-8.0, 2.13, 3.24), "RIVERSIDE  /  BOX OFFICE", 0.010, SUN)
@@ -87,10 +91,26 @@ static func _side(path: PackedVector3Array, t: float) -> Vector3:
 static func _loc(path: PackedVector3Array, t: float, offset: float) -> Vector3:
 	return _point(path, t) + _side(path,t)*offset
 
-static func _box(game: Node3D, parent: Node3D, at: Vector3, size: Vector3, colour: Color) -> Node3D:
+static func _box(game: Node3D, parent: Node3D, at: Vector3, size: Vector3, colour: Color, structural := false) -> Node3D:
 	var node: MeshInstance3D = game.box(at, size, colour, "", parent)
 	node.set_meta("solid_fixture", true)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if structural:
+		# Keep grouped physics when _batch_trim replaces these static render boxes.
+		var compound := parent.get_node_or_null("FestivalPhysicalProps") as StaticBody3D
+		if not compound:
+			compound = StaticBody3D.new()
+			compound.name = "FestivalPhysicalProps"
+			compound.collision_layer = VENUE_LAYER
+			compound.collision_mask = 0
+			compound.add_to_group("break_floor")
+			parent.add_child(compound)
+		var slot := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = size
+		slot.shape = shape
+		compound.add_child(slot)
+		slot.position = at
 	return node
 
 # Group baked, decorative boxes by material and local stretch of the course,
@@ -158,6 +178,20 @@ static func _surface(parent: Node3D, surface: SurfaceTool, shade: Color, label: 
 	instance.set_meta("solid_fixture", true)
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(instance)
+	if label in ["Striped concert shell","Concert shell folds","Concert back curtain","Coral tent canvas","Cream tent canvas","Festival stage sails"]:
+		mesh_contact(instance)
+
+static func mesh_contact(instance: MeshInstance3D):
+	var solid := StaticBody3D.new()
+	solid.collision_layer = VENUE_LAYER
+	solid.collision_mask = 0
+	solid.add_to_group("break_floor")
+	instance.add_child(solid)
+	var faces := instance.mesh.create_trimesh_shape()
+	faces.backface_collision = true
+	var slot := CollisionShape3D.new()
+	slot.shape = faces
+	solid.add_child(slot)
 
 # Strips have authored varying width rather than an extruded rectangle. The two
 # round, capped ends read as meadow clearings; the stream follows its west bank.
@@ -222,9 +256,9 @@ static func _portaloo(game: Node3D, parent: Node3D, at: Vector3, tint: Color, di
 	unit.position = at
 	unit.rotation.y = direction * PI * 0.47
 	unit.scale = Vector3.ONE * 1.35
-	_box(game, unit, Vector3(0, 0.18, 0), Vector3(2.9, 0.34, 3.0), INK)
-	_box(game, unit, Vector3(0, 1.83, 0), Vector3(2.68, 3.08, 2.64), tint)
-	_box(game, unit, Vector3(0, 3.43, 0), Vector3(2.75, 0.34, 2.72), TENT)
+	_box(game, unit, Vector3(0, 0.18, 0), Vector3(2.9, 0.34, 3.0), INK,true)
+	_box(game, unit, Vector3(0, 1.83, 0), Vector3(2.68, 3.08, 2.64), tint,true)
+	_box(game, unit, Vector3(0, 3.43, 0), Vector3(2.75, 0.34, 2.72), TENT,true)
 	var cap := CylinderMesh.new()
 	cap.radial_segments = 8
 	cap.top_radius = 0.92
@@ -233,7 +267,16 @@ static func _portaloo(game: Node3D, parent: Node3D, at: Vector3, tint: Color, di
 	var crown: MeshInstance3D = game.part(unit, Vector3(0,3.76,0), cap, CREAM)
 	crown.scale = Vector3(1.05, 1, 0.97)
 	crown.set_meta("solid_fixture", true)
-	_box(game, unit, Vector3(0, 1.79, 1.345), Vector3(1.92, 2.85, 0.11), tint.darkened(0.17))
+	var verts := cap.get_faces()
+	for k in verts.size(): verts[k] *= crown.scale
+	var sc := ConcavePolygonShape3D.new()
+	sc.set_faces(verts)
+	sc.backface_collision = true
+	var contact := CollisionShape3D.new()
+	contact.shape = sc
+	unit.get_node("FestivalPhysicalProps").add_child(contact)
+	contact.position = crown.position
+	_box(game, unit, Vector3(0, 1.79, 1.345), Vector3(1.92, 2.85, 0.11), tint.darkened(0.17),true)
 	_box(game, unit, Vector3(0, 2.83, 1.414), Vector3(1.38, 0.36, 0.04), CREAM)
 	_box(game, unit, Vector3(-0.69, 1.6, 1.417), Vector3(0.17, 0.24, 0.12), INK)
 	_box(game, unit, Vector3(0.62, 1.95, 1.415), Vector3(0.21, 0.13, 0.05), LIME)
@@ -250,6 +293,7 @@ static func _pavilion(game: Node3D, parent: Node3D, at: Vector3, r: float, shade
 	tent_roof.height = r * 0.49
 	var roof: MeshInstance3D = game.part(parent, at + Vector3.UP*(3.6 + r*0.27), tent_roof, shade)
 	roof.set_meta("solid_fixture", true)
+	mesh_contact(roof)
 	for i in range(6):
 		var angle := TAU * i / 6.0
 		var foot := at + Vector3(cos(angle)*r*0.88,0,sin(angle)*r*0.88)
@@ -340,7 +384,7 @@ static func _chicane_wall(game: Node3D, parent: Node3D, at: Vector3, size: Vecto
 	var tower_x := edge - opening*4.8
 	for j in 4:
 		var sy := top - 2.4 - j*2.35
-		_box(game,parent,Vector3(tower_x,sy,z+0.76),Vector3(3.7,2.22,1.38),INK.darkened(0.48))
+		_box(game,parent,Vector3(tower_x,sy,z+0.76),Vector3(3.7,2.22,1.38),INK.darkened(0.48),true)
 		_box(game,parent,Vector3(tower_x,sy,z+1.49),Vector3(2.9,1.34,0.08),shade.darkened(0.49))
 	_stage_front(game,parent,at,size,z,shade,i,opening)
 	var banner: String = ["SUNSET BOWL", "SOUND TENT", "MAIN STAGE"][i % 3]
@@ -362,7 +406,7 @@ static func _stage_front(game: Node3D, parent: Node3D, at: Vector3, size: Vector
 	var canvas := [SurfaceTool.new(),SurfaceTool.new()]
 	for skin: SurfaceTool in canvas: skin.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var apron := Color("#7e4a50") if venue == 0 else (Color("#305d59") if venue == 1 else Color("#5e466a"))
-	_box(game,parent,Vector3(cx,deck_y-0.5,z+1.4),Vector3(half*2+1.8,0.97,6.0),INK.darkened(0.3))
+	_box(game,parent,Vector3(cx,deck_y-0.5,z+1.4),Vector3(half*2+1.8,0.97,6.0),INK.darkened(0.3),true)
 	_box(game,parent,Vector3(cx,deck_y-0.3,z+4.43),Vector3(half*2+1.8,0.43,0.14),tint)
 	# A real lit stage, with back curtain, speaker stacks, drum kit and arch. All
 	# faces stop at least four metres short of the open edge of the actual gate.
@@ -421,7 +465,7 @@ static func _stage_front(game: Node3D, parent: Node3D, at: Vector3, size: Vector
 		var px := cx+side*half
 		_beam(game,parent,Vector3(px,deck_y,z+4.65),Vector3(px,eave,z+4.65),0.48,CREAM)
 		for j in 2:
-			_box(game,parent,Vector3(px-side*4.0,deck_y+1.25+j*2.3,z+2.0),Vector3(3.9,2.22,2.4),INK.darkened(0.36))
+			_box(game,parent,Vector3(px-side*4.0,deck_y+1.25+j*2.3,z+2.0),Vector3(3.9,2.22,2.4),INK.darkened(0.36),true)
 			_disk(parent,Vector3(px-side*4.0,deck_y+1.25+j*2.3,z+3.23),0.78,Color("#70817e"))
 	# Three toy-sized musicians add scale without competing with the catch band.
 	for j in 3:
@@ -547,7 +591,7 @@ static func _moving_wheel(game: Node3D, world: Node3D, spec: Dictionary, ground:
 			_beam(game, frame, Vector3(sign_x * 8.8, foot_y + 0.5, z * 1.7),
 				Vector3(0, 0, z), 0.38, WHEEL_RED)
 	_beam(game, frame, Vector3(0, 0, -5.2), Vector3(0, 0, 5.2), 0.56, INK)
-	_box(game, frame, Vector3(0, foot_y + 1.1, 0), Vector3(21, 2.2, 15), INK)
+	_box(game, frame, Vector3(0, foot_y + 1.1, 0), Vector3(21, 2.2, 15), INK,true)
 	_box(game, frame, Vector3(0, foot_y + 2.28, 0), Vector3(19, 0.22, 12.8), TENT)
 	_box(game, frame, Vector3(-8.0, foot_y + 4.5, -6.45), Vector3(8.4, 3.3, 0.55), WHEEL_RED)
 	_label(frame, Vector3(-8.0, foot_y + 4.6, -6.1), "SUNWHEEL", 0.019, CREAM)
@@ -649,18 +693,18 @@ static func _sound_tent(game: Node3D, parent: Node3D, at: Vector3) -> void:
 	_surface(tent,shells[1],CREAM,"Cream tent canvas")
 	_beam(game,tent,tip,tip+Vector3.UP*3.6,0.22,INK)
 	_box(game,tent,tip+Vector3(1.15,2.9,0),Vector3(2.25,0.88,0.12),SUN)
-	_box(game,tent,Vector3(0,2,-4),Vector3(17,4,5.5),INK)
+	_box(game,tent,Vector3(0,2,-4),Vector3(17,4,5.5),INK,true)
 	for side: float in [-1.0,1.0]:
 		for row in 3:
-			_box(game,tent,Vector3(side*8.4,3.2+row*1.9,0),Vector3(2.25,1.8,1.5),INK)
+			_box(game,tent,Vector3(side*8.4,3.2+row*1.9,0),Vector3(2.25,1.8,1.5),INK,true)
 
 static func _show_stage(game: Node3D, parent: Node3D, goal: Vector3, ground: float) -> void:
 	# The actual collectible stays in front of the marquee, never inside props.
 	var z := goal.z - 9.3
 	var y := goal.y + 6.2
 	var x := goal.x
-	_box(game,parent,Vector3(x,ground+0.6,z+1.0),Vector3(30,1.2,19),INK)
-	_box(game,parent,Vector3(x,y,z-0.6),Vector3(25,5.7,0.56),INK)
+	_box(game,parent,Vector3(x,ground+0.6,z+1.0),Vector3(30,1.2,19),INK,true)
+	_box(game,parent,Vector3(x,y,z-0.6),Vector3(25,5.7,0.56),INK,true)
 	_box(game,parent,Vector3(x,y+2.83,z-0.6),Vector3(25,0.24,0.72),CORAL)
 	_box(game,parent,Vector3(x,y-2.83,z-0.6),Vector3(25,0.22,0.72),MINT)
 	_label(parent,Vector3(x,y+0.57,z-0.28),"THE FINAL FLUSH",0.046,CREAM)
@@ -686,7 +730,7 @@ static func _show_stage(game: Node3D, parent: Node3D, goal: Vector3, ground: flo
 			driver.set_meta("solid_fixture",true)
 	# Skirting sits below the true pad, grounded by a stage riser.
 	var platform_y := goal.y - 4.8
-	_box(game,parent,Vector3(x,platform_y-0.86,goal.z),Vector3(11.9,1.3,11.9),INK)
+	_box(game,parent,Vector3(x,platform_y-0.86,goal.z),Vector3(11.9,1.3,11.9),INK,true)
 	_box(game,parent,Vector3(x,platform_y-0.7,goal.z+5.96),Vector3(11.8,0.15,0.08),CORAL)
 	for side: float in [-1.0,1.0]:
 		_beam(game,parent,Vector3(x+side*5.2,ground,goal.z+4.9),Vector3(x+side*5.2,platform_y-0.45,goal.z+4.9),0.46,INK)

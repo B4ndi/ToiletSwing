@@ -246,6 +246,13 @@ static func finish_roof(g,b,ink):
 	var k:Vector3=f+z*5.15-Vector3.UP*4.55
 	for side:float in [-1.,1.]:
 		b.rod(k+x*side*5.45,k+x*side*5.45+Vector3.UP*1.8,.2,COPPER,8)
+		# The roll deck projects from the loft wall. Its steel corbels carry the
+		# outer edge; a real diagonal continues all the way back into the masonry.
+		var wall:=f+z*5.24+x*side*3.0
+		var outer:=f-z*3.25+x*side*3.0-Vector3.UP*5.69
+		b.rod(wall-Vector3.UP*5.69,outer,.34,INK,8)
+		b.rod(wall-Vector3.UP*10.7,outer,.32,IRON,8)
+		b.rod(wall-Vector3.UP*11.1,wall-Vector3.UP*5.19,.44,COPPER,8)
 	b.rod(k-x*5.45+Vector3.UP*1.8,k+x*5.45+Vector3.UP*1.8,.22,PATINA,8)
 static func rain(g):
 	if DisplayServer.get_name()=="headless":return

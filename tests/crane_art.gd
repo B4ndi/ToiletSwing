@@ -10,8 +10,9 @@ func collision_fingerprint(game: Node) -> String:
 	var entries: Array[String] = []
 	for node in game.find_children("*", "StaticBody3D", true, false):
 		var solid := node as StaticBody3D
-		# The one new physical cargo roof is verified separately below.
-		if solid.collision_layer == game.GRIND_CONTAINER_LAYER or solid.is_in_group("yard_crate_shortcut"): continue
+		# The cargo roof and new off-route shore supports use their own
+		# contracts. Other authored course surfaces must be identical.
+		if solid.collision_layer in [game.GRIND_CONTAINER_LAYER, game.YARD_SCENERY_LAYER] or solid.is_in_group("yard_crate_shortcut"): continue
 		for item in solid.get_children():
 			if item is not CollisionShape3D: continue
 			var collider := item as CollisionShape3D
@@ -92,9 +93,16 @@ func run():
 	var cues := get_nodes_in_group("yard_grind_cues")
 	if cues.size() != 2:
 		failures.append("Expected a separate sign plate and optional-route label")
+	var signed_boards := 0
 	for node in cues + get_nodes_in_group("yard_delivery_cues"):
-		if not node.find_children("*", "CollisionObject3D", true, false).is_empty():
-			failures.append("Decorative course cue has an aim or contact collider")
+		for collider: CollisionObject3D in node.find_children("*", "CollisionObject3D", true, false):
+			if node in cues and node is MeshInstance3D and collider.collision_layer == game.YARD_SCENERY_LAYER \
+				and collider.collision_mask == 0 and (game.player.collision_mask & collider.collision_layer) != 0:
+				signed_boards += 1
+			else:
+				failures.append("A printed cue or badge became an aim surface or collision arch")
+	if signed_boards != 1:
+		failures.append("The solid grind sign must stop Shitter without becoming a grip")
 	if get_nodes_in_group("yard_delivery_cues").size() != 2:
 		failures.append("Expected two signposts, not a collision arch across the finish")
 	for message in failures: push_error(message)

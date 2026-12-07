@@ -167,7 +167,15 @@ func prepare_course_move(dt: float):
 
 func finish_course_move(impact: KinematicCollision3D):
 	super.finish_course_move(impact)
-	if impact != null: riding_surge = false
+	if impact != null:
+		riding_surge = false
+		var body:=impact.get_collider() as Node3D
+		if body!=null and body.has_meta("sloped_flow_surface"):
+			# The spillway falls then rises. Spawn the splash at the real
+			# triangle hit, not at the high end of an encompassing AABB.
+			var pool:AABB=body.get_meta("pool_bounds")
+			pool.position.y=impact.get_position().y-pool.size.y
+			body.set_meta("pool_bounds",pool)
 
 func crossed_free_swing_goal(a: Vector3,b: Vector3) -> bool:
 	if roll_secured or a.is_equal_approx(b): return false

@@ -61,9 +61,9 @@ func run() -> void:
 	var game = current_scene
 	verify(game.menu.page=="Levels" and find("FeaturedCourse").get_meta("course_key","")=="level1",
 		"Fresh album features the Giant Public Bathroom")
-	verify((find("CampaignProgressCount") as Label).text=="0 / 30 cleared","Fresh clear count")
+	verify((find("CampaignProgressCount") as Label).text==("0 / %d cleared" % ROSTER.COURSES.size()),"Fresh clear count")
 	var gallery := find("CourseStickerGallery") as GridContainer
-	verify(is_instance_valid(gallery) and gallery.columns==2 and gallery.get_child_count()==30,"Two-column sticker album with thirty courses")
+	verify(is_instance_valid(gallery) and gallery.columns==2 and gallery.get_child_count()==ROSTER.COURSES.size(),"Two-column sticker album includes every course")
 	verify(find("ContinueCourseButton")==null,"Fresh album does not show another primary Play")
 	await capture("01-fresh")
 	await tap("BrowseCoursesButton")
@@ -96,7 +96,7 @@ func run() -> void:
 	game = current_scene
 	var launch := find("ContinueCourseButton") as Button
 	verify(is_instance_valid(launch) and launch.get_meta("course_key","")=="level2" and launch.text=="Continue: Water Park","One clear spotlights Water Park and names it in the Continue button")
-	verify((find("CampaignProgressCount") as Label).text=="1 / 30 cleared","One actual clear on progress")
+	verify((find("CampaignProgressCount") as Label).text==("1 / %d cleared" % ROSTER.COURSES.size()),"One actual clear on progress")
 	verify(FileAccess.get_file_as_bytes(SAVE)==bytes,"Drawing the album did not rewrite career")
 	await capture("05-continue")
 	await tap("BrowseCoursesButton")

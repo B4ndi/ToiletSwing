@@ -39,12 +39,12 @@ static func decorate(game: Node3D, spec: Dictionary) -> void:
 	_finish_side(game, art, goal, ground)
 	_surrounding_town(game, art, drum, ground)
 	_distant_rooftops(art, ground)
+	preload("res://prototypes/VenueShell.gd").install(game,[art])
 	_batched_stone(art)
 	if spec.has("bell_pull") and spec.has("bell_hatch"):
 		_interactive_bell(game, spec)
 
-# Render-only rolling terrain follows the asymmetric town site, not a
-# rectangular floor. Breakage remains controlled by the game's fall limit.
+# Rolling terrain and paving are also the collision surface, not a hidden rectangular floor.
 static func _town_terrain(parent: Node3D, ground: float) -> void:
 	var terrain := SurfaceTool.new()
 	terrain.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -72,7 +72,7 @@ static func _town_terrain(parent: Node3D, ground: float) -> void:
 	parent.add_child(m)
 
 static func _courtyard_walk(parent: Node3D, points: Array, ground: float) -> void:
-	# Render-only cobbled strip tracks the actual bent path and helps the
+	# The cobbled strip tracks the actual bent path and helps the
 	# player see the curve around the clock without suggesting a grabbable rail.
 	if points.size() < 2: return
 	var st := SurfaceTool.new()
@@ -118,6 +118,9 @@ static func _workshop(game: Node3D, parent: Node3D, ground: float) -> void:
 		_beam(game,parent,Vector3(x,ground,-76),Vector3(x,43,-76),1.7,BRICK)
 		_beam(game,parent,Vector3(x,38,-76),Vector3(0,38,-76),1.0,BASE)
 		_beam(game,parent,Vector3(x,36,-76),Vector3(x*0.66,42,-76),0.65,GOLD)
+	# A shared axle and two stays fasten the gears to the open gantry.
+	_beam(game,parent,Vector3(0,38,-76),Vector3(0,43,-81.4),0.95,BASE)
+	_beam(game,parent,Vector3(-7.5,38,-76),Vector3(-7.5,41,-81.9),0.82,BASE)
 	_gear(game,parent,Vector3(0,43,-81),5.0,0.0,0.05,GOLD)
 	_gear(game,parent,Vector3(-7.5,41,-81.5),3.5,0.0,0.18,TEAL)
 	_cylinder(game,parent,Vector3(0,40,-82),0.9,3.6,BASE,12)
@@ -128,13 +131,13 @@ static func _workshop_grip(game: Node3D, parent: Node3D, p: Vector3, size: Vecto
 	var side := -1.0 if p.x < 0 else 1.0
 	var wall_x := p.x + side*(size.x*0.5+4.0)
 	var top := p.y + size.y*0.5
-	_beam(game,parent,Vector3(wall_x,top+6,p.z),Vector3(p.x+side*size.x*0.48,top+0.5,p.z),0.6,GOLD)
-	_beam(game,parent,Vector3(wall_x,top+6,p.z),Vector3(wall_x,top-5,p.z),0.7,BRICK)
+	_beam(game,parent,Vector3(wall_x,top+6,p.z),Vector3(p.x+side*size.x*0.48,top-0.08,p.z),0.6,GOLD)
+	_beam(game,parent,Vector3(wall_x,top+6,p.z),Vector3(wall_x,-23.0,p.z),0.7,BRICK)
 
 static func _drum_grip(game: Node3D, parent: Node3D, p: Vector3, size: Vector3, drum: Vector3, radius: float, i: int) -> void:
 	var radial := Vector3(p.x-drum.x,0,p.z-drum.z).normalized()
 	var wall := Vector3(drum.x, p.y + 3.6, drum.z) + radial*(radius-0.5)
-	var edge := Vector3(p.x,p.y+size.y*0.5+0.7,p.z) - radial*(minf(size.x,size.z)*0.35)
+	var edge := Vector3(p.x,p.y+size.y*0.5-0.06,p.z) - radial*(minf(size.x,size.z)*0.35)
 	_beam(game,parent,wall,edge,0.55,BASE)
 	_beam(game,parent,wall+Vector3.UP*3.6,edge,0.35,GOLD)
 
@@ -164,6 +167,7 @@ static func _belfry_atop(game: Node3D, parent: Node3D, c: Vector3, radius: float
 		_box(game,parent,foot+Vector3.UP*8.0,Vector3(1.8,16,1.8),STONE)
 		_beam(game,parent,foot+Vector3.UP*15.2,center+Vector3.UP*15.2,0.8,BASE)
 	_cylinder(game,parent,center+Vector3.UP*21.0,14.5,10.5,TEAL,8,false,0.4)
+	_beam(game,parent,center+Vector3.UP*15.2,center+Vector3.UP*11.5,0.78,BASE)
 	_cylinder(game,parent,center+Vector3.UP*8.4,3.5,6.5,GOLD,16,false,1.5)
 	_cylinder(game,parent,center+Vector3.UP*5.2,3.9,0.65,LIT,16,false,3.5)
 	_beam(game,parent,center+Vector3.UP*24.0,center+Vector3.UP*30.0,0.32,GOLD)
@@ -367,12 +371,18 @@ static func _end_clock(game: Node3D, parent: Node3D, goal: Vector3, ground: floa
 	var arch_y := goal.y + 1.5
 	_box(game,parent,Vector3(x,arch_y-2.1,back+0.69),Vector3(6.16,5.78,0.16),SHADOW)
 	_arch(game,parent,Vector3(x,arch_y,back+0.62),6.2,3.2,0.0,goal.y-6.4)
-	var pad_y := goal.y - 4.8
+	# The actual finish balcony turns to face the return approach. Use its
+	# footprint, with piers on the far half and knees holding up the nose.
+	var entry := Vector3(goal.x - 2.0, 0.0, goal.z + 221.0).normalized()
+	var deck := goal + entry*2.8 - Vector3.UP*4.8
+	var span := Basis(Vector3.UP,atan2(-entry.x,-entry.z))
 	for side: float in [-1.0,1.0]:
-		_beam(game,parent,Vector3(x+side*5,ground,goal.z-5),Vector3(x+side*5,pad_y-0.58,goal.z-5),1.1,BASE)
-		_beam(game,parent,Vector3(x+side*5,ground,goal.z+5),Vector3(x+side*5,pad_y-0.58,goal.z+5),1.1,BASE)
-		_beam(game,parent,Vector3(x+side*5,ground+1.0,goal.z-3.8),Vector3(x+side*5,pad_y-0.62,goal.z+5),0.56,GROUND_TRIM)
-	_box(game,parent,Vector3(x,pad_y-0.93,goal.z+5.86),Vector3(11.5,0.75,0.28),GOLD)
+		var bearing := deck + span * Vector3(side*4.45,-0.55,-2.55)
+		var toe := Vector3(bearing.x,ground-6.0,bearing.z)
+		_beam(game,parent,toe,bearing,1.1,BASE)
+		_beam(game,parent,bearing-Vector3.UP*4.0,deck+span*Vector3(side*4.45,-0.55,2.5),0.56,GROUND_TRIM)
+	var fascia := _box(game,parent,deck+span*Vector3(0,-0.25,-3.68),Vector3(11.65,0.55,0.15),GOLD)
+	fascia.basis=span
 	var label := Label3D.new()
 	label.text = "LAST CHIME"
 	label.font_size = 64

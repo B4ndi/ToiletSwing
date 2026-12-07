@@ -1,5 +1,6 @@
 extends "res://GiantBathroom.gd"
 
+const ATRIUM_CONTACT := 1 << 13
 const Rounded := preload("res://RoundedCourseMesh.gd")
 
 const SHOP_FLOOR := 29.825
@@ -76,6 +77,7 @@ func configure_environment(env: Environment):
 
 func build_room():
 	course_label = "SHOPPING ATRIUM"
+	player.collision_mask |= ATRIUM_CONTACT
 	box(Vector3(0, -0.5, 3), Vector3(31, 1, 15), STONE.darkened(0.14), "break_floor")
 	box(Vector3(0, -16.5, -85), Vector3(76, 1, 218), STONE.darkened(0.14), "break_floor")
 	# The two solid balcony rims bow out around the atrium and pinch at the storefront exit.
@@ -124,6 +126,10 @@ func storefront_arch():
 
 	# A small sign before the spring of the arch lets the shop read
 	# before the structural crossing masks part of its storefront.
+	var sign_back := Vector3(12.0,36.8,-143.75)
+	rider_surface(trim(sign_back,Vector3(15.0,3.05,0.40),HIGH_PLUM))
+	for dx: float in [-5.1,5.1]:
+		angled_trim(sign_back+Vector3(dx,1.42,0),roof_socket(sign_back.x+dx,sign_back.z),0.25,BRASS)
 	shop_label(Vector3(12.0, 36.8, -143.5), "PAPER SHOP  > ", 0.027, 0.0)
 	var crown := SurfaceTool.new()
 	crown.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -153,6 +159,27 @@ func atrium_skin(st: SurfaceTool, tint: Color, label: String) -> MeshInstance3D:
 	finish.roughness = 0.82
 	finish.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return Rounded.place(self, Vector3.ZERO, st.commit(), finish, label)
+
+func rider_surface(model: MeshInstance3D):
+	var solid := StaticBody3D.new()
+	solid.collision_layer = ATRIUM_CONTACT
+	solid.collision_mask = 0
+	solid.add_to_group("break_floor")
+	model.add_child(solid)
+	var slot := CollisionShape3D.new()
+	if model.mesh is BoxMesh:
+		var prism := BoxShape3D.new()
+		prism.size = (model.mesh as BoxMesh).size
+		slot.shape = prism
+	else:
+		var shape := model.mesh.create_trimesh_shape()
+		shape.backface_collision = true
+		slot.shape = shape
+	solid.add_child(slot)
+
+func roof_socket(x: float, z: float) -> Vector3:
+	var span := clampf(inverse_lerp(outer_at(-1,z), outer_at(1,z), x)*2.0-1.0,-1,1)
+	return canopy_at(z, acos(span))
 
 func arcade_shell(side: float):
 	var skin := SurfaceTool.new()
@@ -190,7 +217,7 @@ func vaulted_skylight():
 				var z := lerpf(18,-191,float(j)/60.0)
 				var end := lerpf(18,-191,float(j+1)/60.0)
 				quad(st,canopy_at(z,angle_a),canopy_at(end,angle_a),canopy_at(end,angle_b),canopy_at(z,angle_b),false)
-		atrium_skin(st, SUNLIGHT if row == 0 else Color("#d4e4cf"), "Arched skylight glazing")
+		rider_surface(atrium_skin(st, SUNLIGHT if row == 0 else Color("#d4e4cf"), "Arched skylight glazing"))
 	var ribs := SurfaceTool.new()
 	ribs.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for z in range(-187,21,15):
@@ -288,7 +315,7 @@ func arcades(side: float):
 			storefront(Vector3(outer_at(side,window_z) - side*0.9, y, window_z), side, lane_tint)
 
 func storefront(center: Vector3, side: float, tint: Color):
-	trim(center, Vector3(0.46, 11.5, 15.5), tint)
+	rider_surface(trim(center, Vector3(0.46, 11.5, 15.5), tint))
 	trim(center - Vector3(side * 0.3, 0.40, 0), Vector3(0.15, 7.6, 13.8), GLASS)
 	trim(center - Vector3(side * 0.43, -4.85, 0), Vector3(0.19, 1.35, 13.8), STONE)
 	for dz in [-6.9, 0.0, 6.9]:
@@ -300,12 +327,22 @@ func escalator(low: Vector3, high: Vector3, tint: Color):
 	# Stair tread ribbons and coupled brass balustrades; outside the main swing airspace.
 	var side := Vector3.UP.cross(high - low).normalized()
 	var rail_finish := LOW_OCHRE if low.x < 0.0 else BRASS
+	# Join the stairs to the actual ground and balcony, with continuous closed risers.
+	low.y = -15.96
+	high.y = 7.86
+	var steps := 28
+	var stride := Vector2(high.x-low.x, high.z-low.z).length()/float(steps)
+	var rise := (high.y-low.y)/float(steps)
 	for end in [low, high]:
-		trim(end + Vector3(0, -0.28, 0), Vector3(6.8, 0.72, 4.8), tint.darkened(0.18))
-	for i in range(12):
-		var p := low.lerp(high, float(i) / 11)
-		var tread := trim(p, Vector3(5.6, 0.55, 2.8), CONCRETE if i % 2 == 0 else STONE)
-		tread.rotation.y = atan2(side.z, -side.x)
+		var landing := trim(end-Vector3.UP*0.34,Vector3(6.8,0.68,3.3),tint.darkened(0.18))
+		landing.rotation.y = atan2(side.z,-side.x)
+		rider_surface(landing)
+	for i in range(1,steps+1):
+		var p := low.lerp(high,(float(i)-0.5)/steps)
+		p.y = low.y+rise*i-(rise+0.38)*0.5
+		var tread := trim(p,Vector3(5.6,rise+0.38,stride+0.015),CONCRETE if i%2 == 0 else STONE)
+		tread.rotation.y = atan2(side.z,-side.x)
+		rider_surface(tread)
 	for s in [-1.0, 1.0]:
 		var edge: Vector3 = side * (2.8 * s)
 		var bottom := low + edge
@@ -350,15 +387,17 @@ func canopy(catch_name: String, p: Vector3):
 			trim(p + Vector3(0, -0.61, 3.523), Vector3(10.7, 0.21, 0.08), BRASS)
 			shop_label(p + Vector3(0, 0.07, 3.57), "UP  /  EAST  >", 0.017)
 			for x in [-4.65, 4.65]:
-				angled_trim(p + Vector3(x, 0.63, 1.7), Vector3(p.x + x + 1.8, 48.0, p.z - 1.7), 0.37, BRASS)
+				angled_trim(p + Vector3(x, 0.63, 1.7), roof_socket(p.x+x+1.8,p.z-1.7), 0.37, BRASS)
 		else:
 			shop_label(p + Vector3(-width * 0.5 - 0.045, 0.03, 0), "PAPER SHOP", 0.014, -PI/2)
 			for x in [-4.65, 4.65]:
-				angled_trim(p + Vector3(x, 0.49, 0.25), Vector3(p.x + x + 5.0, 47.0, p.z + 0.25), 0.43, BRASS)
+				angled_trim(p + Vector3(x, 0.49, 0.25), roof_socket(p.x+x+5.0,p.z+0.25), 0.43, BRASS)
 	elif p.x == 0.0:
 		for dx in [-4.8, 4.8]:
 			angled_trim(p + Vector3(dx, 0.72, 0), Vector3(dx, 51.0, p.z), 0.34, CONCRETE)
 		trim(Vector3(0, 51.03, p.z), Vector3(13, 0.45, 1.6), CONCRETE)
+		for dx: float in [-5.7,5.7]:
+			angled_trim(Vector3(dx,51.1,p.z),roof_socket(dx,p.z),0.38,BRASS)
 	else:
 		var foot := Vector3(rim_at(facade_side, p.z) + facade_side * 2.0, 28.2, p.z)
 		for dz in [-2.5, 2.5]:
@@ -388,7 +427,7 @@ func build_finish():
 	# The shop occupies the actual east arcade, with an open entry above the hall.
 	shop_trim(0, SHOP_FLOOR + 0.021, 7.4, Vector3(16, 0.04, 13), JADE)
 	shop_trim(0, SHOP_FLOOR + 0.065, 13.65, Vector3(16, 0.13, 0.26), BRASS)
-	shop_trim(0, 36.8, 0, Vector3(19, 14, 0.55), HIGH_PLUM)
+	rider_surface(shop_trim(0, 36.8, 0, Vector3(19, 14, 0.55), HIGH_PLUM))
 	shop_trim(0, 35.4, 0.32, Vector3(17.4, 10.3, 0.1), GLASS)
 	shop_trim(0, 41.7, 0.40, Vector3(19, 3.5, 0.32), HIGH_PLUM)
 	shop_trim(0, 39.9, 0.62, Vector3(19, 0.19, 0.28), BRASS)
@@ -401,6 +440,8 @@ func build_finish():
 				paper_display(shop_point(side * 5.8 + column * 1.5, 33.7 + shelf * 3.15, 1.1), 0.70, -PI/2)
 	shop_label(shop_point(0, 41.7, 0.64), "TOILET PAPER", 0.034, -PI/2)
 	shop_label(shop_point(0, 38.9, 0.73), "TOP FLOOR  /  PAPER GOODS", 0.014, -PI/2)
+	shop_trim(-6.2, 44.75, 0.07, Vector3(0.65,2.10,0.34),BRASS)
+	shop_trim(-6.2, 45.3, 0.60, Vector3(0.58,0.58,1.15),BRASS)
 	paper_display(shop_point(-6.2, 45.3, 0.95), 1.1, -PI/2)
 
 func shop_label(at: Vector3, words: String, pixel_size: float, yaw := 0.0):

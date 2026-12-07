@@ -1,5 +1,5 @@
 extends RefCounted
-## Collision-free dressing. The actual steel under each cabin is owned by the route.
+## Solid scenery. The grippable steel under each cabin is owned by the route.
 const SNOW := Color("#c6dbe2")
 const ICE := Color("#9eb9c9")
 const STONE := Color("#839aa8")
@@ -35,7 +35,7 @@ static func decorate(game: Node3D, spec: Dictionary) -> void:
 		var center: Vector3 = target[1]
 		var size: Vector3 = target[2]
 		cabin(game, art, center, size, index, String(target[0]) == "RescueLift")
-		stations.append(center + Vector3(0.0, CABLE_Y, 0.0))
+		stations.append(center + cabin_offset(index) + Vector3(0.0, CABLE_Y, 0.0))
 	stations.append(goal + Vector3(0.0, 13.0, -11.8))
 	for index in stations.size() - 1:
 		lift_span(game, art, stations[index], stations[index + 1])
@@ -44,12 +44,16 @@ static func decorate(game: Node3D, spec: Dictionary) -> void:
 		var direction := stations[mini(index + 1, stations.size() - 1)] - stations[maxi(index - 1, 0)]
 		direction.y = 0.0
 		var cross := Vector3(-direction.z, 0.0, direction.x).normalized()
-		var side := -1.0 if index % 4 == 1 else 1.0
+		var side := -1.0 if index % 4 == 1 and index!=17 else 1.0
 		var foot := point + cross * side * 32.0
-		foot.y = bottom + 3.0
+		foot.y = bottom - 0.60
 		pylon(game, art, foot, point)
 	base_station(game, art, spawn)
 	arrival_station(game, art, goal, bottom)
+	# Cabins already have precise static bodies; their trim is not a second obstacle.
+	var occupied: Array = art.find_children("Gondola *","Node3D",true,false)
+	occupied.append(art.find_child("Ski surface paint",true,false))
+	preload("res://prototypes/VenueShell.gd").install(game,[art],occupied)
 	# Child _ready builds the Environment before generating course geometry. The
 	# local resource can be tuned without modifying another course or physics.
 	for child in game.get_children():
@@ -88,12 +92,14 @@ static func lettering(parent: Node3D, p: Vector3, words: String, pixel: float, s
 	parent.add_child(text)
 	text.position = p
 
-# The decorative piste is sampled from exactly the playable banked profile.
-# It has no collision and does not add a fake plunger target.
+# The rider shell and ski animation share this exact piste. The plunger ignores it.
 static func powder_bowl(game: Node3D, parent: Node3D) -> void:
 	var root := Node3D.new()
 	root.name = "Powder Bowl Ski Jump"
 	parent.add_child(root)
+	var paint := Node3D.new()
+	paint.name = "Ski surface paint"
+	root.add_child(paint)
 	var surface := SurfaceTool.new()
 	var edge := SurfaceTool.new()
 	var stripe := SurfaceTool.new()
@@ -108,27 +114,27 @@ static func powder_bowl(game: Node3D, parent: Node3D) -> void:
 		var w1: float = game.powder_width(s1)
 		# The banks are nonlinear across X. A single edge-to-edge panel
 		# bridges above the true trough and visibly swallows the rider.
-		powder_strip(game, surface, s0, s1, w0, w1, -0.055, 20)
+		powder_strip(game, surface, s0, s1, w0, w1, -0.092, 20)
 		# Faint paired groom lines give snow texture without cluttering the path.
 		for lane: float in [-1.45, 1.45]:
-			var t0: Vector3 = game.powder_surface(s0,lane-0.07)+Vector3.UP*0.025
-			var t1: Vector3 = game.powder_surface(s0,lane+0.07)+Vector3.UP*0.025
-			var t2: Vector3 = game.powder_surface(s1,lane+0.07)+Vector3.UP*0.025
-			var t3: Vector3 = game.powder_surface(s1,lane-0.07)+Vector3.UP*0.025
+			var t0: Vector3 = game.powder_surface(s0,lane-0.07)+Vector3.UP*-0.071
+			var t1: Vector3 = game.powder_surface(s0,lane+0.07)+Vector3.UP*-0.071
+			var t2: Vector3 = game.powder_surface(s1,lane+0.07)+Vector3.UP*-0.071
+			var t3: Vector3 = game.powder_surface(s1,lane-0.07)+Vector3.UP*-0.071
 			quad(tracks,t0,t1,t2,t3,false)
 		for side: float in [-1.0,1.0]:
 			var e0: Vector3 = game.powder_surface(s0, side*w0)
 			var e1: Vector3 = game.powder_surface(s1, side*w1)
 			quad(edge,e0,e1,e1+Vector3.DOWN*1.7,e0+Vector3.DOWN*1.7,false)
-			var m0: Vector3 = game.powder_surface(s0, side*(w0-0.43)) + Vector3.UP*0.015
-			var m1: Vector3 = game.powder_surface(s1, side*(w1-0.43)) + Vector3.UP*0.015
-			var n0: Vector3 = game.powder_surface(s0, side*(w0-0.14)) + Vector3.UP*0.015
-			var n1: Vector3 = game.powder_surface(s1, side*(w1-0.14)) + Vector3.UP*0.015
+			var m0: Vector3 = game.powder_surface(s0, side*(w0-0.43)) + Vector3.UP*-0.071
+			var m1: Vector3 = game.powder_surface(s1, side*(w1-0.43)) + Vector3.UP*-0.071
+			var n0: Vector3 = game.powder_surface(s0, side*(w0-0.14)) + Vector3.UP*-0.071
+			var n1: Vector3 = game.powder_surface(s1, side*(w1-0.14)) + Vector3.UP*-0.071
 			quad(stripe,m0,n0,n1,m1,false)
 	finish_mesh(root,surface,Color("#aacbd4"))
 	finish_mesh(root,edge,Color("#548da7"))
-	finish_mesh(root,stripe,Color("#f58a52"))
-	finish_mesh(root,tracks,Color("#76a6b2"))
+	finish_mesh(paint,stripe,Color("#f58a52"))
+	finish_mesh(paint,tracks,Color("#76a6b2"))
 	# Red flags start where the player may tap; the rider remains clear.
 	for distance: float in [5.0, 15.0, 25.0, 35.0, 44.0, 52.0, 63.0]:
 		var width: float = game.powder_width(distance)
@@ -142,16 +148,17 @@ static func powder_bowl(game: Node3D, parent: Node3D) -> void:
 	for distance: float in [52.0, 56.0, 60.0, 63.0]:
 		var left := distance - 0.10
 		var right := distance + 0.10
-		powder_strip(game, markings, left, right, game.powder_width(left)-0.25, game.powder_width(right)-0.25, 0.015, 20)
-	finish_mesh(root,markings,ORANGE)
+		powder_strip(game, markings, left, right, game.powder_width(left)-0.25, game.powder_width(right)-0.25, -0.071, 20)
+	finish_mesh(paint,markings,ORANGE)
 	# Modest lead-in sign faces the approach and explains the choice.
 	var entry: Vector3 = game.powder_surface(5.0,-game.powder_width(5.0)-2.1)
 	beam(game,root,entry,entry+Vector3.UP*4.8,0.24,STEEL)
 	var board := cube(game,root,entry+Vector3.UP*4.0,Vector3(6.4,1.55,0.24),SLATE)
 	lettering(board,Vector3(0,0,0.15),"POWDER RUN",0.009,CREAM)
-	var finish: Vector3 = game.powder_surface(63.0,0)
-	var support: Vector3 = finish + Vector3.DOWN*8.0
-	beam(game,root,support,finish+Vector3.DOWN*0.5,0.65,STEEL)
+	for side: float in [-1.0,1.0]:
+		var finish: Vector3 = game.powder_surface(63.0,side*game.powder_width(63.0)*0.78)
+		var support := Vector3(finish.x,float(game.prototype_spec().floor_y)-1.0,finish.z)
+		beam(game,root,support,finish+Vector3.DOWN*0.12,0.65,STEEL)
 static func powder_strip(game: Node3D, tool: SurfaceTool, s0: float, s1: float, w0: float, w1: float, raised: float, lanes: int) -> void:
 	var lift := Vector3.UP * raised
 	for j in lanes:
@@ -163,6 +170,13 @@ static func powder_strip(game: Node3D, tool: SurfaceTool, s0: float, s1: float, 
 		var d: Vector3 = game.powder_surface(s1, x0*w1) + lift
 		quad(tool,a,b,c,d,false)
 
+static func cabin_offset(index: int) -> Vector3:
+	if index in [7,8]: return Vector3(8.2,0,-8.2)
+	# The fast ravine line rises above the West Cornice and High Ridge decks.
+	if index in [11,13]: return Vector3(-9.3,0,3.4)
+	if index in [15,16]: return Vector3(12.2,0,3.4)
+	return Vector3.ZERO
+
 static func cabin(game: Node3D, parent: Node3D, target: Vector3, size: Vector3, index: int, shortcut: bool) -> void:
 	var width := clampf(size.x * 0.86, 5.3, 10.0)
 	var depth := clampf(size.z * 0.76, 3.6, 6.9)
@@ -171,17 +185,13 @@ static func cabin(game: Node3D, parent: Node3D, target: Vector3, size: Vector3, 
 	var model := Node3D.new()
 	model.name = "Gondola %02d" % (index + 1)
 	parent.add_child(model)
-	var offset := Vector3.ZERO
-	if index in [7,8,15,16]:
-		# At the traverse crossheads and rescue station, the high line tops the
-		# maintenance deck. The brightly painted car hangs OUTBOARD instead
-		# of hiding a pass-through right where Shitter is meant to fly.
-		offset = Vector3(8.2,0,-8.2) if index<15 else Vector3(12.2,0,3.4)
-		var mount := target+Vector3.UP*(CABLE_Y-.28)
-		beam(game,parent,mount,mount+offset,0.42,STEEL)
-		beam(game,parent,mount+Vector3.UP*.86,mount+offset*.64,0.23,SLATE)
-		var seam := target+Vector3(size.x*.44,ledge_y-.11,-size.z*.42)
-		var foot := target+offset+Vector3(-width*.43,ledge_y+.30,depth*.37)
+	var offset := cabin_offset(index)
+	if not offset.is_zero_approx():
+		# Keep the passenger car out of the flight lane while leaving its real
+		# grip deck in place. The connector joins the nearest edges of both.
+		var outboard := signf(offset.x)
+		var seam := target+Vector3(outboard*size.x*.44,ledge_y-.11,-outboard*size.z*.42)
+		var foot := target+offset+Vector3(-outboard*width*.43,ledge_y+.30,outboard*depth*.37)
 		beam(game,parent,seam,foot,.39,STEEL)
 	model.position = target+offset
 	# Body only above the real mount. Underbody does not extend the collider.

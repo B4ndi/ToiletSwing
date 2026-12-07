@@ -25,7 +25,7 @@ class SpinVanes extends Node3D:
 
 static func decorate(game: Node3D, spec: Dictionary) -> void:
 	# Art follows the same curved spatial plan as the tested physical floor.
-	# Nothing here is collision or an additional aim target.
+	# The rider shell follows the building and equipment, not the plunger ray.
 	var stage := Node3D.new()
 	stage.name = "Laundry Scenery"
 	game.add_child(stage)
@@ -47,6 +47,9 @@ static func decorate(game: Node3D, spec: Dictionary) -> void:
 	_dispatch_cubbies(stage, goal, floor_y)
 	if game.has_method("spin_axis_point"):
 		_spin_cycle(game, stage)
+	var rotor := stage.get_node_or_null("Spin Cycle animated outer vanes") as Node3D
+	preload("res://prototypes/VenueShell.gd").install(game,[stage],[rotor])
+	if rotor: preload("res://prototypes/VenueShell.gd").install(game,[rotor],[],rotor)
 
 # Cutaway front-loader and open-sided drum. The hoop is centered exactly on
 # the swept entry plane, while the curved cradle follows the true seat path.
@@ -65,9 +68,12 @@ static func _spin_cycle(game: Node3D, parent: Node3D) -> void:
 		_box(game,mouth,Vector3(side*4.85,0.2,0),Vector3(1.75,10.4,1.4),MILK)
 		_box(game,mouth,Vector3(side*4.85,-3.6,-0.75),Vector3(1.1,1.2,1.6),INK)
 	_box(game,mouth,Vector3(0,-5.0,0),Vector3(11.3,1.5,1.5),JADE)
-	_box(game,mouth,Vector3(0,5.25,0),Vector3(11.5,2.0,1.5),SALMON)
-	_box(game,mouth,Vector3(0,6.35,0),Vector3(9.8,0.38,1.7),OCHRE)
-	_label(mouth,Vector3(-3.4,5.38,0.84),"SPIN CYCLE",0.013,LIGHT)
+	# Two side badges instead of a tall lintel: a near miss over the
+	# rim still has real clearance to the emergency linen trolley.
+	for side: float in [-1.0,1.0]:
+		_box(game,mouth,Vector3(side*4.85,4.88,0),Vector3(2.48,1.00,1.5),SALMON)
+		_box(game,mouth,Vector3(side*4.85,5.43,0),Vector3(2.50,0.18,1.49),OCHRE)
+	_label(mouth,Vector3(-4.85,4.93,0.82),"SPIN",0.011,LIGHT)
 	for i in 24:
 		var a := TAU * float(i)/24.0
 		var b := TAU * float(i+1)/24.0
@@ -90,7 +96,7 @@ static func _spin_cycle(game: Node3D, parent: Node3D) -> void:
 		var right := Vector3(-tangent.z,0,tangent.x).normalized()
 		for part in range(18):
 			# Missing top quadrant lets players see Shitter tumble in the drum.
-			if part in [3,4,5]: continue
+			if part in [3,4,5] or (i>=5 and part in [15,16,17,0,1,2]): continue
 			var a := TAU*float(part)/18.0
 			var b := TAU*float(part+1)/18.0
 			var p: Vector3 = c + (right*cos(a)+Vector3.UP*sin(a))*4.35
@@ -99,6 +105,7 @@ static func _spin_cycle(game: Node3D, parent: Node3D) -> void:
 		if i>1:
 			var prev: Vector3 = game.spin_axis_point(float(i-1)/9.0)
 			for side: float in [-1.0,1.0]:
+				if i>=5 and side>0: continue # service hatch faces the trolley lane
 				_tube(game,parent,prev+Vector3(side*3.6,-2.4,0),c+Vector3(side*3.6,-2.4,0),0.07,OCHRE)
 
 	# Stainless quarter-panel cage with rows of tiny perforations. It leaves
@@ -116,7 +123,7 @@ static func _spin_cycle(game: Node3D, parent: Node3D) -> void:
 		var r1 := Vector3(-t1.z,0,t1.x).normalized()
 		for j in range(12,24):
 			# Interrupted checker facets create visible ventilation/perforation.
-			if (i+j)%4 == 0: continue
+			if (i+j)%4 == 0 or (i>=7 and j>=20): continue # open outboard discharge bay
 			var a := TAU*float(j)/24.0
 			var b := TAU*float(j+0.8)/24.0
 			_quad(steel_skin,c0+(r0*cos(a)+Vector3.UP*sin(a))*4.45,
@@ -154,6 +161,10 @@ static func _spin_cycle(game: Node3D, parent: Node3D) -> void:
 		_box(game,finish,Vector3(side*4.0,-0.5,0),Vector3(0.65,7.6,0.75),JADE)
 	_tube(game,finish,Vector3(-4,3.45,0),Vector3(4,3.45,0),0.30,OCHRE)
 	_label(finish,Vector3(-3,4.0,0.6),"RINSE  →",0.016,LIGHT)
+	# Steel feet hold the ring and discharge gate to the washroom floor.
+	for side: float in [-1,1]:
+		_tube(game,mouth,Vector3(side*4.85,-5.30,0),Vector3(side*4.85,-17.2-front.y,0),.29,STEEL)
+		_tube(game,finish,Vector3(side*4.0,-4.25,0),Vector3(side*4.0,-17.2-tail.y,0),.37,STEEL)
 
 # Local forward and cross-section vectors, consistent with the actual route.
 static func _tangent(path: Array, i: int) -> Vector3:
@@ -206,6 +217,7 @@ static func _curved_building(game: Node3D, stage: Node3D, path: Array, widths: A
 			var foot: Vector3 = _set_floor(path[i],y)+_right(path,i)*side*(float(widths[i])*0.5+8.3)
 			_box(game,stage,foot+Vector3.UP*8.0,Vector3(1.3,16,1.3),JADE if zone<2 else OCHRE)
 			var lamp: Vector3 = _set_floor(path[i],y)+_right(path,i)*side*(float(widths[i])*0.5+3.0)
+			_tube(game,stage,lamp+Vector3.UP*17.05,lamp+Vector3.UP*(height+1.09),0.12,STEEL)
 			_lamp(game,stage,lamp+Vector3.UP*17.0,Vector3(1.0,0.25,2.7),LIGHT)
 
 static func _roof_hinge(i: int) -> float:

@@ -222,6 +222,7 @@ static func foundry(game):
 	for i in 17:
 		var j:=i%(lava.size()-1); var p:=lava[j].lerp(lava[j+1],.24+.48*(i%3)/2.0)+Vector3(sin(i)*4,.06,0)
 		s.island(p,2.6+(i%3),.5+(i%2)*.25,.02,skim,molten,float(i),.17)
+	s.finish(game,"MoltenSkims")
 	var valley:=PackedVector3Array([Vector3(-3,-18.95,25),Vector3(0,-18.95,-36),Vector3(28,-18.95,-88),Vector3(68,-18.95,-127),Vector3(77,-18.95,-165),Vector3(50,-18.95,-212),Vector3(4,-18.95,-250),Vector3(-24,-18.95,-312),Vector3(-9,-18.95,-349),Vector3(48,-18.95,-394),Vector3(75,-18.95,-447)])
 	s.ribbon(valley,[29.,57.,71.,68.,84.,66.,58.,64.,66.,55.,31.],ore,tar,5.5,.3,.16)
 	# Raised river banks lie on the sides rather than filling the river aperture.
@@ -229,8 +230,8 @@ static func foundry(game):
 		[Vector3(23,-4.3,-116),39,19],[Vector3(115,-4.3,-177),31,48],
 		[Vector3(74,-4.3,-224),35,21],[Vector3(-17,-4.3,-198),36,19],
 		[Vector3(8,-4.3,-272),39,26],[Vector3(-55,-4.3,-306),38,38]]:
-		s.island(datum[0],datum[1],datum[2],11.4,brick,ore,datum[0].z*.13,.14)
-	s.finish(game,"BasaltBanksAndCoolingReach")
+		s.island(datum[0],datum[1],datum[2],15.1,brick,ore,datum[0].z*.13,.14)
+	preload("res://expansion/WorksContacts.gd").mesh_surface(game,s.finish(game,"BasaltBanksAndCoolingReach"))
 	# Heavy footings and lateral brackets distinguish bright grapple caps from plant steel.
 	var parts:Array=game.ENTRY+game.CATWALK+game.TOWERS
 	for i in parts.size():
@@ -244,6 +245,7 @@ static func foundry(game):
 		side = signf(top.x-p.x)
 		var foot:=Vector3(top.x,-9.8 if i<3 or i>11 else -3.9,top.z)
 		s.cube(foot,Vector3(4.9,4.6,5.6),brick)
+		s.beam(Vector3(foot.x,-19.2,foot.z),foot-Vector3.UP*2.2,3.7,4.3,brick)
 		s.beam(foot,top,1.05,1.65,teal)
 		if i not in [5,6,7,8]: s.beam(foot+Vector3(0,0,-2.2),top+Vector3(0,0,-2.2),.6,.55,slate)
 		s.beam(top,p,1.2,2.1,coal)
@@ -261,6 +263,7 @@ static func foundry(game):
 	# Blast furnace and feed conveyor at the first crest, unmistakable from the spawn.
 	for item:Array in [[Vector3(13,-6,-111),12.,34.],[Vector3(100,-6,-135),14.,40.],[Vector3(-49,-6,-260),9.,29.]]:
 		var f:Vector3=item[0]; var r:float=item[1]; var h:float=item[2]
+		s.column(Vector3(f.x,(f.y-19.2)/2.,f.z),r*1.03,r,f.y+19.2,brick,14)
 		s.column(f+Vector3.UP*h*.35,r,r*.78,h*.70,brick,14)
 		s.column(f+Vector3.UP*h*.85,r*.78,r*.44,h*.30,tar,14)
 		for j in 3: s.column(f+Vector3.UP*(h*(.20+.19*j)),r*(.96-.07*j),r*(.96-.07*j),.95,slate,14)
@@ -285,8 +288,10 @@ static func foundry(game):
 		s.beam(cap-Vector3.UP*7,cap.lerp(end,.23),1.0,1.0,slate)
 
 	# Hyperboloid silhouettes replace a backdrop of interchangeable square factories.
+	var steam:=new()
 	for datum:Array in [[Vector3(-56,-8,-308),15.,61.],[Vector3(28,-10,-321),18.,66.],[Vector3(74,-7,-355),13.,50.]]:
 		var at:Vector3=datum[0]; var radius:float=datum[1]; var h:float=datum[2]
+		s.column(Vector3(at.x,(at.y-19.2)/2.,at.z),radius*1.06,radius*1.03,at.y+19.2,bone,16)
 		var profile:=[Vector2(0,1.03),Vector2(.18,.88),Vector2(.45,.65),Vector2(.72,.59),Vector2(.88,.63),Vector2(1,.72)]
 		for j in profile.size()-1:
 			var a:Vector2=profile[j]; var b:Vector2=profile[j+1]
@@ -296,8 +301,9 @@ static func foundry(game):
 		# Stylized stepped vapor plumes only above towers, far from aim.
 		for j in 3:
 			var puff:=at+Vector3(j*2.3,h+2+j*3.1,-j*1.2)
-			s.column(puff,radius*(.34+j*.035),radius*(.28+j*.035),2.8,Color("#d9c8bd"),10)
-	s.finish(game,"BlastFurnacesAndCoolingTowers")
+			steam.column(puff,radius*(.34+j*.035),radius*(.28+j*.035),2.8,Color("#d9c8bd"),10)
+	steam.finish(game,"CondenserVapor")
+	preload("res://expansion/WorksContacts.gd").mesh_surface(game,s.finish(game,"BlastFurnacesAndCoolingTowers"))
 	s.cube(Vector3(0,16.3,0),Vector3(9.3,1.15,6.3),tar)
 	for x:float in [-4.5,4.5]:
 		s.beam(Vector3(x*.76,16,0),Vector3(x,3.0,0),.47,.47,gold)
@@ -337,6 +343,7 @@ static func foundry(game):
 	sign_at(game,"CAST  No. 20",p+Vector3(0,8,-7.58),bone,1.55)
 	# A silhouette and schematic catwalk read first; short text is secondary.
 	var q:=Vector3(88,32,-155)
+	s.beam(q+Vector3(9.,-51.2,-.55),q+Vector3(9.,0,-.55),.9,1.12,coal)
 	s.cube(q,Vector3(19.6,6.0,.62),Color("#393d46"))
 	s.cube(q+Vector3(-4.8,2.28,.35),Vector3(8.4,.31,.20),gold)
 	s.cube(q+Vector3(4.8,2.28,.35),Vector3(8.4,.31,.20),Color("#85d7bb"))
@@ -351,5 +358,5 @@ static func foundry(game):
 	s.tri(front+Vector3(8.95,.3,0),front+Vector3(7.0,1.40,0),front+Vector3(7.0,-.8,0),bone,Vector3.BACK)
 	sign_at(game,"LADLE        WALK",front+Vector3(0,-1.72,.15),cream_color(),1.36)
 
-	s.finish(game,"CastHouseFinish")
+	preload("res://expansion/WorksContacts.gd").mesh_surface(game,s.finish(game,"CastHouseFinish"))
 static func cream_color() -> Color: return Color("#ffe8b6")

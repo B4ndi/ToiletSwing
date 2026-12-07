@@ -115,7 +115,9 @@ static func clay(g)->Node3D:
 		# Hangers sit on the far shoulder of each shape; keep eyes off the
 		# centre so the actual lowest continuous plane remains tappable.
 		var beam:=p-outward*1.7+Vector3.UP*1.3
-		var top:=beam+outward*(9.+.35*(ap%3))+Vector3.UP*(5.2+float(ap%2))
+		var cantilever:=18.0 if r[0] in ["LongShelf","CoolingRack"] else 9.+.35*(ap%3)
+		var top:=beam+outward*cantilever+Vector3.UP*(5.2+float(ap%2))
+		s.rod(p-outward*1.7+Vector3.UP*(wh.y*.5-.05),beam,.58,CREAM,6)
 		s.rod(beam,top,.45,CREAM,6)
 		s.rod(top,Vector3(top.x,-22.9,top.z),.56,Color("#8f6758"),8)
 		s.rod(top-Vector3.UP*8.,beam,.3,Color("#956f5f"),6)
@@ -132,6 +134,8 @@ static func clay(g)->Node3D:
 		if ap<g.ENTRY.size() and ap%3==1:
 			var feet:=top+outward*8.
 			s.block(feet-Vector3.UP*6.,Vector3(12,1.,9),BRICK)
+			s.rod(top-Vector3.UP*6.1,feet-Vector3.UP*6.1,.46,Color("#8f6758"),7)
+			s.rod(top-Vector3.UP*10.,feet-Vector3.UP*6.1,.41,Color("#8f6758"),7)
 			vase(s,feet-Vector3.UP*5.55,3.2,7.,TEAL if ap%2 else CREAM)
 		ap+=1
 	# Kiln's ordinary floor as an actual village of ceramic workstations,
@@ -145,28 +149,35 @@ static func clay(g)->Node3D:
 		vase(s,loc+Vector3(8,.3,3.),2.7,5.5,[BRICK,TEAL,CREAM][j%3])
 	# Giant handled glaze cup with real opposite openings: the deep ceramic
 	# foot and pale/green edge remain a bowl, not a coloured floating ring.
-	var c:Vector3=g.BOWL
+	var c:Vector3=g.BOWL-Vector3.UP*3.8
 	turn(s,c,[[.38,-10.,DARK],[.43,-9.0,TEAL],[.67,-8.1,JADE],[.77,-6.9,TEAL]],14,11,32)
 	s.disc(c-Vector3.UP*7.35,9.3,6.65,.5,Color("#497f7f"),DARK,28)
 	for i in 40:
 		var t:=TAU*i/40.;var u:=TAU*(i+1)/40.
 		var a:=Vector3(cos(t),0,sin(t));var b:=Vector3(cos(u),0,sin(u))
 		# A scalloped side wall descends to saddle height at the openings.
-		var h1:=lerpf(-6.7,7.6,smoothstep(.62,.90,absf(a.x)))
-		var h2:=lerpf(-6.7,7.6,smoothstep(.62,.90,absf(b.x)))
+		var h1:=lerpf(-6.7,11.4,smoothstep(.62,.90,absf(a.x)))
+		var h2:=lerpf(-6.7,11.4,smoothstep(.62,.90,absf(b.x)))
 		var lo1:=c+Vector3(a.x*10.77,-7.0,a.z*8.46);var lo2:=c+Vector3(b.x*10.77,-7.0,b.z*8.46)
 		var p1:=c+Vector3(a.x*14.0,h1,a.z*11.);var p2:=c+Vector3(b.x*14.0,h2,b.z*11.)
 		s.quad(lo1,lo2,p2,p1,TEAL if i%5 else JADE,a+b)
 		s.quad(p1,p2,p2-Vector3(b.x*.72,.25,b.z*.72),p1-Vector3(a.x*.72,.25,a.z*.72),CREAM,Vector3.UP)
 		s.rod(p1,p2,.34,CREAM,7)
 	for sign_:float in [-1,1]:
-		var ring_c:=c+Vector3(sign_*13,3.8,0)
+		var ring_c:=c+Vector3(sign_*13,7.6,0)
 		for i in 12:
 			var t:=TAU*i/12;var u:=TAU*(i+1)/12
 			s.rod(ring_c+Vector3(cos(t)*3.0,sin(t)*3.6,0),ring_c+Vector3(cos(u)*3.0,sin(u)*3.6,0),.58,MARIGOLD,6)
+	# The heavy cup and collection dais sit on workshop stands, not in empty air.
+	s.rod(Vector3(c.x-13,-23.5,c.z+2),c+Vector3(-13,-10.8,2),1.18,DARK,9)
+	s.rod(c+Vector3(-13,-10.8,2),c-Vector3.UP*10.4,.89,TEAL,8)
+	s.disc(c-Vector3.UP*9.98,7.2,6.2,.95,DARK,TEAL,24)
 	s.disc(g.ROLL-Vector3.UP*5.1,11,9,2.5,TEAL,DARK)
+	s.rod(Vector3(g.ROLL.x,-23.5,g.ROLL.z),g.ROLL-Vector3.UP*7.56,2.65,DARK,10,2.3)
+	s.disc(g.ROLL+Vector3(9,-10.04,-3),4.3,3.8,1.1,TEAL,DARK,18)
+	s.rod(g.ROLL+Vector3(9,-11,-3),g.ROLL-Vector3.UP*12,.68,DARK,7)
 	vase(s,g.ROLL+Vector3(9,-10,-3),3.2,7.8,CREAM)
-	s.flush(g,"BottleKilnShelvesAndHandThrownGlazeWare")
+	preload("res://expansion/WorksContacts.gd").mesh_surface(g,s.flush(g,"BottleKilnShelvesAndHandThrownGlazeWare"))
 	var m:=Brush.new()
 	for i in 8:
 		var t:=TAU*i/8
@@ -216,7 +227,11 @@ static func green(g)->Node3D:
 	var at:=func(x:float,z:float):return c+Vector3(x,z*drift,z)
 	# Central aperture must exactly match the swept scoring dimensions.
 	# No front wall crosses the low, earlier trip through this same structure.
-	for edge:Array in [[-24.,-11.,-35.,35.],[11.,24.,-35.,35.],[-11.,11.,-35.,-17.5],[-11.,11.,17.5,35.]]:
+	# West service lane skirts the scoring opening. Its own open bay
+	# must not be covered by a fake pane on the ordinary upper line.
+	const WEST_EAVE := -34.0
+	const WEST_JAMB := -23.5
+	for edge:Array in [[WEST_EAVE,WEST_JAMB,-35.,35.],[11.,24.,-35.,35.],[WEST_JAMB,11.,-35.,-17.5],[WEST_JAMB,11.,17.5,35.]]:
 		var p1:Vector3=at.call(edge[0],edge[2]);var p2:Vector3=at.call(edge[1],edge[2])
 		var p3:Vector3=at.call(edge[1],edge[3]);var p4:Vector3=at.call(edge[0],edge[3])
 		glass.quad(p1,p2,p3,p4,Color("#b6d5c5"),Vector3.UP)
@@ -230,8 +245,8 @@ static func green(g)->Node3D:
 				s.rod(b,b.lerp(a,.27),.25,FRAME,6)
 			else:s.rod(a,b,.29,FRAME,6)
 	for side:float in [-1,1]:
-		var xo:=side*24.
-		var vent_x:=side*11.
+		var xo:=WEST_EAVE if side<0 else 24.0
+		var vent_x:=WEST_JAMB if side<0 else 11.0
 		var rail1:Vector3=at.call(vent_x,-17.5)
 		var rail2:Vector3=at.call(vent_x,17.5)
 		# Vent flaps are OPEN and pivot AWAY from the gap. Cream lips against
@@ -288,6 +303,15 @@ static func green(g)->Node3D:
 		var kind:=j%3
 		var side:=1. if p.x>53 else -1.
 		var strut:=p+Vector3(side*(.5*wh.x+4.5),3.7,0)
+		# Upper hangers used to drive their uprights through the
+		# lower lap. Offsetting the uprights keeps the actual grip pose.
+		match row[0]:
+			"RidgeBracket":strut.x-=8.
+			"LouverBrace":strut.x+=18.
+			"RidgeGirder":strut.z+=9.
+			"RoofFork":strut.x-=12.
+			"FerneryRim":strut.z+=13.
+			"GlasshouseDoor":strut.x-=12.
 		s.rod(Vector3(strut.x,ground+.3,strut.z),strut,.55,FRAME,8)
 		s.rod(strut-Vector3.UP*5.4,p+Vector3(side*wh.x*.37,.9,0),.34,FRAME,6)
 		s.rod(strut,p+Vector3(side*wh.x*.38,1.,0),.38,LINEN,6)
@@ -323,8 +347,13 @@ static func green(g)->Node3D:
 				s.rod(loc+Vector3.UP*h,loc+Vector3.UP*(h+.55),3.3,Color("#cf9371"),9)
 				sprig(s,loc+Vector3.UP*(h+.52),3.8,h*1.35,[LEAF,FOLIAGE,Color("#acaa67")][(j+b)%3],b*.60+j*.25)
 	s.disc(g.ROLL-Vector3.UP*5.,10.3,9.5,1.9,Color("#cda97c"),IRON,22)
-	s.flush(g,"GreenhouseGardenBedsGuttersAndNurseryBaskets")
+	for hand:float in [-1,1]:
+		var support:Vector3=g.ROLL+Vector3(hand*6.,-6.86,-3.)
+		s.rod(Vector3(support.x,ground-1.1,support.z),support,.83,FRAME,8)
+	s.rod(g.ROLL+Vector3(-6,-7,-3),g.ROLL+Vector3(6,-7,-3),.57,IRON,8)
+	preload("res://expansion/WorksContacts.gd").mesh_surface(g,s.flush(g,"GreenhouseGardenBedsGuttersAndNurseryBaskets"))
 	var glass_mesh:=glass.flush(g,"OpenLouverGlazing")
+	preload("res://expansion/WorksContacts.gd").mesh_surface(g,glass_mesh)
 	var mat:=glass_mesh.material_override as StandardMaterial3D
 	mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.albedo_color=Color(1,1,1,.18);mat.roughness=.75
@@ -394,13 +423,14 @@ static func _studio_envelope(s,g,hub:Vector3):
 	# A framed, scalloped display wall, not a blank sky behind the prize.
 	for side:float in [-1.,1.]:
 		var foot:Vector3=g.ROLL+Vector3(side*15.,-13.,-13.)
+		s.rod(Vector3(foot.x,ground-.9,foot.z),foot,1.4,Color("#ba8064"),10)
 		s.rod(foot,foot+Vector3.UP*24.,1.4,Color("#ba8064"),10,.90)
 		vase(s,foot+Vector3.UP*24.,3.1,5.,CREAM)
 	s.rod(g.ROLL+Vector3(-16,7.8,-13.),g.ROLL+Vector3(16,7.8,-13.),.74,Color("#ceb38c"),8)
 
 static func _glasshouse_horizon(s,glass,g,ground:float):
 	var yard:=Vector3(23,ground-1.2,-118)
-	s.disc(yard,159.,182.,4.,Color("#9cad83"),Color("#72896b"),46)
+	s.disc(yard,180.,193.,4.,Color("#9cad83"),Color("#72896b"),46)
 	s.ring(yard+Vector3.UP*.08,144.,169.,7.5,Color("#b1b18d"),42)
 	# Distant shelterbelts ground the landscape. Low overlapping crowns,
 	# varied species/height and a hedgerow border, not repeated green cones.
@@ -414,8 +444,8 @@ static func _glasshouse_horizon(s,glass,g,ground:float):
 	# curved ribs and misty glass panes explain why we can swing so high.
 	# Ports are outside (+/- distance) the route; no panes mask the chase.
 	for k in 2:
-		var pc:=Vector3(30 if k==0 else 7,ground,-103 if k==0 else -150)
-		var radius:=113. if k==0 else 119.
+		var pc:=Vector3(23,ground,-113)
+		var radius:=159. if k==0 else 163.
 		for j in 10:
 			var a:=(-1.43+.26*j) if k==0 else (1.55+.24*j)
 			var b:=a+(.26 if k==0 else .24)

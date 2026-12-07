@@ -34,6 +34,11 @@ const ART := {
 	"rainy_rooftops":"m2 12 10-7 10 7m-17-2v10h14V10M10 20v-5h4v5M4 2l-2 3m7-4L7 4m14-2-2 3",
 	"sushi_bar":"M4 13c0-4 16-4 16 0v4c0 3-16 3-16 0zm0 0c0 3 16 3 16 0M9 13h6m4-10-7 5m10-3-7 4",
 	"radio_array":"M2 18c8 0 14-4 18-13l-1 9-4 5-7 2zm9-4 2-8m3-1h.01m1 14-3 3m-4-1 1 1",
+	"bakery":"M4 13a8 7 0 0 1 16 0v6H4zm0 4h16M8 10l2 4m2-5 2 5m2-4 2 4",
+	"fossil_dig":"M2 10c4-5 11-6 16-3l3 3-3 2-2-1-2 3-3-1-2 2H6L2 12zm5 4-2 5m6-5-1 6m4-7 2 4m2-8h.01",
+	"movie_backlot":"M3 10h18v11H3zm0 0L2 6l18-4 1 4zm3-5 3 3m3-4 3 2m3-3 2 2M9 13l6 3-6 3z",
+	"kite_beach":"M12 2l8 8-8 7-8-7zm0 0v15m-8-7h16m-8 7c0 2-4 1-4 3s5 0 5 2M6 19l2 1-2 2",
+	"after_hours_library":"M3 5c4-1 7 0 9 2 2-2 5-3 9-2v13c-4-1-7 0-9 2-2-2-5-3-9-2zm9 2v13M6 9l3 1m-3 3 3 1m6-4 3-1m-3 5 3-1",
 }
 static var _cache := {}
 var key := "level1"

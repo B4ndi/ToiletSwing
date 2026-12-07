@@ -84,6 +84,22 @@ func orbital_portal_layout() -> Dictionary:
 
 func build_room():
 	super.build_room()
+	var hardware:=preload("res://prototypes/OpenGripHardware.gd")
+	# The hinge is a channel, with lips on its open approach edge. Solid
+	# stock here used to swallow the tilted head as the seat rode the rim.
+	hardware.build(get_node("DrumHinge"),[
+		[Vector3(-8,-1,-4.5),Vector3(5.7,1,4.5)],
+		[Vector3(5.7,-1,-4.5),Vector3(8,0.04,4.5)],
+		[Vector3(5.7,0.96,-4.5),Vector3(8,1,4.5)]])
+	# A folded mounting flange replaces the fake filled tank cross-section.
+	# Its original receiver and forward retaining lip stay at their datums.
+	hardware.build(get_node("TankSkirt"),[
+		[Vector3(-8,-1,-4.5),Vector3(8,1,2.6)],
+		[Vector3(-8,0.62,2.6),Vector3(8,1,4.5)],
+		[Vector3(-8,-1,2.6),Vector3(-5,0.62,4.5)],
+		[Vector3(6.3,-1,2.6),Vector3(8,0.62,4.5)],
+		[Vector3(-5,-1,4.425),Vector3(3.70,0.62,4.5)],
+		[Vector3(3.70,0.36,4.425),Vector3(6.3,0.62,4.5)]])
 	var lug := box(RIFT_GRIP[1], RIFT_GRIP[2], Color("#a57ae5"), "fixture")
 	lug.name = RIFT_GRIP[0]
 	portal_visuals = PortalArt.install(self, orbital_portal_layout())

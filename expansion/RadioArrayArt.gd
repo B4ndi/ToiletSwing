@@ -212,11 +212,12 @@ func static_grip(row:Array,i:int,before:Vector3,after:Vector3,accent:Color)->voi
 	var ws:=point+mantle
 	var leg:=mantle+Vector3.UP*1.15
 	fuse=true
-	tower(leg,side,point.y-ground(ws.x,ws.z)+2.,OXIDE if i%4==0 else GUN)
+	tower(leg,side,point.y-surface_y(ws.x,ws.z)+2.,OXIDE if i%4==0 else GUN)
 	# Side jibs bear every grip: the leading silhouette is hardware, never a
 	# repeated floating box. The open space between rods is physically open.
-	bar(leg,side*2.5+Vector3.UP*.45,.46,IRON)
-	bar(leg+Vector3.UP*3.1,side*3.8+Vector3.UP*.65,.25,IRON)
+	var lug:=Vector3(2.55 if side.x>=0 else -2.55,.24,0)
+	bar(leg,lug,.46,IRON)
+	bar(leg+Vector3.UP*3.1,lug+Vector3.RIGHT*signf(lug.x)*.63,.25,IRON)
 	fuse=false
 	if i%4==0:
 		# Broad three-element Yagi: long silver directors with painted tips.
@@ -256,7 +257,7 @@ func tracking()->void:
 	var c:Vector3=h.CENTER
 	origin("ObservatoryPedestal",c)
 	fuse=true
-	tower(Vector3.DOWN*5,Vector3.RIGHT,c.y-ground(c.x,c.z)-4.,OXIDE)
+	tower(Vector3.DOWN*5,Vector3.RIGHT,c.y-surface_y(c.x,c.z)-4.,OXIDE)
 	bar(Vector3.DOWN*6,Vector3.DOWN*1.4,4.0,IRON)
 	bar(Vector3.DOWN*2,Vector3.ZERO,3.5,ICE)
 	h.mount=Node3D.new();h.mount.name="ReciprocalAzimuth";render.add_child(h.mount);h.mount.position=c
@@ -267,6 +268,12 @@ func tracking()->void:
 	for x:float in [-2.9,2.9]:bar(Vector3(x-.34,0,0),Vector3(x+.34,0,0),1.82,WARM)
 	for z:float in [-1.25,1.25]:bar(Vector3(1.2,0,z),Vector3(18,-4.1,z*1.5),.39,IRON)
 	var bowl:=Vector3(14,-5.,-7.5)
+	# The azimuth hub and dish rotate together. A fork supports the back
+	# of the bowl; it never crosses the facing surface or the feed mouth.
+	var hub:Vector3=-h.FEED_OFFSET+Vector3.DOWN*.8
+	for zz:float in [-1,1]:
+		bar(hub+Vector3.BACK*zz*2.2,bowl+Vector3(0,-.35,zz*1.4),.60,GUN)
+		bar(hub+Vector3.BACK*zz*1.5,Vector3(17.9,-4.1,zz*1.86),.45,IRON)
 	var facing:=Vector3(-14.,5.,7.5).normalized()
 	dish(station,bowl,facing,10.4,Color("#a9bfcd"))
 	var horiz:=facing.cross(Vector3.UP).normalized()
@@ -292,8 +299,14 @@ func buildings()->void:
 	# Low solid concrete observation houses, horns and striped red windsocks
 	# sit beside (not in) Shitter's chase line. The broadcast hut frames the roll.
 	for d in [[Vector3(10,0,-66),-1],[Vector3(-122,0,-202),1],[Vector3(38,0,-301),-1],[Vector3(173,0,-135),1],[Vector3(255,0,-260),1]]:
-		var p:Vector3=d[0];p.y=ground(p.x,p.z)-.9;origin("RepeaterHut",p)
+		var p:Vector3=d[0];p.y=surface_y(p.x,p.z)-.9;origin("RepeaterHut",p)
 		brick(Vector3(0,4.7,0),Vector3(17.,11.5,10.),ICE)
+		# The ridge is faceted: check each downhill corner rather than
+		# assuming the terrain under the middle supports the entire building.
+		for xx:float in [-7.1,7.1]:
+			for zz:float in [-3.8,3.8]:
+				var rise:float=surface_y(p.x+xx,p.z+zz)-p.y-.45
+				if rise< -1.05:bar(Vector3(xx,-.8,zz),Vector3(xx,rise,zz),.65,GUN)
 		brick(Vector3(0,10.3,0),Vector3(18.4,.85,11.5),IRON)
 		brick(Vector3(0,6.3,5.16),Vector3(12.6,2.9,.32),DARK)
 		for j in 5:brick(Vector3(-5.4+j*2.7,6.3,5.37),Vector3(.24,3.,.20),ICE)
@@ -307,10 +320,18 @@ func buildings()->void:
 	brick(Vector3(5,-3.15,-10),Vector3(18.6,.75,10.2),OXIDE)
 	brick(Vector3(5,-5.5,-5.4),Vector3(11.,1.25,.3),DARK)
 	for x:float in [-1,11]:
-		bar(Vector3(x,-9.,-10.),Vector3(x,-24.,-10.),.78,IRON)
+		var foot_y:=minf(-10.,surface_y(end.x+x,end.z-10.)-end.y-.6)
+		bar(Vector3(x,-9.,-10.),Vector3(x,foot_y,-10.),.78,IRON)
+	# Tuning desk and booth share a real steel mounting frame. The low
+	# supports are outside the release path from the last summit horn.
+	var floor_:float=minf(-7.3,surface_y(end.x,end.z)-end.y-.6)
+	bar(Vector3(0,-5.43,0),Vector3(0,floor_,0),1.1,IRON)
+	bar(Vector3(0,-5.43,0),Vector3(0,-6.0,0),3.05,GUN)
+	for xx:float in [-1.7,1.7]:
+		bar(Vector3(xx,-5.7,-.6),Vector3(xx,-7.5,-6.0),.26,GUN)
 	# Distant receiving dishes: distinct silhouettes against a folded horizon.
 	for at:Vector3 in [Vector3(37,0,-108),Vector3(-142,0,-265),Vector3(126,0,-309),Vector3(280,0,-177)]:
-		at.y=ground(at.x,at.z)
+		at.y=surface_y(at.x,at.z)
 		origin("RemoteReceivingDish",at)
 		tower(Vector3(0,22,0),Vector3.RIGHT,24.,GUN)
 		dish(station,Vector3(0,23,0),Vector3(-.47,.78,.4),9.4,ICE)

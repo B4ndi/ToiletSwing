@@ -11,8 +11,8 @@ const SHELTER_MINT := Color("#71b8aa")
 const NAVY_FITTING := Color("#284c64")
 const CANOPY_NAVY := Color("#345773")
 const Liner := preload("res://CruiseLiner.gd")
-# Catch centers are authored against the actual fore-aft arc. Body trim never
-# gains pointer or player collision: only clean, visible gantries do.
+# Catch centers are authored against the actual fore-aft arc. Structural steel blocks the rider;
+# the grab mask still contains only the intended, visible gantries.
 const CATCHES := [
 	Vector3(0, 26, -25), Vector3(-7, 26, -66),
 	Vector3(-13, 25, -111), Vector3(6, 29, -165),
@@ -69,10 +69,24 @@ func build_room():
 	paint_davit(CATCHES[7], "KEEP HIGH")
 	paint_davit(CATCHES[8], "BOW")
 
-func visual_box(center: Vector3, size: Vector3, colour: Color) -> MeshInstance3D:
+func visual_box(center: Vector3, size: Vector3, colour: Color, structural := false) -> MeshInstance3D:
 	var panel := box(center, size, colour) as MeshInstance3D
 	panel.set_meta("solid_fixture", true)
+	if structural:
+		var shape := BoxShape3D.new()
+		shape.size = size
+		rider_structure(panel,shape)
 	return panel
+
+func rider_structure(model: MeshInstance3D, shape: Shape3D):
+	var solid := StaticBody3D.new()
+	solid.collision_layer = Liner.SHIP_CONTACT_LAYER
+	solid.collision_mask = 0
+	solid.add_to_group("break_floor")
+	model.add_child(solid)
+	var slot := CollisionShape3D.new()
+	slot.shape = shape
+	solid.add_child(slot)
 
 func visual_pipe(a: Vector3, b: Vector3, radius: float, colour: Color):
 	var mesh := CylinderMesh.new()
@@ -83,6 +97,11 @@ func visual_pipe(a: Vector3, b: Vector3, radius: float, colour: Color):
 	var pipe := part(self, (a+b)*0.5, mesh, colour)
 	pipe.basis = Basis(Quaternion(Vector3.UP, (b-a).normalized()))
 	pipe.set_meta("solid_fixture", true)
+	if radius >= 0.30:
+		var steel := CylinderShape3D.new()
+		steel.radius = radius
+		steel.height = mesh.height
+		rider_structure(pipe,steel)
 
 func deck_ribbon(stations: Array[Vector2], half_width: float, height: float, tint: Color, solid := false):
 	# One watertight-width ribbon, not a row of square floating platforms.
@@ -138,7 +157,7 @@ func recovery_deck(center: Vector3, size: Vector3):
 	var lip_bottom := center.y-size.y*0.5
 	if lip_bottom > hull_top:
 		visual_box(Vector3(center.x,(lip_bottom+hull_top)*0.5,center.z),
-			Vector3(size.x-0.28,lip_bottom-hull_top,size.z-0.28),LINE_IVORY)
+			Vector3(size.x-0.28,lip_bottom-hull_top,size.z-0.28),LINE_IVORY,true)
 	for side in [-1.0, 1.0]:
 		visual_box(center + Vector3(size.x * 0.5 * side, 0.10, 0),
 			Vector3(0.33, 0.55, size.z), LINE_IVORY)
@@ -155,9 +174,14 @@ func make_recovery_hoop(center: Vector3, caption := "SAFE DECK"):
 	beam.set_meta("catch_center", center)
 	for side in [-1.0, 1.0]:
 		var brace := center + Vector3(side * 5.2, 0, 0)
-		visual_pipe(brace-Vector3.UP*16, brace, 0.44, LINE_IVORY)
+		var foot := Vector3(brace.x,Liner.WEATHER_Y,brace.z)
+		if center == PORT_RECOVERY:
+			foot = Vector3(brace.x+side*5.0,-3.5,brace.z)
+		elif center == SHELTER_CATCHES[2]:
+			foot.x += side*4.0
+		visual_pipe(foot,brace,0.44,LINE_IVORY)
 		var wing := center + Vector3(side * 5.15, 0.89, 0)
-		visual_box(wing, Vector3(1.45, 0.28, 3.0), CANOPY_NAVY)
+		visual_box(wing, Vector3(1.45, 0.28, 3.0), CANOPY_NAVY,true)
 		visual_box(wing + Vector3(0, -0.07, 1.54), Vector3(1.5, 0.38, 0.1), SHELTER_MINT)
 	if not caption.is_empty(): mark_panel(center + Vector3(0, 0.11, 1.52), caption, 142, 0.009, DEEP_BLUE)
 
@@ -191,16 +215,18 @@ func make_gantry(center: Vector3, long_commit: bool):
 	catch_surface.set_meta("catch_center", center)
 	# Suspend the tested catch from equipment anchored on the ship's deck.
 	# At the open-water bend the articulated arm reaches past the port rail.
-	var outboard := center + Vector3(-width * 0.32, 2.45, 0)
+	# Put the boom above the over-the-top swing, not directly across the crest.
+	var outboard := center + Vector3(-width * 0.46, 11.3, 0)
 	var mounting_x := 25.0 if center.z > -320.0 else (15.0 if center.z > -370.0 else 13.0)
-	var base := Vector3(mounting_x, center.y + 4.7, center.z)
-	var heel := Vector3(mounting_x, center.y - 4.0, center.z)
+	var base := Vector3(mounting_x, center.y + 12.4, center.z)
+	var heel := Vector3(mounting_x, center.y + 5.7, center.z)
 	visual_pipe(Vector3(mounting_x,Liner.WEATHER_Y,center.z), base + Vector3.UP*4.6, 0.83, NAVY_FITTING)
 	visual_pipe(base, outboard, 0.62, NAVY_FITTING)
 	visual_pipe(heel, outboard.lerp(base,0.38), 0.39, HULL)
 	for side in [-1.0, 1.0]:
-		var head := center + Vector3(side * width*0.29, 1.78, 0)
-		visual_pipe(head, head + Vector3.UP*1.6, 0.24, LINE_IVORY)
+		var head := center + Vector3(side * width*0.44, 1.62, 0)
+		var overhead := outboard.lerp(base,inverse_lerp(outboard.x,base.x,head.x))
+		visual_pipe(head, overhead, 0.32, LINE_IVORY)
 		visual_box(center + Vector3(side * (width * 0.5 + 0.25), 0, 0), Vector3(0.42, 3.6, depth), HULL)
 	# Cream underside edges stop well short of the main brass aim face; this
 	# preserves a consistent silhouette for the physical catch.
@@ -232,7 +258,7 @@ func paint_davit(center: Vector3, caption: String):
 func make_promenade_awning():
 	# Put a deep fabric wing beside the actual mint hoop. The open center
 	# remains visible from the deck and the main flight line stays clear.
-	visual_box(Vector3(0.95, 5.65, -266.0), Vector3(5.2, 0.38, 14.0), CANOPY_NAVY)
+	visual_box(Vector3(0.95, 5.65, -266.0), Vector3(5.2, 0.38, 14.0), CANOPY_NAVY,true)
 	visual_box(Vector3(-1.66, 5.48, -266.0), Vector3(0.15, 0.56, 14.0), SHELTER_MINT)
 	visual_box(Vector3(0.95, 5.49, -258.98), Vector3(5.3, 0.53, 0.16), SHELTER_MINT)
 	for z in [-260.0, -271.8]:
@@ -240,7 +266,9 @@ func make_promenade_awning():
 		visual_pipe(Vector3(3.40, -3.36, z), Vector3(3.40, 5.48, z), 0.18, LINE_IVORY)
 	# Shelter the outer edge of the recovery deck rather than the fast line.
 	# The mint edge is decorative, not a grind or a new collision surface.
-	visual_box(Vector3(10.5, 3.4, -253), Vector3(5.2, 0.32, 28), Color("#37607b"))
+	visual_box(Vector3(10.5, 3.4, -253), Vector3(5.2, 0.32, 28), Color("#37607b"),true)
+	for z: float in [-264.5,-243.5]:
+		visual_pipe(Vector3(12.75,-3.5,z),Vector3(12.75,3.26,z),0.32,LINE_IVORY)
 	visual_box(Vector3(7.86, 3.26, -253), Vector3(0.14, 0.33, 28), LINE_IVORY)
 	visual_box(Vector3(10.7, -2.15, -256), Vector3(0.23, 0.18, 21), Color("#91c4ba"))
 	for offset in [-8.0, -3.0, 3.0, 8.0]:

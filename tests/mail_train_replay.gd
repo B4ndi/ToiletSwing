@@ -102,7 +102,7 @@ func run():
 			await physics_frame
 			ok=ok and g.mode=="play" and g.waiting_for_first_shot and not g.departed and not g.postmarked and g.exchange_count==0 and g.letter.visible and not g.arrived.visible and g.van.position==g.BOARD
 			if not ok:fail("Train route or replay reset invariant")
-			else:quit(0)
+			else:await preload("res://tests/tour25_30_replay_cleanup.gd").done(self,g)
 			return
 		if g.mode in ["end","crash"]:
 			if not miss:break
@@ -119,7 +119,7 @@ func run():
 			for i in 3:await physics_frame
 			var ok:bool=g.mode=="play" and g.waiting_for_first_shot and g.van.position==g.BOARD and g.letter.visible and not g.arrived.visible and not g.departed and g.exchange_count==0
 			print("mail_train exchanged bag → deliberate drop → Wipeout → Try again with car and bag back at siding: ",ok)
-			if ok:quit(0)
+			if ok:await preload("res://tests/tour25_30_replay_cleanup.gd").done(self,g)
 			else:fail("Bad train retry state")
 			return
 		if g.attached:

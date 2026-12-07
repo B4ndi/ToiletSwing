@@ -57,11 +57,7 @@ func want_finish(g)->bool:
 		if p.y>g.goal.y-3.2 and p.distance_to(g.goal)<6.15: return true
 	return false
 func clean_quit(g):
-	g.wind.stop()
-	g.wind.stream=null
-	g.queue_free()
-	for i in 12:await process_frame
-	quit(0)
+	await preload("res://tests/tour25_30_replay_cleanup.gd").done(self,g)
 func fail(note:String):
 	push_error(key+" "+note);quit(1)
 func run():

@@ -51,8 +51,20 @@ func run():
 		var verts: PackedVector3Array = channel.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 		var i := 3 * floori(float(verts.size())/9.0)
 		var middle := (verts[i]+verts[i+1]+verts[i+2])/3.0
-		var water_hit := crossing(g,liquid,middle+Vector3.UP*1.2,middle-Vector3.UP*0.4)
-		expect(not water_hit.is_empty() and water_hit.collider==liquid and liquid.is_in_group("water"),"Visible channel was not a liquid impact surface")
-		expect((g.player.collision_mask & liquid.collision_layer) != 0,"Player can pass through visible channel")
-		print("Water ray ",water_hit.get("position",Vector3.INF))
+		var ray := PhysicsRayQueryParameters3D.create(middle+Vector3.UP*1.2,middle-Vector3.UP*0.4,g.player.collision_mask,[g.player.get_rid()])
+		ray.hit_back_faces = true
+		var space: PhysicsDirectSpaceState3D = g.get_world_3d().direct_space_state
+		# At this channel triangle the east settling tank is 0.275 m above it.
+		# Check the actual first rider contact, then prove the recessed channel
+		# remains collidable at its own exact height underneath that tank.
+		var basin := g.get_node("Stormwater Infrastructure/EastSettlingWater/SculptedScenery") as MeshInstance3D
+		var basin_water := basin.get_child(0) as StaticBody3D
+		var visible := space.intersect_ray(ray)
+		expect(not visible.is_empty() and visible.collider==basin_water and basin_water.is_in_group("water")
+			and absf(visible.position.y-basin.to_global(basin.get_aabb().end).y)<.01,"Visible settling tank was not the first liquid impact")
+		ray.exclude = [g.player.get_rid(),basin_water.get_rid()]
+		var water_hit := space.intersect_ray(ray)
+		expect(not water_hit.is_empty() and water_hit.collider==liquid and liquid.is_in_group("water")
+			and water_hit.position.distance_to(middle)<.01,"Channel underneath the tank was not a liquid impact surface")
+		print("Water rays: settling tank ",visible.get("position",Vector3.INF),"; recessed channel ",water_hit.get("position",Vector3.INF))
 	quit(int(failures>0))

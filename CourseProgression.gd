@@ -5,6 +5,7 @@ const ORIGINAL_COURSE_COUNT := 5
 const NEXT_TEN_START := 10
 const NEXT_FIVE_START := 20
 const NEW_COURSES_START := 25
+const BATCH_35_START := 30
 const COURSES := [
 	{"key": "level1", "title": "Giant Public Bathroom", "scene": "res://GiantBathroom.tscn"},
 	{"key": "level2", "title": "Water Park", "scene": "res://WaterPark.tscn"},
@@ -36,6 +37,11 @@ const COURSES := [
 	{"key": "rainy_rooftops", "title": "Rainy Rooftops", "scene": "res://expansion/RainyRooftops.tscn", "hook": "Bounce off the striped awning", "accent": Color("#a9c8ea")},
 	{"key": "sushi_bar", "title": "Giant Sushi Bar", "scene": "res://expansion/SushiBar.tscn", "hook": "Time the chopsticks over the counter", "accent": Color("#f3b79f")},
 	{"key": "radio_array", "title": "Mountain Radio Array", "scene": "res://expansion/RadioArray.tscn", "hook": "Swing across the turning dish", "accent": Color("#bbd3b1")},
+	{"key": "bakery", "title": "Giant Bakery", "scene": "res://expansion/Bakery.tscn", "hook": "Cut inside on the dough hook", "accent": Color("#efb077")},
+	{"key": "fossil_dig", "title": "Fossil Dig", "scene": "res://expansion/FossilDig.tscn", "hook": "Thread the dinosaur ribs", "accent": Color("#d2b986")},
+	{"key": "movie_backlot", "title": "Movie Backlot", "scene": "res://expansion/MovieBacklot.tscn", "hook": "Crash through the stunt door", "accent": Color("#c6a9ea")},
+	{"key": "kite_beach", "title": "Kite Beach", "scene": "res://expansion/KiteBeach.tscn", "hook": "Cut the headland when the kites part", "accent": Color("#8dd9d7")},
+	{"key": "after_hours_library", "title": "After-Hours Library", "scene": "res://expansion/AfterHoursLibrary.tscn", "hook": "Open the hidden book return", "accent": Color("#e7abbd")},
 ]
 
 

@@ -97,7 +97,9 @@ static func decorate(game: Node3D,spec: Dictionary):
 		var foot: Vector3 = spec.goal + Vector3(-88.0+band*27.0+row*10.0,-45.0,-38.0-19.0*row+sin(j*1.81)*11.0)
 		forest_silhouette(grove,foot,13.0+8.0*absf(sin(j*1.783)),j,1.0 if j%2 else -1.0)
 	grove.finish(game,"HazeAndFernUnderstorey")
-	scenery.finish(game,"KapokFieldStation")
+	var venue=preload("res://expansion/GalleryContact.gd")
+	game.player.collision_mask |= venue.LAYER
+	venue.mesh(scenery.finish(game,"KapokFieldStation"),"WalkwayTrunksAndTimberContact")
 	canopy.finish(game,"SunlitEmergentCrowns")
 	Brush.label(game,Vector3(-20.3,17.9,-320.1),"CANOPY  •  04",Color("#f3dfa7"),.027,.65)
 
@@ -148,6 +150,18 @@ static func ring_walk(b,p: Vector3,r: float,phase: float):
 
 static func bridge(b,a: Vector3,c: Vector3,width: float,sag:=2.6):
 	var side:=Vector3.UP.cross(c-a).normalized();var n:=ceili(a.distance_to(c)/2.3)
+	# Rope ends need an abutment at the live tree, not just a disconnected
+	# line where a walk ends in the gap between its landing and the trunk.
+	for end:Vector3 in [a,c]:
+		var near:Vector3=ROOTS[0]
+		for root:Vector3 in ROOTS:
+			if Vector2(root.x-end.x,root.z-end.z).length_squared()<Vector2(near.x-end.x,near.z-end.z).length_squared(): near=root
+		var socket:=Vector3(near.x,end.y,near.z)
+		b.beam(socket,end,width*.89,.54,WOOD)
+		for hand:float in [-1,1]:
+			var eye:=end+side*width*.5*hand+Vector3.UP*1.9
+			var bolt:=socket+side*width*.5*hand+Vector3.UP*2.7
+			b.beam(bolt,eye,.18,.18,MANILA)
 	for j in n:
 		var t:=float(j)/n;var t2:=float(j+1)/n
 		var p:=a.lerp(c,t)-Vector3.UP*sin(PI*t)*sag
@@ -162,6 +176,16 @@ static func observatory(b,goal: Vector3):
 	# Finish on the near viewing balcony. The slit dome and telescope are
 	# beyond, not above or in front of the roll.
 	var hub:=goal+Vector3(-7,-5.9,-14)
+	# Stand the observatory and its finish balcony on an actual timber frame.
+	# The tall tree on the far side alone does not support either footprint.
+	for off: Vector3 in [Vector3(-4.5,0,-4.2),Vector3(4.5,0,-4.2),Vector3(0,0,5)]:
+		var leg:=hub+off
+		b.tube(Vector3(leg.x,-28.0,leg.z),leg,.81,.65,TIMBER,8)
+	for x:float in [-3.8,3.8]:
+		var front:=goal+Vector3(x,-5.49,.45)
+		var back:=hub+Vector3(x,0,1.9)
+		b.beam(back,front,1.25,.6,WOOD)
+		b.beam(Vector3(back.x,-7.9,back.z),front,.59,.56,TIMBER)
 	b.tube(hub,hub+Vector3.UP*8.2,9.2,8.8,Color("#d0b581"),12,.13)
 	b.tube(hub+Vector3.UP*8.10,hub+Vector3.UP*8.85,9.4,9.15,VERDIGRIS,14,.13)
 	b.tube(hub+Vector3.UP*8.8,hub+Vector3.UP*12.0,9.15,7.6,VERDIGRIS,14,.13)

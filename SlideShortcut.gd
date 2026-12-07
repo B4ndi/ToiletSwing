@@ -3,6 +3,7 @@ extends Node3D
 ## locks the rider into its path; ordinary swings never use this movement.
 ## While riding, the same player collider is swept through the original world.
 
+const STRUCTURE_LAYER := 1 << 13 # rider geometry, never a new plunger target
 const ENTRY_Z := -136.0
 const CAPTURE_STEPS := 8
 const EDGE_ALLOWANCE := 0.12
@@ -212,6 +213,23 @@ func art(mesh: Mesh, color: Color, label_text: String) -> MeshInstance3D:
 	add_child(model)
 	return model
 
+func structural_contact(model: MeshInstance3D):
+	var solid := StaticBody3D.new()
+	solid.collision_layer = STRUCTURE_LAYER
+	solid.collision_mask = 0
+	solid.add_to_group("break_floor")
+	model.add_child(solid)
+	var slot := CollisionShape3D.new()
+	if model.mesh is BoxMesh:
+		var box := BoxShape3D.new()
+		box.size = (model.mesh as BoxMesh).size
+		slot.shape = box
+	else:
+		var hull := model.mesh.create_trimesh_shape()
+		hull.backface_collision = true
+		slot.shape = hull
+	solid.add_child(slot)
+
 func strip(first: float, last: float, start_x: float, end_x: float, color: Color, label_text: String, lift := 0.018):
 	var stream := SurfaceTool.new()
 	stream.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -243,7 +261,9 @@ func direction_mark(surface: SurfaceTool, tip: float, width: float, thickness: f
 func support(at: Vector3, size: Vector3, color: Color, label_text: String):
 	var beam := BoxMesh.new()
 	beam.size = size
-	art(beam, color, label_text).position = at
+	var model := art(beam, color, label_text)
+	model.position = at
+	structural_contact(model)
 
 func brace(from: Vector3, to: Vector3, width: float, color: Color, label_text: String):
 	var beam := BoxMesh.new()
@@ -251,8 +271,10 @@ func brace(from: Vector3, to: Vector3, width: float, color: Color, label_text: S
 	var model := art(beam, color, label_text)
 	model.position = (from + to) * 0.5
 	model.look_at(to)
+	structural_contact(model)
 
 func build() -> void:
+	get_parent().player.collision_mask |= STRUCTURE_LAYER
 	var interior := SurfaceTool.new()
 	var runoff := SurfaceTool.new()
 	var edges := SurfaceTool.new()
@@ -282,7 +304,7 @@ func build() -> void:
 	interior.generate_normals()
 	edges.generate_normals()
 	art(interior.commit(), ENAMEL, "Open chute")
-	art(edges.commit(), SIDING, "Rolled sidewalls")
+	structural_contact(art(edges.commit(), SIDING, "Rolled sidewalls"))
 	# Quiet runoff tint through the whole chute makes the downhill line legible
 	# without adding any water, collision, or reflections.
 	art(runoff.commit(), RUNOFF, "Runoff liner")
@@ -301,7 +323,7 @@ func build() -> void:
 	strip(EXIT_S - 0.55, EXIT_S - 0.13, -3.4, 3.4, GRIP, "Kicker sill", 0.10)
 	for s in [6.0, 33.0, 63.0, 94.0, 101.0]:
 		var deck := course_point(s)
-		var footing := -14.92
+		var footing := -16.05
 		var cap := deck.y - 0.5
 		var height := cap - footing
 		for side in [-1.0, 1.0]:

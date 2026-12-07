@@ -91,6 +91,49 @@ func build_room():
 	sails.rotation.z = PHASE
 	preload("res://expansion/FoundryGreenScenery.gd").golf(self)
 	_build_nineteenth_hole()
+	_seat_fairways_and_ponds()
+	preload("res://prototypes/VenueShell.gd").install(self,[get_node("PuttingClubAndTurningMill"),get_node("NinthGreenClubhouseAndBoundaryHedges"),get_node("AfterHoursPinFlags")])
+
+# The main turf batch also contains four shallow ornamental ponds. Give the
+# wet surfaces their exact shapes and ordinary splash response, rather than
+# turning a turquoise patch into concrete or making the whole green liquid.
+func _seat_fairways_and_ponds() -> void:
+	var mesh: Mesh = get_node("CloverGreensAndPonds").mesh
+	var arrays := mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var paints: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var wet := Color("#57a9a7")
+	var centers := [Vector3(-8,-14.69,-71),Vector3(-59,-14.69,-138),Vector3(25,-14.69,-222),Vector3(59,-14.69,-255)]
+	var regions := [PackedVector3Array(),PackedVector3Array(),PackedVector3Array(),PackedVector3Array(),PackedVector3Array()]
+	for i in range(0,points.size(),3):
+		var region := 4
+		if paints[i].to_html(false) == wet.to_html(false):
+			var nearest := INF
+			for j in centers.size():
+				var distance := points[i].distance_squared_to(centers[j])
+				if distance < nearest:
+					nearest = distance
+					region = j
+		for k in 3: regions[region].append(points[i+k])
+	for j in regions.size():
+		if regions[j].is_empty(): continue
+		var body := StaticBody3D.new()
+		body.collision_layer = preload("res://prototypes/VenueShell.gd").LAYER
+		body.collision_mask = 0
+		if j==4:
+			body.name = "SolidFairways"
+			body.add_to_group("break_floor")
+		else:
+			body.name = "KoiPond%d" % j
+			body.add_to_group("water")
+			body.set_meta("pool_bounds",AABB(centers[j]-Vector3(13,1.8,9),Vector3(26,1.8,18)))
+		var shape := ConcavePolygonShape3D.new()
+		shape.backface_collision = true
+		shape.set_faces(regions[j])
+		var collider := CollisionShape3D.new()
+		collider.shape = shape
+		body.add_child(collider)
+		add_child(body)
 
 func advance_swivels(dt: float):
 	if mode == "play" and is_instance_valid(sails):
@@ -134,6 +177,14 @@ func _build_nineteenth_hole() -> void:
 	var cream:=Color("#e5cf9d")
 	var slate:=Color("#526d66")
 	var window:=Color("#455d58")
+	# Hang the fork board from its own canopy post, just behind the sign.
+	# The supports stay out of the line between the patio/mill grips.
+	var post := Vector3(-10.5,18.65,-151)
+	var end_rail := Vector3(-19.1,18.65,-148.2)
+	s.beam(post,end_rail,.37,.37,dark)
+	s.beam(post,Vector3(-9.0,18.65,-148.2),.37,.37,dark)
+	for dx: float in [-19.1,-9.0]:
+		s.beam(Vector3(dx,18.65,-148.2),Vector3(dx,10.85,-148.2),.20,.20,slate)
 	# The ninth green now sits on a real contoured mound. The lower ring extends
 	# into the old fairway and the near faces slope away from the airborne roll.
 	var center:=Vector3(CUP.x,-2.18,CUP.z)

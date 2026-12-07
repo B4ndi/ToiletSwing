@@ -16,12 +16,15 @@ const SCREEN:=Color("#9bd4d5")
 const BAGS:=[Color("#bf6e57"),Color("#bd954f"),Color("#688a86"),Color("#795879"),Color("#9d7770")]
 static func decorate(g:Node3D):
 	var d=Set.new(g,"ArrivalsAndSortHall")
+	var hull=preload("res://expansion/GalleryContact.gd")
+	g.player.collision_mask |= hull.LAYER
 	var raw:Array=[Vector3(0,0,25),g.START]
 	for mark:Array in g.TARGETS:raw.append(mark[1])
 	raw.append(g.FINISH)
 	raw.append(g.FINISH+Vector3(-14,0,-18))
 	var path=d.paths(raw,-16.96)
 	d.strip(path,-22.0,23.0,FLOOR,"ArrivalsFloor")
+	hull.mesh(d.world.get_child(-1),"ArrivalsFloorContact")
 	_terminals(d,raw)
 	var guide=d.paths(raw,-16.88)
 	d.strip(guide,-9.1,-8.6,LIME,"HighVisibilityGuide")
@@ -45,7 +48,7 @@ static func decorate(g:Node3D):
 		foot.y=-16.6
 		var top:=Vector3(foot.x,p.y+0.1,foot.z)
 		# The pin is always the coloured face, never a loose airborne platform.
-		d.rod(foot,top,0.9,STEEL)
+		d.rod(foot-Vector3.UP*.4,top,0.9,STEEL)
 		d.beam(top,p+right*bank*5.0,0.8,0.7,STEEL)
 		d.rod(top-Vector3.UP*4.5,p+right*bank*7.0,0.35,SLATE)
 		d.cube(p+Vector3(0,0.9,-1.9),Vector3(10.3,1.2,1.1),INK)
@@ -67,6 +70,9 @@ static func decorate(g:Node3D):
 	_finish(d,g.FINISH)
 	_plane(d,Vector3(112,-9,-308))
 	d.seal()
+	for piece in d.world.find_children("*","MeshInstance3D",false,false):
+		if String(piece.name)=="OversizeClaim" or String(piece.name).contains("Canopy"):
+			hull.mesh(piece,"TerminalSurfaceContact")
 
 static func _oval(center:Vector3,rx:float,rz:float,t:float)->Vector3:
 	# Flattened toward its transfer feeder, not a bank of rectangular tiles.
@@ -78,6 +84,10 @@ static func _island(d,base:Vector3,rx:float,rz:float,idx:int):
 	d.cyl(base+Vector3.UP*3.0,Vector3(rx*1.96,0.48,rz*1.96),INK)
 	d.cyl(base+Vector3.UP*3.35,Vector3(rx*1.54,0.50,rz*1.55),BLUE)
 	d.cyl(base+Vector3.UP*3.68,Vector3(rx*1.46,0.32,rz*1.45),SLATE)
+	# Each raised carousel shelf has its own real contact radius/height;
+	# the old single core ended below all four polished claim surfaces.
+	for ledge:Array in [[2.70,2.02,2.02,.52],[3.0,1.96,1.96,.48],[3.35,1.54,1.55,.5],[3.68,1.46,1.45,.32]]:
+		d.ellipse_contact(base+Vector3.UP*ledge[0],rx*ledge[1]*.5,rz*ledge[2]*.5,ledge[3],"CarouselSurface")
 	for i in 48:
 		var ang:float=i*TAU/48
 		var a:=_oval(base+Vector3.UP*3.26,rx*0.78,rz*0.79,ang)
@@ -93,7 +103,7 @@ static func _island(d,base:Vector3,rx:float,rz:float,idx:int):
 	d.cube(rear+Vector3(0,1.85,4.1),Vector3(6,2.3,0.3),INK)
 	d.cube(rear+Vector3(0,3.35,4.2),Vector3(8.2,0.25,0.47),LIME)
 	d.beam(rear+Vector3(0,1.37,4.3),rear+Vector3(0,0.3,7.5),6.2,0.34,SHUTTER)
-	d.cube(base+Vector3(0,9,0),Vector3(0.5,9,0.5),STEEL)
+	d.cube(base+Vector3(0,8.45,0),Vector3(0.5,9.4,0.5),STEEL)
 	d.cube(base+Vector3(0,14.4,0),Vector3(8.9,4.2,0.7),INK)
 	d.text(base+Vector3(0,14.45,0.39),"%02d"%(idx+1),3.3,LIME)
 
@@ -122,6 +132,8 @@ static func _window_bay(d,base:Vector3,along:Vector3,out:Vector3,h:float,j:int):
 			d.rod(p+Vector3.UP*h,end,0.50,SLATE)
 			d.beam(end-along*2.0,end+along*2.0,0.7,0.30,SHELL)
 	d.beam(a+Vector3.UP*(h*0.64),b+Vector3.UP*(h*0.64),0.85,0.28,SHUTTER)
+	for face:Array in [[2.0,1.2,4.0],[h*.52,.55,h-5.6],[h-.3,1.2,.9]]:
+		d.deck_contact(a+Vector3.UP*face[0],b+Vector3.UP*face[0],face[1],face[2],"WindowBayContact")
 
 static func _control(d,base:Vector3,yaw:float,idx:int):
 	var b:=Basis(Vector3.UP,yaw)
@@ -131,6 +143,8 @@ static func _control(d,base:Vector3,yaw:float,idx:int):
 			d.rod(p,p+Vector3.UP*10.0,0.65,STEEL)
 	d.cube(base+Vector3.UP*8.9,Vector3(12,1.0,10),AMBER,yaw)
 	d.cube(base+Vector3.UP*11.7,Vector3(11.5,5.3,9.4),SHELL,yaw)
+	var box:=BoxShape3D.new();box.size=Vector3(11.5,5.3,9.4)
+	d.contact(base+Vector3.UP*11.7,box,b,"ControlCabinContact")
 	d.cube(base+b*Vector3(0,12.4,4.8),Vector3(9.2,2.6,0.3),BLUE,yaw)
 	d.cube(base+Vector3.UP*14.6,Vector3(13,0.8,10.5),STEEL,yaw)
 	d.text(base+b*Vector3(0,10.0,4.92),"DISPATCH" if idx==0 else "SORT CONTROL",0.9,INK,yaw)
@@ -166,10 +180,14 @@ static func _sorter(g:Node3D,d):
 	d.cube(hook,Vector3(7.7,3.4,0.7),INK)
 	d.text(hook+Vector3(0,0.35,0.39),"EXPRESS",1.20,LIME)
 	d.text(hook+Vector3(0,-1.07,0.39),"↓  BELT  ↓",0.70,SHELL)
-	d.rod(hook-Vector3.UP*2,Vector3(hook.x,-16.6,hook.z),0.52,SLATE)
+	d.rod(hook-Vector3.UP*1.67,Vector3(hook.x,-17.0,hook.z),0.52,SLATE)
 	_bag(d,g.BELT_START+g.belt_right(0)*(-g.BELT_HALF-2.5)-Vector3.UP*0.63,0.2,1.42,BAGS[3])
 static func _finish(d,finish:Vector3):
-	d.rounded(finish+Vector3(0,-5.7,-2),Vector3(24.0,1.8,16.8),5.6,STEEL,"OversizeClaim")
+	d.rounded(finish+Vector3(0,-5.7,-4.6),Vector3(23.5,1.8,14.0),5.6,STEEL,"OversizeClaim")
+	for x: float in [-8.4,8.4]:
+		for z: float in [-6.0,2.0]:
+			var pier:=finish+Vector3(x,-6.6,z)
+			d.rod(Vector3(pier.x,-17.0,pier.z),pier,.84,STEEL)
 	d.cube(finish+Vector3(0,1.0,-8.8),Vector3(19,10.5,2.1),SHELL)
 	d.cube(finish+Vector3(0,0.2,-7.6),Vector3(10.8,5.1,0.4),INK)
 	for i in 12:
@@ -191,6 +209,7 @@ static func _plane(d,p:Vector3):
 # customs. Skylights expose strips of blue; the transfer across claim 03 is
 # deliberately open. Wide enough for the camera even on the express line.
 static func _terminals(d,raw:Array):
+	var hull=preload("res://expansion/GalleryContact.gd")
 	for span in [[0,6,0],[6,12,1],[12,15,3],[15,raw.size()-1,2]]:
 		var knots:Array=[]
 		for j in range(span[0],span[1]+1): knots.append(raw[j])
@@ -226,10 +245,13 @@ static func _terminals(d,raw:Array):
 				d.rod(b-Vector3.UP*5.8,b-side*7.0+Vector3.UP,0.32,STEEL)
 				d.beam(ac+side*0.4-Vector3.UP*1.95,ac+side*3.8-Vector3.UP*1.95,0.55,0.23,SHELL)
 		d.strip(ribbon,-inner,-8.0,dark,"GateAtriumRoof")
+		hull.mesh(d.world.get_child(-1),"TerminalRoofOrApronContact")
 		d.strip(ribbon,8.0,outer,dark,"AirsideVault")
+		hull.mesh(d.world.get_child(-1),"TerminalRoofOrApronContact")
 		# A wider terrazzo area grounds the building and the carousels.
 		var base:PackedVector3Array=d.paths(knots,-17.09-float(span[2])*0.10)
 		d.strip(base,-inner-3.0,outer+3.0,Color("#939d99"),"TerminalApron")
+		hull.mesh(d.world.get_child(-1),"TerminalRoofOrApronContact")
 		for i in facade.size()-1:
 			var a:=facade[i]
 			var b:=facade[i+1]
@@ -245,7 +267,8 @@ static func _terminals(d,raw:Array):
 			var c:=innerwall[i]
 			var e:=innerwall[i+1]
 			d.beam(c+Vector3.UP*(-7.1),e+Vector3.UP*(-7.1),0.94,19.8,Color("#788482"))
-			if span[2] == 3 and c.distance_squared_to(e) > 0.4:
+			d.deck_contact(a+Vector3.UP*((h-17.0)*.5),b+Vector3.UP*((h-17.0)*.5),.48,h+17.0,"OuterTerminalGlass")
+			if c.distance_squared_to(e) > 0.4:
 				d.deck_contact(c+Vector3.UP*(-7.1),e+Vector3.UP*(-7.1),0.94,19.8,"ClaimConnectorGlassWall")
 			if i%2==0:
 				d.beam(c+Vector3.UP*1.6,e+Vector3.UP*1.6,1.08,2.4,AMBER)

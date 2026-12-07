@@ -21,7 +21,11 @@ func run():
 	await physics_frame
 	var game = current_scene
 	var slide = game.slide_shortcut
-	check(slide.find_children("*","CollisionObject3D",true,false).is_empty(), "Shortcut art adds a collider")
+	var backings: Array = slide.find_children("*","CollisionObject3D",true,false)
+	check(not backings.is_empty(), "Open chute has no physical backing")
+	for solid: CollisionObject3D in backings:
+		check(solid.collision_layer == slide.STRUCTURE_LAYER and (solid.collision_layer & (1 | game.PLUNGE_SURFACE_LAYER)) == 0,
+			"Chute backing must be rider-only, not a new plunger target")
 	for mesh in slide.find_children("*","MeshInstance3D",true,false):
 		check(mesh.get_meta("solid_fixture",false), "Shortcut art becomes an aim surface")
 	var lip: Vector3 = slide.course_point(0.0)

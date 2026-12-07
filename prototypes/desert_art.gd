@@ -101,7 +101,7 @@ static func decorate(game: Node3D,spec: Dictionary):
 		var foot:=mouth+crossway*(-8.9 if j==0 else 9.0)-jet*.8
 		windsock(settings,foot+Vector3.UP*(4.75 if j==0 else 3.2),jet,g)
 	var receiver: Vector3=game.TARGETS[10][1]
-	windsock(settings,receiver+Vector3(-9,1,2),jet,g)
+	windsock(settings,receiver+Vector3(-14.0,1,6.8),jet,g)
 	var dust:=Brush.new()
 	for i in 16:
 		var d:=fmod(i*11.37,40.0);var lat:=sin(i*3.62)*5.5
@@ -117,7 +117,9 @@ static func decorate(game: Node3D,spec: Dictionary):
 		var rear: Vector3 = game.STOP + Vector3(-116.0+i*36.0,-34.4,-74.0-13.0*cos(i*0.81))
 		mesa(world,rear,23.0+5.0*(i%3),14.5+13.0*absf(sin(i*1.31)),11+i)
 	world.finish(game,"MesasAndSaguaro")
-	settings.finish(game,"RoadsideCutAndWaterWorks")
+	var venue=preload("res://expansion/GalleryContact.gd")
+	game.player.collision_mask |= venue.LAYER
+	venue.mesh(settings.finish(game,"RoadsideCutAndWaterWorks"),"TimberPlantAndMotorCourtContact")
 	Brush.label(game,game.STOP+Vector3(9.1,4.15,-15.3),"LAST CHANCE",Color("#f7e6b5"),.035,-.18)
 	Brush.label(game,game.STOP+Vector3(9.1,1.95,-15.15),"FUEL  /  WC",Color("#c7e2ca"),.021,-.18)
 
@@ -134,7 +136,7 @@ static func cactus(b,p: Vector3,h: float,j: int):
 		var elbow:=a+Vector3(s*h*.27,.21*h,0)
 		b.tube(a,elbow,h*.073,h*.060,color,6);b.tube(elbow,elbow+Vector3.UP*h*.30,h*.060,h*.04,color,6)
 static func lip(b,p: Vector3,out: Vector3,col: Color):
-	var bank:=p+out*31;var root:=bank-Vector3.UP*26
+	var bank:=p+out*31;var root:=Vector3(bank.x,-33.0,bank.z)
 	b.tube(root,bank-Vector3.UP*5,6.5,3.55,col,8,.3,1.45)
 	b.tube(bank-Vector3.UP*5,p+out*12-Vector3.UP*1.6,4.9,2.55,col,8,.5)
 	b.tube(p+out*12-Vector3.UP*1.6,p+out*3.4,2.55,1.00,RIDGE,7,.5)
@@ -190,6 +192,7 @@ static func old_highway(b,a: Vector3,c: Vector3,g: float):
 static func windsock(b,tip: Vector3,dir: Vector3,g: float):
 	b.tube(Vector3(tip.x,g,tip.z),tip,.20,.14,IRON,7)
 	var p:=tip+Vector3.UP*.55
+	b.tube(tip,p,.14,.12,IRON,6)
 	for j in 5:
 		var n:=p+dir*(.86 if j==0 else 1.05)-Vector3.UP*(.05+j*.015)
 		b.tube(p,n,.83-j*.11,.83-(j+1)*.11,ORANGE if j%2==0 else FLAX,10)
@@ -198,6 +201,15 @@ static func stop(b,goal: Vector3):
 	# The roll hangs on the near forecourt, framed by last-chance pump
 	# islands and the motel restroom's sage/tangerine scalloped roof.
 	var hub:=goal+Vector3(10,-6,-22)
+	# Stepped sandstone station lot down to the dry wash: the restroom and
+	# pumps used to sit thirty metres above the floor with no supports.
+	var grade:=goal.y-4.83
+	var court:=Vector3(goal.x+5,-33,goal.z-12)
+	b.tube(court,Vector3(court.x,grade-.55,court.z),16.5,13.8,CLAY,12,0,1.65)
+	b.tube(Vector3(court.x,grade-.55,court.z),Vector3(court.x,grade,court.z),14.2,14.3,SAND,12,0,1.65)
+	for side:float in [-1,1]:
+		var pier:=goal+Vector3(5.4*side,-4.75,1.7)
+		b.tube(Vector3(pier.x,-33,pier.z),pier,.82,.64,SHALE,8)
 	b.slab(hub+Vector3.UP*3.2,Vector3(23,6.4,11),Color("#e2c497"))
 	b.slab(hub+Vector3.UP*6.8,Vector3(24.7,1.2,12.4),RUST)
 	b.slab(hub+Vector3.UP*6.5+Vector3.BACK*6.13,Vector3(24.2,.46,.34),ORANGE)

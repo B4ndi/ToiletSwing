@@ -163,7 +163,7 @@ func make_cabins():
 		var high: float = t[5]
 		var radius := width*0.47
 		contact(body("Passenger deck",Vector3(x,(low+high)*0.5,z),Vector3(width,high-low,length),radius,WHITE), "fixture")
-		body("Wraparound promenade lip",Vector3(x,high-0.24,z),Vector3(width+2.1,0.55,length+2.1),radius+1.0,WHITE)
+		contact(body("Wraparound promenade lip",Vector3(x,high-0.24,z),Vector3(width+2.1,0.55,length+2.1),radius+1.0,WHITE))
 		for side: float in [-1.0,1.0]:
 			var mid := (low+high)*0.5
 			var from := z-length*0.5+radius+1.2
@@ -175,15 +175,19 @@ func make_cabins():
 			if low > 1 and high < 29:
 				var rail_x := x+side*(width*0.5+0.72)
 				panel(Vector3(rail_x,high+0.68,(from+to)*0.5),Vector3(0.18,0.16,to-from),GOLD)
+				# Batched rail uprights actually sit on the overhanging deck lip.
+				var intervals := ceili((to-from)/5.6)
+				for k in intervals+1:
+					panel(Vector3(rail_x,high+0.34,lerpf(from,to,float(k)/intervals)),Vector3(0.14,0.67,0.14),WHITE)
 
 func make_wheelhouse():
-	body("Forward bridge",Vector3(32.2,33,-286),Vector3(36,6.6,26),11.8,WHITE)
+	contact(body("Forward bridge",Vector3(32.2,32.8,-286),Vector3(36,7.0,26),11.8,WHITE))
 	body("Panoramic bridge windows",Vector3(32.2,34.2,-286.5),Vector3(36.4,2.15,25.9),11.8,INK)
-	body("Bridge brow",Vector3(32.2,36.65,-286.5),Vector3(38.7,0.65,27.7),12.3,WHITE)
+	contact(body("Bridge brow",Vector3(32.2,36.65,-286.5),Vector3(38.7,0.65,27.7),12.3,WHITE))
 	for x in [27.3,30.6,33.9,37.2]:
 		panel(Vector3(x,34.2,-299.48),Vector3(0.23,2.17,0.12),WHITE)
 	for side: float in [-1.0,1.0]:
-		body("Bridge wing",Vector3(32.2+side*19.35,31.1,-285.2),Vector3(6.7,1.3,8.0),2.9,WHITE)
+		contact(body("Bridge wing",Vector3(32.2+side*19.35,31.1,-285.2),Vector3(6.7,1.3,8.0),2.9,WHITE))
 	tube("Radar mast",Vector3(33,36.6,-281),Vector3(33,48,-281),0.53,0.33,NAVY)
 	tube("Radar yard",Vector3(29.3,44.2,-281),Vector3(36.7,44.2,-281),0.22,0.22,WHITE)
 	body("Radar bar",Vector3(33,47.95,-281),Vector3(8.2,0.45,1.27),0.4,WHITE)
@@ -235,9 +239,9 @@ func make_lifeboats():
 				tube("Davit arm",shoulder,shoulder+Vector3(-side*4.3,-1.55,0),0.25,0.29,WHITE)
 
 func make_sundeck():
-	body("Sundeck",Vector3(37,29.55,-140),Vector3(24,0.75,163),11.6,TEAK)
-	body("Sundeck splash pool coping",Vector3(37,29.99,-100),Vector3(15.8,0.48,26),7,POOL_LIP)
-	body("Sundeck splash pool",Vector3(37,30.24,-100),Vector3(13.1,0.18,23),6.2,WATER)
+	contact(body("Sundeck",Vector3(37,29.55,-140),Vector3(24,0.75,163),11.6,TEAK))
+	contact(body("Sundeck splash pool coping",Vector3(37,29.99,-100),Vector3(15.8,0.48,26),7,POOL_LIP))
+	contact(body("Sundeck splash pool",Vector3(37,30.24,-100),Vector3(13.1,0.18,23),6.2,WATER))
 	for x in [29.6,44.4]:
 		for z in [-116.0,-109.0,-94.0,-87.0]:
 			panel(Vector3(x,30.09,z),Vector3(1.32,0.30,3.8),WHITE,Basis(Vector3.UP,PI*0.17))
@@ -250,13 +254,14 @@ func make_sundeck():
 
 func make_foredeck():
 	# The finish remains at the bow and now lands on a visible raised deck
-	# connected to the hull below rather than a pad floating in open water.
-	body("Raised foredeck",Vector3(2,(WEATHER_Y-0.08)*0.5,-419.5),Vector3(28,-WEATHER_Y-0.08,39),12.4,WHITE)
-	body("Foredeck teak margin",Vector3(2,-0.08,-419.5),Vector3(28.35,0.12,39.35),12.6,TEAK)
+	# connected to the hull. Set back its inboard end: the low port route
+	# rises from below weather-deck height immediately before the bow.
+	contact(body("Raised foredeck",Vector3(2,(WEATHER_Y-0.08)*0.5,-424.8),Vector3(28,-WEATHER_Y-0.08,28.4),12.4,WHITE))
+	contact(body("Foredeck teak margin",Vector3(2,-0.08,-424.8),Vector3(28.35,0.12,28.7),12.6,TEAK))
 	tube("Bow jackstaff",Vector3(0,WEATHER_Y,-451),Vector3(0,4.2,-451),0.15,0.10,WHITE)
 	panel(Vector3(1.3,3.25,-451),Vector3(2.5,1.1,0.09),TERRACOTTA)
 	for side: float in [-1.0,1.0]:
-		tube("Foredeck capstan",Vector3(side*9,0,-411),Vector3(side*9,1.2,-411),0.95,1.11,NAVY)
+		tube("Foredeck capstan",Vector3(side*9,0,-418),Vector3(side*9,1.2,-418),0.95,1.11,NAVY)
 	for side: float in [-1.0,1.0]:
 		var nameplate := Label3D.new()
 		nameplate.text = "ROYAL FLUSH"

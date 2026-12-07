@@ -486,3 +486,13 @@ func build_finish():
 	build_roll()
 	roll.scale = Vector3.ONE * 3
 	box(Vector3(goal.x, -0.1, goal.z), Vector3(29, 0.2, 21), Color("#d9d4b9"), "finish_pad")
+
+	# The pad is a viewing pier, not an unsupported tile above the pool.
+	for dz: float in [-7.4, 7.4]:
+		var girder := box(Vector3(goal.x, -0.62, goal.z+dz), Vector3(24.0,0.86,1.1), Color("#6f8178"), "break_floor")
+		girder.name = "Finish pier girder"
+		girder.get_child(0).collision_layer = preload("res://SlideShortcut.gd").STRUCTURE_LAYER
+		for dx: float in [-10.5, 10.5]:
+			var pile := box(Vector3(goal.x+dx,-8.52,goal.z+dz),Vector3(1.15,15.1,1.15), Color("#727d74"), "break_floor")
+			pile.name = "Finish pier pile"
+			pile.get_child(0).collision_layer = preload("res://SlideShortcut.gd").STRUCTURE_LAYER

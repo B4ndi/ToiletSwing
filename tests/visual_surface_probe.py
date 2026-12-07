@@ -166,7 +166,7 @@ def run(config):
  k,proj,dest=config
  s,args=REPLAYS[k]; d=dest/k;d.mkdir(parents=True,exist_ok=True)
  with tempfile.TemporaryDirectory() as t:
-  f=P(t)/'s.gd';f.write_text('extends "res://tests/%s.gd"\nconst KEY:="%s"\n'%(s,k)+HOOK)
+  f=P(t)/'s.gd';f.write_text('extends "res://tests/%s.gd"\nconst SURFACE_COURSE_KEY:="%s"\n'%(s,k)+HOOK.replace("!=KEY","!=SURFACE_COURSE_KEY"))
   # Native render backend updates all MultiMesh transforms; draw loop stays off.
   cmd=['godot','--display-driver','x11','--rendering-method','gl_compatibility','--audio-driver','Dummy','--disable-render-loop','--path',str(proj),'--resolution','390x844','--fixed-fps','120','--script',str(f)]
   if args: cmd+=['--']+args

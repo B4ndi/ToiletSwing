@@ -91,7 +91,7 @@ static func build_van(g):
 	k.rod(Vector3(3,.5,-1.6),Vector3(10,1.3,-1.6),.57,ROUGE,8)
 	k.rod(Vector3(3,.5,1.6),Vector3(10,1.3,1.6),.57,ROUGE,8)
 	g.catcher=k.flush(p,"PostalRoofJib")
-	body_for(g.catcher,32).set_meta("pivot",p)
+	body_for(g.catcher,32 | (1<<8)).set_meta("pivot",p)
 	k=Brush.new()
 	k.block(Vector3(13.3,-4.0,0),Vector3(10.6,6.4,18.5),ROUGE)
 	k.block(Vector3(13.3,-6.92,0),Vector3(11.0,.85,19.8),INK)
@@ -123,6 +123,7 @@ static func build_van(g):
 	k.rod(Vector3(3.9,-1.65,0),Vector3(3.9,-.7,0),.66,BUFF,8)
 	k.rod(Vector3(3.9,-3.4,0),Vector3(3.9,-1.6,0),1.32,ROUGE,9,.82)
 	g.letter=k.flush(p,"MailPouch")
+	body_for(g.letter,1<<8)
 
 static func build_valley(g):
 	var k=Brush.new()
@@ -131,7 +132,8 @@ static func build_valley(g):
 	scenery(g)
 	var post=g.BOARD.lerp(g.EXCHANGE,g.POST_AT)+Vector3(4.15,-2.95,0)
 	k=Brush.new()
-	k.block(Vector3(0,-7.4,0),Vector3(.72,15,1.1),INK)
+	var base_of_post:float=-33.5-post.y
+	k.block(Vector3(0,(base_of_post+.10)*.5,0),Vector3(.72,.10-base_of_post,1.1),INK)
 	k.block(Vector3(0,-.93,0),Vector3(3.25,1.35,3.5),WOOD)
 	var post_mesh:MeshInstance3D=k.flush(g,"WaysideMailExchange")
 	post_mesh.position=post
@@ -139,9 +141,11 @@ static func build_valley(g):
 	k=Brush.new()
 	k.block(Vector3(-1.3,.55,0),Vector3(2.58,1.02,.28),MAIL)
 	g.dispatch_flag=k.flush(g,"PostalFlag");g.dispatch_flag.position=post
+	body_for(g.dispatch_flag,1<<8)
 	k=Brush.new()
 	k.rod(Vector3(0,0,0),Vector3(0,1.68,0),1.17,ROUGE,9,.65)
 	g.arrived=k.flush(g,"ReceivedPouch");g.arrived.position=post
+	body_for(g.arrived,0)
 	g.arrived.hide()
 
 static func _flat(p:Vector3)->Vector3:return Vector3(p.x,0,p.z)
@@ -290,13 +294,13 @@ static func scenery(g):
 		var top:=at+Vector3.UP*(8.7 if TYPES[i]=="clock" else 6.8)
 		var outside:=top+side*reach*hand
 		if i not in [8,9]: # tunnel lanterns hang from vaulted masonry
-			detail.rod(outside,Vector3(outside.x,-31,outside.z),.78,Color("#52634f"),8,.98)
+			detail.rod(outside,Vector3(outside.x,-33.5,outside.z),.78,Color("#52634f"),8,.98)
 			detail.rod(outside,top,.48,INK,7)
 			detail.rod(outside-Vector3.UP*5.6,outside-side*hand*6,.38,Color("#657b6c"),6)
 			for j2 in 3:
 				var pt:=outside-Vector3.UP*(2.3+j2*1.1)
 				detail.rod(pt-Vector3.UP*.20,pt+Vector3.UP*.20,.84,BUFF if j2!=1 else ROUGE,7)
-		var h:=4.9 if TYPES[i]=="clock" else (2.9 if TYPES[i] in ["bell","lantern","token"] else 1.2)
+		var h:float={"clock":7.6,"bell":2.45,"lantern":2.80,"token":3.34,"punch":1.06,"comb":.59,"signal":1.40,"drum":1.96}[TYPES[i]]
 		var head:=Vector3(at.x,top.y+11 if i in [8,9] else top.y,at.z)
 		detail.rod(head,at+Vector3.UP*h,.28,INK,7)
 	# A real short daylight tunnel bored through a spur. Arch faces are solid
@@ -330,7 +334,8 @@ static func scenery(g):
 		for sign_:float in [-1,1]:
 			var v:=aa+r*27*sign_;var w:=bb+s*27*sign_
 			tunnel.quad(v+Vector3.UP,v-Vector3.UP*32,w-Vector3.UP*32,w+Vector3.UP,Color("#8b927e"),-r*sign_)
-			tunnel.quad(v+Vector3.UP*1.4,v+Vector3.UP*.6,w+Vector3.UP*.6,w+Vector3.UP*1.4,BUFF,-r*sign_)
+			var vtrim:=v-r*sign_*.06;var wtrim:=w-s*sign_*.06
+			tunnel.quad(vtrim+Vector3.UP*.97,vtrim+Vector3.UP*.17,wtrim+Vector3.UP*.17,wtrim+Vector3.UP*.97,BUFF,-r*sign_)
 			# Broad cladding behind the portal, never fills its open centre.
 			var p0:=aa+r*sign_*32+Vector3.UP*18
 			var p1:=bb+s*sign_*32+Vector3.UP*18
@@ -352,6 +357,17 @@ static func scenery(g):
 	# emblem. Away from the catch margins; all shed surfaces are solid.
 	_station(detail,Vector3(19,-10,4),-.18,true)
 	_station(detail,g.PAPER+Vector3(-14,-12,-13),.83,false)
+	# A track-spanning postal loading gantry carries the roll deck. Leave the
+	# sleepers and both rail lines unobstructed instead of dropping a post into them.
+	var f:Vector3=g.PAPER
+	var travel:Vector3=_flat(f-g.ROWS[-1][1]).normalized();var cross_:=travel.cross(Vector3.UP)
+	for zside:float in [-1,1]:
+		var beam:=f+travel*zside*3.2-Vector3.UP*5.77
+		detail.rod(beam-cross_*8.25,beam+cross_*8.25,.48,WOOD,8)
+		for xside:float in [-1,1]:
+			var leg:=beam+cross_*xside*8.25
+			detail.rod(leg,Vector3(leg.x,-33.5,leg.z),.57,INK,8,.75)
+			detail.rod(leg-Vector3.UP*3.7,beam+cross_*xside*4.0,.37,WOOD,8)
 	_station(detail,Vector3(72,-13,-275),.23,true)
 	body_for(landscape.flush(g,"FoldedAlpineValley"),1,"break_floor")
 	body_for(railway.flush(g,"ViaductAndPostalRails"),1,"break_floor")
@@ -363,6 +379,15 @@ static func _station(k,c:Vector3,yaw:float,small:bool):
 	var sc:=.8 if small else 1.12
 	var pose:=Basis(Vector3.UP,yaw)
 	var w:=17*sc;var d:=12*sc;var h:=10*sc
+	# Stilt foundations meet the folded valley/ballast under every depot. The
+	# deck and X braces keep the high finish depot readable from below.
+	k.block(c-Vector3.UP*(h*.03+.34),Vector3(w+.85,.68,d+.85),WOOD,pose)
+	for zside:float in [-1,1]:
+		var near:=c+pose.z*zside*(d*.5-.65)-Vector3.UP*(h*.03+.52)
+		for xside:float in [-1,1]:
+			var leg:=near+pose.x*xside*(w*.5-.9)
+			k.rod(leg,Vector3(leg.x,-33.55,leg.z),.62,INK,8,.82)
+			k.rod(leg-Vector3.UP*5.5,near-pose.x*xside*(w*.5-.9),.31,WOOD,7)
 	k.block(c+Vector3.UP*h*.47,Vector3(w,h,d),Color("#ba8662"),pose)
 	k.block(c+Vector3.UP*(h+.1),Vector3(w+2.0,.7,d+2.6),BUFF,pose)
 	for sign_:float in [-1,1]:

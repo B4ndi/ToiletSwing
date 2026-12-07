@@ -93,8 +93,8 @@ func advance_swivels(dt: float):
 			# the jib disappears into the real receiving bin at that location.
 			postmarked=true
 			exchange_count+=1
-			letter.hide()
-			arrived.show()
+			letter.hide();letter.get_node("RealSurface").collision_layer=0
+			arrived.show();arrived.get_node("RealSurface").collision_layer=1<<8
 			dispatch_flag.rotation.z=-.81
 			cue.fire()
 			aim_message="MAIL DELIVERED!"
@@ -108,8 +108,10 @@ func reset():
 	postmarked=false
 	exchange_count=0
 	if is_instance_valid(van):van.position=BOARD
-	if is_instance_valid(letter):letter.show()
-	if is_instance_valid(arrived):arrived.hide()
+	if is_instance_valid(letter):
+		letter.show();letter.get_node("RealSurface").collision_layer=1<<8
+	if is_instance_valid(arrived):
+		arrived.hide();arrived.get_node("RealSurface").collision_layer=0
 	if is_instance_valid(dispatch_flag):dispatch_flag.rotation.z=0
 	if is_instance_valid(cue):cue.stop()
 

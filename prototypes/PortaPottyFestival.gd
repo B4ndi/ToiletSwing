@@ -66,7 +66,7 @@ func build_room():
 		deck.name = "SunwheelRoof%d" % i
 		deck.set_meta("solid_fixture", true)
 		var body := deck.get_child(0) as StaticBody3D
-		body.collision_layer = PLUNGE_SURFACE_LAYER
+		body.collision_layer = PLUNGE_SURFACE_LAYER | preload("res://prototypes/festival_art.gd").VENUE_LAYER
 		body.collision_mask = 0
 		body.set_meta("pivot", mount)
 	update_sunwheel()

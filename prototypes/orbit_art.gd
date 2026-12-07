@@ -108,6 +108,8 @@ static func decorate(game: Node3D, spec: Dictionary) -> void:
 	_crew_quarters(stage,goal)
 	_beam(game, stage, hits[14][1] + Vector3(0,11.5,0), goal + Vector3(0,21,-10), 1.4, STEEL)
 
+	preload("res://prototypes/VenueShell.gd").install(game,[stage])
+
 static func _drum(game: Node3D, stage: Node3D, center: Vector3, radius: float, height: float, comms: bool) -> void:
 	var hull := CylinderMesh.new()
 	hull.top_radius = radius * 0.93
@@ -142,17 +144,18 @@ static func _drum(game: Node3D, stage: Node3D, center: Vector3, radius: float, h
 
 static func _anchor_bracket(game: Node3D, stage: Node3D, anchor: Vector3, size: Vector3, hub: Vector3, index: int) -> void:
 	var above := anchor + Vector3.UP * 11.5
-	var support := anchor + Vector3.UP * (size.y * 0.5 + 0.6)
+	var support := anchor + Vector3.UP * (size.y * 0.5 - 0.05)
 	_beam(game, stage, support, above, 1.3, PANEL)
 	var toward := (hub - above).normalized()
 	_beam(game, stage, above, above + toward * maxf(8.0, above.distance_to(hub) - (32.0 if index < 13 else 15.0)), 1.0, STEEL)
 	# Small uplights above the grip distinguish route from station cladding.
-	_panel(game, stage, anchor + Vector3(0, size.y*0.5 + 0.35, 0), Vector3(size.x*0.65, 0.16, 0.20), SAFE, true)
+	_panel(game, stage, anchor + Vector3(0, size.y*0.5 + 0.065, 0), Vector3(size.x*0.65, 0.16, 0.20), SAFE, true)
 
 static func _broken_end(game: Node3D, stage: Node3D, at: Vector3, direction: Vector3) -> void:
 	var horizontal := Vector3(direction.x, 0, direction.z).normalized()
+	var right := Vector3(-horizontal.z, 0, horizontal.x)
+	_beam(game,stage,at-right*2.1,at+right*2.1,0.85,STEEL)
 	for side in [-1.0, 1.0]:
-		var right := Vector3(-horizontal.z, 0, horizontal.x)
 		var start: Vector3 = at + right * side * 2.0
 		_beam(game, stage, start, start + horizontal * (7.0 if side < 0 else 4.5) + Vector3.UP * side, 0.8, AMBER, true)
 

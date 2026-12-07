@@ -10,6 +10,7 @@ const SUN := Color("#eeb955")
 const RED := Color("#e77b63")
 const BLUE := Color("#7aa5bd")
 const PINK := Color("#c97982")
+var footing_y := -16.05
 var st := SurfaceTool.new()
 var paint: StandardMaterial3D
 
@@ -55,7 +56,7 @@ func shell(at:Vector3, profile:Array, colours:Array, n:int=16, sectors:bool=fals
 				at+v*b.x+Vector3.UP*b.y,at+v*a.x+Vector3.UP*a.y,norm,c)
 
 func arch_pipe(root:Vector3):
-	var shape:=[Vector3(-18,-14.8,0),Vector3(-18,25,0),Vector3(-17.55,28.35,0),
+	var shape:=[Vector3(-18,footing_y,0),Vector3(-18,25,0),Vector3(-17.55,28.35,0),
 		Vector3(-15.4,30.65,0),Vector3(-12.9,31.25,0),Vector3(-3.2,31.25,0),
 		Vector3(-1.0,30.6,0),Vector3(0,28.5,0)]
 	for j in range(shape.size()-1):
@@ -65,8 +66,8 @@ func arch_pipe(root:Vector3):
 	rod(root+Vector3(-8.4,31.25,0),root+Vector3(-7.7,31.25,0),2.31,MILK)
 
 func post(x:float, height:=32.0):
-	rod(Vector3(x,-15,0),Vector3(x,height,0),1.45,PIPE,1.30)
-	rod(Vector3(x,-14.7,0),Vector3(x,-9.9,0),2.1,DEEP,1.73)
+	rod(Vector3(x,footing_y,0),Vector3(x,height,0),1.45,PIPE,1.30)
+	rod(Vector3(x,footing_y+0.06,0),Vector3(x,-9.9,0),2.1,DEEP,1.73)
 	rod(Vector3(x,18,0),Vector3(x,19,0),1.61,SPLASH)
 
 func shower(variant:String):
@@ -154,8 +155,8 @@ func lap_line():
 	# between two stepped moorings makes a visible inside recovery line.
 	for side:float in [-1.0,1.0]:
 		var x:=side*17.5
-		rod(Vector3(x,-14.85,0),Vector3(x,24.7,0),0.96,PIPE,0.76)
-		rod(Vector3(x,-14.7,0),Vector3(x,-9.6,0),1.46,DEEP,1.26)
+		rod(Vector3(x,footing_y,0),Vector3(x,24.7,0),0.96,PIPE,0.76)
+		rod(Vector3(x,footing_y+0.06,0),Vector3(x,-9.6,0),1.46,DEEP,1.26)
 		rod(Vector3(x,22.6,0),Vector3(x,23.6,0),1.00,MILK)
 		rod(Vector3(x,24.5,0),Vector3(x,25.2,0),0.92,RED,0.58)
 	var r:=17.45
@@ -173,7 +174,7 @@ func lap_line():
 func lookout():
 	for x in [-12.0,12.0]:
 		for z in [-6.0,6.0]:
-			rod(Vector3(x,-14.9,z),Vector3(x,30,z),1.40,MILK,1.58,10)
+			rod(Vector3(x,footing_y,z),Vector3(x,30,z),1.40,MILK,1.58,10)
 		rod(Vector3(x,4,-6),Vector3(x,23,6),0.79,RED)
 		rod(Vector3(x,26,-7.2),Vector3(x,26,7.2),0.34,PIPE)
 	# A true rounded observation deck and broad, striped rescue-station shade.
@@ -206,6 +207,7 @@ func lookout():
 		rod(buoy+v*2.20,buoy+w*2.20,0.56,c,0.56,7)
 
 func install(parent:Node3D, at:Vector3, style:String)->MeshInstance3D:
+	footing_y = -16.05 - at.y # world pool bed, independent of the height of the catch
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	match style:
 		"Coral Tipping Cup": hot_bucket(RED)

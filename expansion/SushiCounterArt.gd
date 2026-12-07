@@ -50,10 +50,13 @@ static func grip_prop(g,row:Array,cut:bool,i:float)->MeshInstance3D:
 		"clip":
 			# Chef's hanging ticket, with a curled, ink-striped end.
 			k.rod(Vector3(-4.2,1.5,0),Vector3(4.2,1.5,0),.95,BRASS,10)
-			k.block(Vector3(0,-.65,0),Vector3(5.5,4.4,.80),PALE,Basis(Vector3.RIGHT,-.10))
+			# At the first ticket a full-length curl swept through the head on a
+			# normal catch. Fold just its lower end, not the rail or the target.
+			var tuck:=1.30 if row[0]=="FirstOrder" else 0.0
+			k.block(Vector3(0,-.65+tuck*.5,-tuck*.05),Vector3(5.5,4.4-tuck,.80),PALE,Basis(Vector3.RIGHT,-.10))
 			k.block(Vector3(0,.28,.48),Vector3(4.5,.70,.10),enamel)
-			for j in 3:k.block(Vector3(-.30,-.58-j*.55,.47+j*.08),Vector3(2.7-j*.53,.14,.10),INK)
-			k.rod(Vector3(-2.8,-2.91,.34),Vector3(2.8,-2.91,.34),.35,enamel)
+			for j in 3:k.block(Vector3(-.30,-.50-j*(.55-.17*tuck),.47+j*(.08-.026*tuck)),Vector3(2.7-j*.53,.14,.10),INK)
+			k.rod(Vector3(-2.8,-2.91+tuck,.34-.10*tuck),Vector3(2.8,-2.91+tuck,.34-.10*tuck),.35,enamel)
 		"whisk":
 			# Chasen: the bamboo ribs/flared skirt are hollow rather than a cube.
 			lathe(k,Vector3.ZERO,[Vector2(0,-1.8),Vector2(2.3,-1.8),Vector2(1.9,-.2),Vector2(1.2,1),Vector2(1.20,3.5),Vector2(0,3.5)],Vector2(1,1),[PALE,BRASS,enamel,TIMBER,INK],14)
@@ -163,6 +166,11 @@ static func finish_tray(g,p:Vector3):
 	var machine=Ink.new()
 	lathe(machine,at,[Vector2(3.8,-11),Vector2(3.8,-1.0),Vector2(5.6,-.7)],Vector2(1,.72),[EDGE,TEAL])
 	var pr:=p+Vector3(0,-3.4,-16.5)
+	# Printer stand meets the counter; the paper is fed through a real slot.
+	for x:float in [-3.9,3.9]:
+		for z:float in [-2.65,2.65]:
+			var foot:=pr+Vector3(x,0,z)
+			machine.rod(Vector3(foot.x,-10.5,foot.z),foot-Vector3.UP*2.2,.42,EDGE,8)
 	machine.block(pr,Vector3(11,5.4,7.8),INDIGO,Basis(Vector3.RIGHT,-.09))
 	machine.block(pr+Vector3(0,2.25,2.7),Vector3(9.1,.65,1.5),INK)
 	machine.block(pr+Vector3(0,.85,4.0),Vector3(6.8,.85,.2),TEAL)
@@ -225,9 +233,9 @@ static func decorate(g):
 	for i in range(1,path.size()-1):
 		var p:Vector3=path[i];var t:Vector3=path[i+1]-path[i-1];var r:=Vector3(-t.z,0,t.x).normalized()
 		var side:=1.0 if i%3==1 else -1.0
-		p.y=surface_y+1.02
+		p.y=surface_y+.75
 		var at:=p+r*side*(17.5+2.2*sin(i*.8))
-		if i in [3,7,10,15,19]:bottle(k,p-r*side*19.3,1.14)
+		if i in [3,7,10,15,19]:bottle(k,p-r*side*19.3-Vector3.UP*.75,1.14)
 		plate(k,at,8.1,PALE if i%2 else TEAL)
 		if i%3==0:
 			for dz:float in [-2.65,2.65]:maki(k,at+Vector3(0,.14,dz),.9)
@@ -243,27 +251,54 @@ static func decorate(g):
 	# they do not mimic the colour or silhouette of the catch below.
 	for s:Array in g.ENTRY+g.OUTSIDE+g.CUT+g.HOME:
 		var p:Vector3=s[1]
-		var v:=3.3 if s[2]=="lantern" else 2.3
-		k.rod(p+Vector3.UP*v,p+Vector3.UP*(70-p.y),.16,Color("#7b7266"),6)
-		k.disc(Vector3(p.x,69.8,p.z),1.6,1.6,.42,BRASS,BRASS,12)
+		var hook:Vector3=p+Vector3.UP*float({"lantern":3.72,"whisk":3.45,"bell":2.92,"clip":2.22,"cup":4.8,"paddle":2.00}[s[2]])
+		if s[2]=="paddle":hook.x+=5.55
+		if s[0]=="LastBell":
+			# Hang this one from a side yoke: a late bailout comes back over
+			# the bell, through the space a straight central cord used to occupy.
+			hook=p+Vector3(7.6,1.1,0)
+			k.rod(p+Vector3(3.4,-1.5,0),hook,.22,BRASS,7)
+		if s[2]=="cup":
+			for hand:float in [-1,1]:k.rod(p+Vector3(hand*3.40,2.10,0),hook,.15,BRASS,6)
+		k.rod(hook,Vector3(hook.x,72.25,hook.z),.16,Color("#7b7266"),6)
+		k.disc(Vector3(hook.x,72.23,hook.z),1.6,1.6,.42,BRASS,BRASS,12)
 	# Protected service route: a real curved set of hanging return-shelf eaves.
 	for spot:Array in [[Vector3(112,17,-143),"DISH RETURN",TEAL],[Vector3(116,30,-183),"CHEF'S CUT",CORAL]]:
 		var loc:Vector3=spot[0]
 		k.block(loc,Vector3(.65,3.3,10.6),spot[2])
 		var txt:Label3D=label(g,loc+Vector3.LEFT*.38,spot[1],.024,RICE,-PI*.5)
 		txt.outline_size=1
-		k.rod(loc+Vector3(0,1.6,-3.85),loc+Vector3(0,70.0-loc.y,-3.85),.11,INK,6)
-		k.rod(loc+Vector3(0,1.6,3.85),loc+Vector3(0,70.0-loc.y,3.85),.11,INK,6)
+		k.rod(loc+Vector3(0,1.6,-3.85),loc+Vector3(0,72.25-loc.y,-3.85),.11,INK,6)
+		k.rod(loc+Vector3(0,1.6,3.85),loc+Vector3(0,72.25-loc.y,3.85),.11,INK,6)
 	var blue: Array[Vector3]=[Vector3(99,29,-150),Vector3(111,31,-151),Vector3(137,31,-151),Vector3(155,31,-165)]
-	for i in range(1,blue.size()):
-		var a:=blue[i-1];var b:=blue[i];var r:=a.direction_to(b).cross(Vector3.UP).normalized()
-		k.quad(a+r*5,b+r*5,b-r*5,a-r*5,Color("#94ada7"),Vector3.UP)
-		var down:=Vector3.DOWN*.80
-		k.quad(a+r*5+down,b+r*5+down,b-r*5+down,a-r*5+down,Color("#9bb4ae"),Vector3.DOWN)
+	var miters:Array[Vector3]=[]
+	var down:=Vector3.DOWN*.80
+	for i in blue.size():
+		var a:=blue[maxi(0,i-1)];var c:=blue[i];var b:=blue[mini(blue.size()-1,i+1)]
+		var u:=a.direction_to(c).cross(Vector3.UP).normalized();var v:=c.direction_to(b).cross(Vector3.UP).normalized()
+		if i==0:u=v
+		if i==blue.size()-1:v=u
+		var m:Vector3=(u+v).normalized()
+		miters.append(m*5.0/m.dot(u))
 		for sign_:float in [-1,1]:
-			k.quad(a+r*5*sign_,b+r*5*sign_,b+r*5*sign_+down,a+r*5*sign_+down,INDIGO,r*sign_)
+			var eye:=c+miters[i]*sign_*.91
+			k.rod(eye,Vector3(eye.x,72.25,eye.z),.14,INDIGO,7)
+	for i in range(1,blue.size()):
+		var a:=blue[i-1];var b:=blue[i];var r:=miters[i-1];var s:=miters[i]
+		k.quad(a+r,b+s,b-s,a-r,Color("#94ada7"),Vector3.UP)
+		k.quad(a+r+down,b+s+down,b-s+down,a-r+down,Color("#9bb4ae"),Vector3.DOWN)
+		for sign_:float in [-1,1]:k.quad(a+r*sign_,b+s*sign_,b+s*sign_+down,a+r*sign_+down,INDIGO,s*sign_)
+	for i in [0,blue.size()-1]:
+		var c:=blue[i];var m:=miters[i]
+		k.quad(c+m,c-m,c-m+down,c+m+down,INDIGO,blue[1].direction_to(c) if i==0 else blue[i-1].direction_to(c))
 	# Stone serving board at the centre of the lift; low base allows ordinary
 	# swing without an invisible boost. Nameboard is flushed to its far side.
-	plate(k,Vector3(g.STATION.x,surface_y+1.26,g.STATION.z),10.0,CORAL)
+	var base:=Vector3(g.STATION.x,surface_y,g.STATION.z)
+	k.rod(base,base+Vector3.UP*.53,5.4,INDIGO,16)
+	plate(k,base+Vector3.UP*1.26,10.0,CORAL)
+	# A flush kitchen pass supports the working sleeve throughout the lift.
+	var rail:Vector3=g.SHOULDER
+	k.rod(rail-Vector3.UP*1.45,Vector3(rail.x,72.25,rail.z),5.8,PALE,14)
+	k.rod(Vector3(rail.x,71.62,rail.z),Vector3(rail.x,72.25,rail.z),7.7,INDIGO,14)
 	var scene:MeshInstance3D=k.flush(g,"CurvedOmakaseCounter")
 	body_for(scene,"break_floor",LAYER_SCENERY)

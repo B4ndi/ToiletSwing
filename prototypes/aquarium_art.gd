@@ -13,9 +13,13 @@ const SAND:=Color("#92a7a0")
 
 static func decorate(g,spec:Dictionary):
 	var art=Art.new(g,"Midnight Exhibits")
+	var rig:=Art.new(g,"DryGalleryIronwork")
 	var route:=Art.samples(spec.spawn,g.TARGETS,spec.goal)
 	var bottom:float=spec.floor_y+0.015
 	var previous:Dictionary={}
+	var solids:=PackedVector3Array()
+	var hull=preload("res://expansion/GalleryContact.gd")
+	g.player.collision_mask |= hull.LAYER
 	for i in route.size():
 		var q:Vector3=route[i]
 		var side:=Art.side_at(route,i)
@@ -31,6 +35,8 @@ static func decorate(g,spec:Dictionary):
 			"lo":base-side*tank_width,"ro":base+side*(tank_width+13.0),
 			"ln":base-side*(width-1.3),"rn":base+side*(width-1.3)}
 		if i>0:
+			for band in [["l","r"],["lo","l"],["r","ro"]]:
+				hull.quad(solids,previous[band[0]],previous[band[1]],cross_section[band[1]],cross_section[band[0]])
 			for pair in [["l","r",Color("#849c9b")],["lo","l",SAND],["r","ro",SAND],["l","ln",GLOW],["rn","r",GLOW]]:
 				var a:String=pair[0];var b:String=pair[1]
 				var up:=Vector3.UP*(0.065 if pair[2]==GLOW else 0.0)
@@ -45,6 +51,7 @@ static func decorate(g,spec:Dictionary):
 				var h1:=50.0+8.0*sin(s*TAU*2.65+phase)
 				var far_a:Vector3=previous[k];var far_b:Vector3=cross_section[k]
 				_habitat_wall(art,far_a,far_b,h0,h1,prev_s,s,phase)
+				hull.quad(solids,far_a,far_b,far_b+Vector3.UP*h1,far_a+Vector3.UP*h0)
 				var into:=(-side if k=="ro" else side)
 				if i%4==1:
 					art.beam(far_b+into*.32,far_b+into*.32+Vector3.UP*(h1+.28),.32,INK)
@@ -57,6 +64,7 @@ static func decorate(g,spec:Dictionary):
 					art.quad(ra,rb,rb+Vector3.UP*.36,ra+Vector3.UP*.16,Color("#62959c"))
 			for k in ["l","r"]:
 				var l:Vector3=cross_section[k];var pl:Vector3=previous[k]
+				hull.quad(solids,pl,l,l+Vector3.UP*18,pl+Vector3.UP*18)
 				art.quad(pl,l,l+Vector3.UP*18,pl+Vector3.UP*18,Color(0.58,0.87,0.92,0.13))
 				art.beam(pl+Vector3.UP*5.8,l+Vector3.UP*5.8,0.23,STEEL)
 		previous=cross_section
@@ -65,11 +73,11 @@ static func decorate(g,spec:Dictionary):
 			# Deliberately break the rib sequence at both exhibit openings.
 			if not (i>=19 and i<=33) and not (i>=40 and i<=47):
 				var h:=q.y-bottom+6.0
-				art.rim(center,side*(width+0.7),Vector3.UP*h,0.54,STEEL,14,0,PI)
-				art.rim(center+forward*0.86,side*(width+0.7),Vector3.UP*h,0.16,GLOW,14,0,PI)
+				rig.rim(center,side*(width+0.7),Vector3.UP*h,0.54,STEEL,14,0,PI)
+				rig.rim(center+forward*0.86,side*(width+0.7),Vector3.UP*h,0.16,GLOW,14,0,PI)
 				for sign_:float in [-1.0,1.0]:
 					var foot:=base+side*sign_*(width+0.7)
-					art.beam(foot,foot+Vector3.UP*11,0.55,STEEL)
+					rig.beam(foot,foot+Vector3.UP*11,0.55,STEEL)
 		if i%3==0:
 			var dir:float=-1 if i%2 else 1
 			var rock:=base+side*dir*(width+8.0+4*sin(i*0.9))
@@ -90,23 +98,49 @@ static func decorate(g,spec:Dictionary):
 	# the dry gallery. Do not overlay decorative faces on tappable plates.
 	for i in g.TARGETS.size():
 		var q:Vector3=g.TARGETS[i][1]
-		Art.grip_plate(g.get_node_or_null(NodePath(g.TARGETS[i][0])),g.TARGETS[i][2],SILVER,Color("#438a98"),GLOW)
+		var plate:=g.get_node_or_null(NodePath(g.TARGETS[i][0])) as MeshInstance3D
+		var shape:Vector3=g.TARGETS[i][2]
+		if g.TARGETS[i][0]=="CoralPipe":
+			# Retain the physical central plunger socket at its original height.
+			# Recess only the surrounding casting: the rider's tilted crown
+			# was brushing its underside beside (not inside) the rope socket.
+			var body:=plate.get_child(0) as StaticBody3D
+			var box:=body.get_child(0).shape as BoxShape3D
+			shape.y-=.30
+			box.size=shape
+			var socket:=CylinderMesh.new()
+			socket.radial_segments=16; socket.rings=1
+			socket.top_radius=.46;socket.bottom_radius=.46;socket.height=.16
+			var flange:=MeshInstance3D.new();flange.mesh=socket;flange.material_override=g.material(BRASS)
+			flange.position=Vector3(0,-.82,0);plate.add_child(flange)
+			var hit:=CylinderShape3D.new();hit.radius=.46;hit.height=.16
+			var mount:=CollisionShape3D.new();mount.shape=hit;mount.position=flange.position;body.add_child(mount)
+			var old_line:Vector3=q-Vector3.UP*.93
+			for piece in g.get_children():
+				if piece is MeshInstance3D and piece.position.is_equal_approx(old_line):
+					piece.position.y+=.15
+		Art.grip_plate(plate,shape,SILVER,Color("#438a98"),GLOW)
 		var side:=Art.side_at(route,(i+1)*4)
 		var sign_:float=1.0 if i%2==0 else -1.0
 		var end:=q+side*sign_*26+Vector3.UP*6.0
-		art.beam(q+Vector3.UP*1.1,end,0.43,STEEL)
-		art.beam(end,Vector3(end.x,bottom+1,end.z),0.57,STEEL)
+		rig.beam(q+Vector3.UP*1.1,end,0.43,STEEL)
+		rig.beam(end,Vector3(end.x,bottom,end.z),0.57,STEEL)
 		for dx:float in [-3.8,3.8]:
-			art.box(q+Vector3(dx,1.05,0),Vector3(.60,.30,6.0),SILVER)
+			rig.box(q+Vector3(dx,shape.y*.5+.12,0),Vector3(.60,.30,6.0),SILVER)
 	var h:Vector3=g.HIGH_FEEDER[1]
-	var hull:Node3D=g.get_node_or_null("UpperFeeder")
-	if hull: Art.grip_plate(hull,g.HIGH_FEEDER[2],Color("#ffe0a0"),Color("#c98244"),BRASS)
-	art.beam(h+Vector3.UP*1.1,h+Vector3(-14,6,0),0.72,BRASS)
-	art.beam(h+Vector3(-14,6,0),h+Vector3(-18,-25,0),0.72,STEEL)
-	art.ellipsoid(h+Vector3(-15,5,0),Vector3(2.9,4.6,3.0),BRASS,10,5)
-	art.label(h+Vector3(-2,3.0,0),"FEEDER",BRASS,2.3)
+	var feeder_plate:Node3D=g.get_node_or_null("UpperFeeder")
+	if feeder_plate: Art.grip_plate(feeder_plate,g.HIGH_FEEDER[2],Color("#ffe0a0"),Color("#c98244"),BRASS)
+	rig.beam(h+Vector3.UP*1.1,h+Vector3(-14,6,0),0.72,BRASS)
+	var feeder_foot:=Vector3(h.x-18,bottom,h.z)
+	rig.beam(h+Vector3(-14,6,0),feeder_foot,.72,STEEL)
+	rig.box(feeder_foot+Vector3.UP*.2,Vector3(2.8,.4,2.8),BASALT)
+	rig.ellipsoid(h+Vector3(-15,5,0),Vector3(2.9,4.6,3.0),BRASS,10,5)
+	var feeder_sign:=h+Vector3(-2,3.0,0)
+	rig.box(feeder_sign-Vector3.BACK*.3,Vector3(10.8,2.9,.42),INK)
+	rig.beam(feeder_sign+Vector3(-4,-1.35,-.28),h+Vector3(-5,.8,0),.19,BRASS)
+	art.label(feeder_sign,"FEEDER",BRASS,2.3)
 	# Broad gold half-collar frames only the optional upper gantry.
-	art.rim(h+Vector3(-2,1.2,-1),Vector3.RIGHT*6.4,Vector3.UP*3.3,.48,BRASS,14,0,PI)
+	rig.rim(h+Vector3(-2,1.2,-1),Vector3.RIGHT*6.4,Vector3.UP*3.3,.48,BRASS,14,0,PI)
 	var aerator:Vector3=g.BUBBLE_AT+Vector3.UP*(bottom+.17)
 	art.disk(aerator,13.3,13.3,BASALT)
 	art.rim(aerator+Vector3.UP*.4,Vector3.RIGHT*12.2,Vector3.BACK*12.2,.40,BRASS,32)
@@ -116,23 +150,56 @@ static func decorate(g,spec:Dictionary):
 		art.beam(aerator+d*5+Vector3.UP*.4,aerator+d*10+Vector3.UP*.4,.28,STEEL)
 	# A manta with a readable diamond silhouette and curled tail is the
 	# landmark at the outer turn, not another floating directional arrow.
+	# These two rays hang over the *dry* tunnel. A keeper's mobile,
+	# bolted to a side mast, makes clear that they are models. The
+	# swimming rays farther on remain inside their aquatic habitat.
+	var hanger:=Vector3(13,54,-83.0)
+	rig.beam(Vector3(hanger.x,bottom,hanger.z),hanger,.68,STEEL)
+	rig.box(Vector3(hanger.x,bottom+.23,hanger.z),Vector3(3.1,.46,3.1),BASALT)
+	for model:Vector3 in [Vector3(-26,47,-78),Vector3(-15,45,-92)]:
+		var socket:=Vector3(model.x,54,model.z)
+		rig.beam(hanger,socket,.34,BRASS)
+		rig.beam(socket,model+Vector3.UP*.55,.10,STEEL)
 	manta(art,Vector3(-26,47,-78),Vector3(-.70,0,.71),.92)
 	manta(art,Vector3(-15,45,-92),Vector3(-.73,0,.68),.62)
 	manta(art,Vector3(-131,15,-137),Vector3(0.2,0,-0.98),1.4)
 	manta(art,Vector3(-115,22,-111),Vector3(-0.82,0,-0.57),0.65)
-	art.label(Vector3(-110,14,-142),"RAY BAY",GLOW,2.4)
-	art.label(Vector3(-19,35,-258),"MOON JELLIES",Color("#dec4da"),2.3)
+	_sign(rig,Vector3(-110,14,-142),"RAY BAY",15.7,GLOW,bottom)
+	_sign(rig,Vector3(-19,35,-258),"MOON JELLIES",22.2,Color("#dec4da"),bottom)
 	var goal:Vector3=spec.goal
-	art.disk(goal+Vector3.DOWN*4.85,13,12,BASALT)
+	var dock:=goal+Vector3.DOWN*4.85
+	art.disk(dock,13,12,BASALT)
+	for side:float in [-1,1]:
+		# Rest the dry delivery dock on cast-iron legs down to the exhibit floor.
+		var top:=dock+Vector3(side*6.5,-.12,-3.0)
+		var foot:=Vector3(top.x,bottom,top.z)
+		art.beam(foot,top,.78,STEEL)
+		art.box(foot+Vector3.UP*.18,Vector3(2.4,.36,2.4),BASALT)
+		art.beam(top,dock+Vector3(side*1.6,-.12,3),.36,STEEL)
+	# Protect the real, round addition outside the existing 12 m finish pad.
+	for i in 30:
+		var a:=i*TAU/30; var b:=(i+1)*TAU/30
+		solids.append_array(PackedVector3Array([dock,dock+Vector3(13*cos(a),0,12*sin(a)),dock+Vector3(13*cos(b),0,12*sin(b))]))
 	art.rim(goal+Vector3.DOWN*4.78,Vector3.RIGHT*12.8,Vector3.BACK*11.8,.23,BRASS,30)
-	art.label(goal+Vector3(0,5.4,-5),"FEEDING DOCK",BRASS,2.2)
+	_sign(rig,goal+Vector3(0,5.4,-6.7),"FEEDING DOCK",20.2,BRASS,bottom)
 	art.bake()
+	rig.bake()
+	hull.mesh(rig.root.get_node("SculptedScenery"),"DryIronworkContact")
+	hull.faces(art.root, solids, "TankWallsFloorAndDockContact")
 	bubbles(g,art.root)
 	for kid in g.get_children():
 		if kid is WorldEnvironment:
 			kid.environment.fog_enabled=true
 			kid.environment.fog_light_color=Color("#78b6bb")
 			kid.environment.fog_density=.0017
+
+static func _sign(art,p:Vector3,caption:String,w:float,color:Color,bottom:float):
+	var c:=p-Vector3.BACK*.34
+	art.box(c,Vector3(w,3.5,.45),INK)
+	for side:float in [-1,1]:
+		var end:=c+Vector3(side*(w*.5-.42),-1.7,0)
+		art.beam(Vector3(end.x,bottom,end.z),end,.33,STEEL)
+	art.label(p,caption,color,2.18)
 
 static func coral(a,base:Vector3,side:Vector3,fwd:Vector3,scale:float,tint:Color):
 	var stalk:=base+Vector3.UP*4.8*scale

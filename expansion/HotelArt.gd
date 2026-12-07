@@ -17,6 +17,8 @@ const MOON:=Color("#f8e8ba")
 const JADE:=Color("#a6d5bc")
 static func decorate(g: Node3D):
 	var d=Set.new(g,"MaisonMinuit")
+	var contact=preload("res://expansion/GalleryContact.gd")
+	g.player.collision_mask |= contact.LAYER
 	var marks:Array=g.TARGETS
 	var mounts:Array[Vector3]=[]
 	var terrace:Array[Vector3]=[]
@@ -27,6 +29,7 @@ static func decorate(g: Node3D):
 	var path=d.paths(raw,-17.96)
 	# A broad but winding floor of tesserae. Its brass pinstripes lead up to the lift.
 	d.strip(path,-20.0,21.0,TEAL,"CrescentTerrazzo")
+	contact.mesh(d.world.get_child(-1),"TerrazzoContact")
 	d.strip(d.paths(raw,-17.89),-5.2,5.2,RUG,"GuestRunner")
 	for s in [-1,1]:
 		d.strip(d.paths(raw,-17.85),s*4.2-0.15,s*4.2+0.15,BRASS,"RunnerStitch")
@@ -60,6 +63,12 @@ static func decorate(g: Node3D):
 		var face_basis:=Basis(Vector3.UP,yaw)
 		var floors:=2 if j<3 else (3 if j<10 else 4)
 		_fan_bay(d,mount,face_basis,floors,j)
+		# The canopy stays high for the swinging line; the original diagonal
+		# stays ended in empty air above each fan bay roof.
+		var mast_foot:=Vector3(mount.x,-17.3,mount.z)+side*1.35
+		var mast_top:=mount+Vector3.UP*2.8
+		d.rod(mast_foot,mast_top,.78,PLUM)
+		d.rod(mast_top-Vector3.UP*7.1,mount-Vector3.UP*4.3,.36,BRASS)
 		# Each mint grip is a brass-tipped real awning, mounted from the side.
 		d.rod(mount+Vector3.UP*2.8,pos+side*5.4+Vector3.UP*0.45,0.34,PLUM)
 		d.rod(mount-Vector3.UP*4.3,pos+side*5.9,0.25,BRASS)
@@ -124,7 +133,9 @@ static func decorate(g: Node3D):
 	for side in [-1,1]:
 		var off:=Vector3(side*5.8,2,0)
 		d.rod(start+off+Vector3(0,-1,3),end+off+Vector3(0,1,-3),0.25,BRASS)
-		d.cyl(start+off+Vector3(0,-12,0),Vector3(0.7,23,0.7),PLUM)
+		var rail_end:=start+off+Vector3(0,-1,3)
+		d.rod(Vector3(rail_end.x,-18.0,rail_end.z),rail_end,.72,PLUM)
+		d.rod(rail_end,start+Vector3(side*4.5,3.7,-2.3),.38,BRASS)
 	d.cube(start+Vector3(0,3.7,-2.3),Vector3(10.5,2.5,0.5),PLUM)
 	d.text(start+Vector3(0,3.7,-2.02),"EXPRESS  ↑",1.55,CREAM)
 	_lift_car(g,d)
@@ -143,12 +154,14 @@ static func decorate(g: Node3D):
 		d.rounded(jamb+Vector3(0,0.18,0.28),Vector3(2.7,5.7,0.17),0.08,CREAM,"WindowsOfTheSuite")
 	for side: float in [-1.0,1.0]:
 		var base := suite+Vector3(side*8.8,-17.8,-5.4)
-		d.cyl(base + Vector3.UP*6.3,Vector3(1.55,12.6,1.55),PLUM)
+		d.rod(Vector3(base.x,-18.0,base.z),base+Vector3.UP*12.6,1.55,PLUM)
 		d.cyl(base + Vector3.UP*12.6,Vector3(2.08,0.94,2.08),BRASS)
 		d.rod(base + Vector3.UP*7.0,suite+Vector3(side*7.7,-5.2,-13.4),0.45,ROSE)
 	d.rounded(suite+Vector3(0,-5.7,-4),Vector3(25,1.6,19),6.8,PLUM,"PenthouseTerrace")
 	d.rounded(suite+Vector3(0,-4.94,-4),Vector3(23.8,0.35,18),7.2,STUCCO,"PenthouseParapet")
 	d.cube(suite+Vector3(0,2.0,-8.0),Vector3(14,10,1.0),ROSE)
+	var portal:=BoxShape3D.new();portal.size=Vector3(14,10,1.0)
+	d.contact(suite+Vector3(0,2,-8),portal,Basis.IDENTITY,"SuiteEntryContact")
 	d.cube(suite+Vector3(0,2.1,-7.4),Vector3(7.5,9,0.48),PLUM)
 	d.cube(suite+Vector3(0,7.6,-7.5),Vector3(14.8,2.3,0.9),PLUM)
 	d.text(suite+Vector3(0,7.6,-6.98),"THE LOO SUITE",1.4,CREAM)
@@ -161,6 +174,10 @@ static func decorate(g: Node3D):
 		d.ball(p+Vector3.UP*(30+i%3*3.5),Vector3(1,2,1),BRASS)
 	d.ball(Vector3(136,99,-363),Vector3(26,26,23),MOON)
 	d.seal()
+	var hull=preload("res://expansion/GalleryContact.gd")
+	for item in d.world.find_children("*","MeshInstance3D",false,false):
+		if item.name in ["PenthouseMasonry","PenthouseTerrace","PenthouseParapet","SlateCoping"] or String(item.name).begins_with("TallSuiteRecess") or String(item.name).begins_with("WindowsOfTheSuite"):
+			hull.mesh(item,"SuiteSurfaceContact")
 
 static func _garden(d,center:Vector3,rx:float,rz:float):
 	d.ellipse_contact(center,rx,rz,1.8,"CourtyardGarden")
@@ -182,11 +199,26 @@ static func _fan_bay(d,mount:Vector3,b:Basis,floors:int,j:int):
 	var yaw:=b.get_euler().y
 	var w:=18.0 if j in [1,6,9] else 22.2
 	d.cube(base+b*Vector3(0,h*0.5,4),Vector3(w,h,8.0),ROSE if j%3==1 else STUCCO,yaw)
+	var facade:=BoxShape3D.new()
+	facade.size=Vector3(w,h,8.0)
+	d.contact(base+b*Vector3(0,h*.5,4),facade,b,"FanBayMasonry")
 	d.cyl(base+b*Vector3(w*0.42,h*0.5,2.7),Vector3(6.6,h,6.6),ROSE)
 	d.obj("cone",base+b*Vector3(w*0.42,h+3.1,2.7),Vector3(7.6,6.4,7.6),PLUM)
+	var tower:=CylinderShape3D.new();tower.radius=3.3;tower.height=h
+	d.contact(base+b*Vector3(w*.42,h*.5,2.7),tower,Basis.IDENTITY,"TurretContact")
+	var cap:=ConvexPolygonShape3D.new();var verts:=PackedVector3Array()
+	for i in 12:
+		var angle:=TAU*i/12.0
+		var dir:=Vector3(sin(angle),0,cos(angle))
+		verts.append(dir*3.8+Vector3.DOWN*3.2)
+		verts.append(dir*.38+Vector3.UP*3.2)
+	cap.points=verts
+	d.contact(base+b*Vector3(w*.42,h+3.1,2.7),cap,Basis.IDENTITY,"TurretRoofContact")
 	for f in floors:
 		var fy:=f*8.5+5.8
 		d.cube(base+b*Vector3(0,fy-3.6,-0.8),Vector3(w+1.5,0.6,2.3),PLUM,yaw)
+		var sill:=BoxShape3D.new();sill.size=Vector3(w+1.5,.6,2.3)
+		d.contact(base+b*Vector3(0,fy-3.6,-.8),sill,b,"StoneSillContact")
 		for col in [-1,0,1]:
 			var x:float=col*w*0.29
 			d.cube(base+b*Vector3(x,fy,0),Vector3(3.8,5.9,0.8),PLUM,yaw)
@@ -203,6 +235,7 @@ static func _lift_car(g,d):
 			rail.set_meta("solid_fixture",true)
 	var rug=g.box(Vector3(0,-4.6,0),Vector3(8.5,0.6,5.5),RUG,"",car)
 	rug.set_meta("solid_fixture",true)
+	preload("res://expansion/GalleryContact.gd").mesh(rug,"LiftFloorContact")
 	# An undulating hem instead of a floating ball: mesh is intentionally opaque.
 	var body:=SurfaceTool.new()
 	body.begin(Mesh.PRIMITIVE_TRIANGLES)

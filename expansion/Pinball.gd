@@ -58,6 +58,16 @@ func build_room():
 	# underneath it. A clear acrylic target, edge-lit like a rollover lane,
 	# shows the rider through its centre without moving the aim/contact shape.
 	var clear_bank := get_node("SpellOutBank") as MeshInstance3D
+	# Leave a real hand-sized receiver under the center of a raised acrylic
+	# bridge. The long front lip can still brush the toilet; the head clears
+	# the inspection window under the glass instead of entering a solid slab.
+	preload("res://prototypes/OpenGripHardware.gd").build(clear_bank,[
+		[Vector3(-5.5,.13,-4),Vector3(5.5,1,4)],
+		[Vector3(-5.5,-1,2.86),Vector3(5.5,.13,4)],
+		[Vector3(-2.6,-1,1.30),Vector3(-1.08,.13,2.86)],
+		[Vector3(-5.5,-1,-4),Vector3(-2.6,.13,2.86)],
+		[Vector3(2.6,-1,-4),Vector3(5.5,.13,2.86)],
+		[Vector3(-.025,-1,.025),Vector3(.90,.13,2.86)]])
 	var acrylic := StandardMaterial3D.new()
 	acrylic.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	acrylic.albedo_color = Color(0.24,0.74,0.72,0.16)
@@ -180,7 +190,8 @@ func _table() -> void:
 		var p: Vector3 = row[1]
 		var flip := 1.0 if i < 7 else -1.0
 		if i >= 11: flip = 1.0
-		var post := p+Vector3(flip*(row[2].x/2.0+2.2),2,0)
+		var clearance := 9.0 if row[0] in ["OrbitExit","LeftOutlane"] else 2.2
+		var post := p+Vector3(flip*(row[2].x/2.0+clearance),2,0)
 		s.rod(Vector3(post.x,-16.6,post.z),post,0.88,WOOD)
 		s.rod(post,p+Vector3(0,1.35,0),0.75,AQUA)
 		s.ring(Vector3(post.x,-16.50,post.z),2.9,2.9,0.75,CYAN,14)
@@ -202,13 +213,21 @@ func _table() -> void:
 		s.rod(rec[0]-Vector3.UP*4.4,rec[0]+Vector3.UP*1.0,2.9,BRASS,12)
 	# The backglass sits beyond the prize, framed in painted enamel.
 	var sign := ROLL+Vector3(4,15,-15)
+	for side: float in [-1.0,1.0]:
+		# Legs carry the backglass down to the wooden playfield; the
+		# bank's brass pillars have feet too, rather than ending in air.
+		var leg := sign+Vector3(side*13.2,-8.36,-0.30)
+		s.rod(Vector3(leg.x,-18,leg.z),leg,.93,WOOD,8)
+		var bank_foot := RUBBER+kick_face.basis*Vector3(side*10.8,-10.42,-0.8)
+		s.rod(Vector3(bank_foot.x,-18,bank_foot.z),bank_foot,1.50,BRASS,10)
 	s.block(sign,Vector3(35,17,2.4),WOOD)
 	s.block(sign+Vector3(0,0,1.35),Vector3(32,14,0.65),PLAYFIELD)
 	for idx in 13:
 		s.block(sign+Vector3((idx-6)*2.4,6.0,1.75),Vector3(1.4,0.68,0.15),[BRASS,PINK,CYAN][idx%3])
-	s.flush(self,"EnamelTableAndWireforms")
+	var table := s.flush(self,"EnamelTableAndWireforms")
+	preload("res://prototypes/VenueShell.gd").install(self,[table])
 	points_text = Ink.label(self,sign+Vector3(0,0,1.82),"J A C K P O T",0.052,LIGHT)
-	Ink.label(self,RUBBER+Vector3(-3,13,2),"BANK",0.052,BRASS)
+	Ink.label(kick_face,Vector3(0,8.8,.72),"BANK",0.030,BRASS)
 
 # One deliberately asymmetrical wooden cabinet surrounds both lanes. Its
 # printed playfield and rails carry through the distance: there is no floating

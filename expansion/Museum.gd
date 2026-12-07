@@ -23,7 +23,7 @@ const TARGETS := [
 	["WhaleboneNorth",Vector3(-58,25,-145),Vector3(12,1.6,8)],
 	["GalleryDoor",Vector3(-43,22,-169),Vector3(12,1.6,8)],
 	["MapAlcove",Vector3(-20,22,-188),Vector3(12,1.6,8)],
-	["VelvetHall",Vector3(4,21,-203),Vector3(12,1.6,8)],
+	["VelvetHall",Vector3(4,21,-203),Vector3(8.8,1.6,8)],
 	["VisitorBalcony",Vector3(29,23,-218),Vector3(13,1.6,8)],
 	["PortraitWing",Vector3(49,24,-239),Vector3(13,1.6,8)],
 	["PortraitApse",Vector3(53,25,-266),Vector3(13,1.6,8)],
@@ -93,6 +93,23 @@ func camera_target() -> Vector3:
 
 func build_room():
 	super.build_room()
+	# Bevel only the far, painting-side corner where the actual crown
+	# grazed a square tip. Keep the target face that each route catches.
+	var grip:=get_node("VelvetHall") as MeshInstance3D
+	var footprint:=PackedVector2Array([Vector2(-4.4,-4),Vector2(1.5,-4),Vector2(4.4,-2),Vector2(4.4,4),Vector2(-4.4,4)])
+	grip.mesh=preload("res://RoundedCourseMesh.gd").extrude(footprint,1.6)
+	var body:=grip.get_child(0) as StaticBody3D
+	var shape:=body.get_child(0) as CollisionShape3D
+	# The underside at the rope socket remains a real flat box face;
+	# only the portion aft of z=-2 needs the cut corner.
+	var front:=shape.shape as BoxShape3D
+	front.size=Vector3(8.8,1.6,6.0);shape.position.z=1.0
+	var rear:=CollisionShape3D.new()
+	var rim:=ConvexPolygonShape3D.new()
+	var points:=PackedVector3Array()
+	for v:Vector2 in [Vector2(-4.4,-4),Vector2(1.5,-4),Vector2(4.4,-2),Vector2(-4.4,-2)]:
+		points.append(Vector3(v.x,-.8,v.y));points.append(Vector3(v.x,.8,v.y))
+	rim.points=points;rear.shape=rim;body.add_child(rear)
 	for row in BEHIND:
 		var anchor_piece := box(row[1],row[2],GILT,"fixture")
 		anchor_piece.name = row[0]
@@ -225,7 +242,9 @@ func _museum():
 		var theta := TAU*j/22.0
 		if j in [1,2,8,9,10,11,15,18,19]: continue
 		var p := whale+Vector3(54*cos(theta),0,51*sin(theta))
-		_column(s,p,34.0,1.45)
+		# The visible head passes underneath these two raised entrance
+		# bays; carry their columns all the way to the raised stones.
+		_column(s,p,39.15 if j in [5,6] else 34.15,1.45)
 	# Skylight arc over the whale: open centre and ends for portraits/sightlines.
 	for j in 22:
 		var t := TAU*j/22.; var u := TAU*(j+1)/22.
@@ -236,6 +255,10 @@ func _museum():
 		# than drawing stone and gilt through the rider on the normal swing.
 		if j==15: a.y+=12.0
 		if j+1==15: b.y+=12.0
+		# The crown clips the entrance (not the rear) arch with the lower
+		# ribs left at one height all the way round the rotunda.
+		if j in [5,6]: a.y+=5.0
+		if j+1 in [5,6]: b.y+=5.0
 		s.rod(a,b,1.0,STONE)
 		s.rod(a+Vector3.UP*2,b+Vector3.UP*2,0.48,PALE)
 		if j%3 == 0:
@@ -245,6 +268,15 @@ func _museum():
 	var skeleton := fossils.flush(self,"BlueWhaleSuspendedFromGlassDrum")
 	skeleton.position = whale+Vector3(-11,31,0)
 	skeleton.rotation.y = -0.40
+	# The three fossil suspension wires used to stop in the roof void.
+	# Connect their tops to opposite points on the actual oval skylight.
+	for index: int in [1,6,10]:
+		var u:=float(index)/12.0
+		var tip:=skeleton.transform*Vector3(3.3*sin(PI*u),29.0,-22.0+u*42.0)
+		var rim_y:=whale.y+35.0
+		var dx:=54.0*sqrt(maxf(0.0,1.0-pow((tip.z-whale.z)/51.0,2.0)))
+		s.rod(Vector3(whale.x-dx,rim_y,tip.z),tip,.24,INK)
+		s.rod(tip,Vector3(whale.x+dx,rim_y,tip.z),.24,INK)
 	# The portrait wing apse and its archived hidden room read as two
 	# parallel traversable spaces, with gilt floor inlays marking their fork.
 	var apse := Vector3(27,-19.2,-252)
@@ -259,12 +291,13 @@ func _museum():
 		var p := Vector3(63,0,-222-j*24)
 		# Twin-faced upright canvases, angled into the forward view.
 		_portrait(s,p,6.6,8.5,j%2==0)
-	for row in TARGETS:
+	for row in TARGETS + BEHIND:
 		var p: Vector3 = row[1]
 		var side := -1.0 if p.x<0.0 else 1.0
 		var high := p+Vector3(side*(row[2].x*.5+4),3.3,0)
 		s.rod(high,p+Vector3(side*(row[2].x*.5-1),1.05,0),.60,PATINA)
 		s.rod(high,Vector3(high.x,-18.7,high.z),.82,MARBLE)
+		s.rod(high,high+Vector3.UP*1.48,.31,PATINA)
 		s.rod(high+Vector3.UP*1.45,high+Vector3.UP*2.6,1.35,GILT,8,0.15)
 	# The scanner's lit tall posts stand at the EXACT scored boundaries.
 	for side: float in [-1,1]:
@@ -285,7 +318,11 @@ func _museum():
 	for side: float in [-1,1]:
 		_column(s,ROLL+Vector3(17.2*side,-23.3,-8.5),32.6,1.42)
 	s.block(ROLL+Vector3(0,10.8,-7.65),Vector3(36.8,4.0,4.2),MARBLE)
-	s.flush(self,"RotundaGalleryAndSuspendedWhale")
+	var contact=preload("res://expansion/GalleryContact.gd")
+	player.collision_mask |= contact.LAYER
+	contact.mesh(s.flush(self,"RotundaGalleryAndSuspendedWhale"), "RotundaExhibitContact")
+	contact.mesh(skeleton,"FossilContact")
+	contact.mesh(status_light,"ScannerBarContact")
 	Ink.label(self,SENSOR+Vector3(0,20.2,0),"COLLECTIONS",.028,PALE)
 	Ink.label(self,ROLL+Vector3(0,11,-5.39),"THE LAST ROLL",.045,PALE)
 

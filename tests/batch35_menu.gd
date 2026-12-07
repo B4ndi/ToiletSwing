@@ -1,0 +1,81 @@
+extends SceneTree
+## A populated 70.1 save, with both equipped skins and a saved wheel result.
+const ROSTER := preload("res://CourseProgression.gd")
+const STAMP := preload("res://CourseStamp.gd")
+const SAVE := "user://career.cfg"
+const RIDER := "locker_r_spooder_swing"
+const TOILET := "locker_t_moonlit_lotus"
+var failures := 0
+
+func _initialize() -> void:
+	call_deferred("run")
+
+func require(ok: bool, reason: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(reason)
+
+func run() -> void:
+	root.size = Vector2i(390,844) if "--tall" in OS.get_cmdline_user_args() else Vector2i(375,667)
+	require(not FileAccess.file_exists(SAVE), "Use an isolated save directory")
+	if failures: quit(2); return
+	var old := ConfigFile.new()
+	old.set_value("player","coins",715)
+	old.set_value("player","earned_coins",540)
+	old.set_value("player","pearls",30)
+	old.set_value("player","colours",["Original","Ocean",RIDER])
+	old.set_value("player","toilet_skins",["Classic",TOILET])
+	old.set_value("player","equipped",RIDER)
+	old.set_value("player","toilet_skin",TOILET)
+	old.set_value("locker","wheel_version",1)
+	old.set_value("locker","last_skin",TOILET)
+	var previous_art := STAMP.glyph("level1").get_image().get_data()
+	var glyphs := {}
+	for entry: Dictionary in ROSTER.COURSES.slice(ROSTER.BATCH_35_START):
+		var hash := STAMP.glyph(entry.key).get_image().get_data().hex_encode().sha256_text()
+		require(not glyphs.has(hash) and hash != previous_art.hex_encode().sha256_text(),"Sticker fallback or repetition: "+entry.key)
+		glyphs[hash] = true
+	for count in [29,30]:
+		for i in count:
+			var entry: Dictionary = ROSTER.COURSES[i]
+			var time: int = 24000+i
+			old.set_value(entry.key,"best_ms",time)
+			if i >= ROSTER.NEXT_TEN_START:
+				old.set_value(entry.key,"expanded_v1_best_ms",time)
+				old.set_value(entry.key,"expanded_v1_best_attempt",320.0)
+		require(old.save(SAVE) == OK, "Write 70.1 upgrade fixture")
+		var bytes := FileAccess.get_file_as_bytes(SAVE)
+		change_scene_to_file("res://GiantBathroom.tscn")
+		await scene_changed
+		for f in 6: await process_frame
+		var game := current_scene
+		var continue_button := game.menu.find_child("ContinueCourseButton",true,false) as Button
+		require(game.cleared_courses.size()==count and game.wallet==715 and game.chest_earned_balance()==540 and game.pearls==30,
+			"70.1 clears or currencies did not survive")
+		require(game.equipped==RIDER and game.toilet_skin==TOILET and game.skin_owns(RIDER) and game.skin_owns(TOILET)
+			and game.skin_last_spin.get("id","")==TOILET, "70.1 outfit/toilet ownership, equip or last spin changed")
+		require(continue_button!=null and continue_button.get_meta("course_key","")==ROSTER.COURSES[count].key, "Continue must point to the first uncleared course in order")
+		for slot in range(ROSTER.BATCH_35_START, ROSTER.COURSES.size()):
+			var entry: Dictionary = ROSTER.COURSES[slot]
+			var row := game.menu.find_child(entry.key+"CourseButton",true,false) as Button
+			var locked: bool = slot > count
+			require(row!=null and row.disabled==locked and game.course_is_unlocked(entry.key)==(not locked),"Wrong launch state: "+entry.key)
+			if locked: require(not game.launch_course(entry.key), "Locked course bypass: "+entry.key)
+		require(FileAccess.get_file_as_bytes(SAVE)==bytes, "Browsing changed the upgrade save")
+		if count == 30 and continue_button != null:
+			var pos := continue_button.get_global_rect().get_center()
+			require(game.menu.scroller.get_global_rect().has_point(pos), "Continue was not reachable in portrait")
+			for pressed in [true,false]:
+				var input := InputEventScreenTouch.new()
+				input.index = 0
+				input.position = pos
+				input.pressed = pressed
+				root.push_input(input,true)
+			for f in 25:
+				await process_frame
+				if current_scene!=null and current_scene.scene_file_path==ROSTER.COURSES[count].scene: break
+			require(current_scene!=null and current_scene.scene_file_path==ROSTER.COURSES[count].scene and current_scene.get("mode")=="pullback",
+				"Touch Continue did not enter Giant Bakery")
+			require(FileAccess.get_file_as_bytes(SAVE)==bytes, "Entering Bakery changed the upgrade save")
+	print("Batch 35 70.1 upgrade / ",root.size,": ", failures," failures")
+	quit(0 if failures==0 else 1)

@@ -11,7 +11,7 @@ const ENTRY := [
 const OUTSIDE := [
 	["BroomRacks", Vector3(-63,25,-78), Vector3(12.5,1.4,8)],
 	["PaintAisle", Vector3(-78,26,-61), Vector3(12.5,1.4,8)],
-	["BoxFans", Vector3(-76,27,-38), Vector3(12.5,1.4,8)],
+	["BoxFans", Vector3(-84,27,-38), Vector3(12.5,1.4,8)],
 ]
 const CUT := [
 	["SamplePeg", Vector3(-64,31,-68), Vector3(12.5,1.4,8)],

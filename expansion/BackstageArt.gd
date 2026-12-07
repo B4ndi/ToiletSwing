@@ -188,11 +188,15 @@ static func ring_shell(k):
 			if j%3==1:
 				# Wrapped triangular galleries and warm work lamps along walls.
 				var w:=u.lerp(v,.35)-sign_*SIDE*1.8
-				k.rod(Vector3(w.x,38,w.z),Vector3(w.x,81,w.z),.72,STEEL,8)
+				k.rod(Vector3(w.x,38,w.z),Vector3(w.x,90,w.z),.72,STEEL,8)
 				k.rod(Vector3(w.x,43,w.z),Vector3(w.x-sign_*11,50,w.z),.65,BRASS,8)
+				k.rod(Vector3(w.x+sign_*1.9,9.9,w.z),Vector3(w.x-sign_*1.0,9.9,w.z),.38,STEEL,8)
 				k.block(Vector3(w.x-sign_*1.2,9.9,w.z),Vector3(1.5,4.3,1.8),CREAM)
 			if j%4==1:
-				var edge:=u.lerp(v,.60)-sign_*SIDE*4.
+				var wall:=u.lerp(v,.60);var edge:=wall-sign_*SIDE*4.
+				k.block(Vector3(wall.x-sign_*2.05,10.65,wall.z),Vector3(4.5,.73,8.25),PLUM)
+				for off:float in [-2.6,2.6]:
+					k.rod(Vector3(wall.x,7.0,wall.z+off),Vector3(edge.x,10.45,edge.z+off),.27,STEEL,7)
 				var r:=4.
 				# Curving gallery balustrades with simple turned uprights.
 				k.rod(Vector3(edge.x,11.,edge.z-3.1),Vector3(edge.x,13.8,edge.z-3.1),.35,BRASS,8)
@@ -237,14 +241,14 @@ static func decorate(g):
 		var x:float=entry[0];var z:float=entry[1];var width:float=entry[2];var h:float=entry[3]
 		for sign_:float in [-1,1]:
 			var xx:=x+sign_*width*.5
-			k.rod(Vector3(xx,-14.8,z),Vector3(xx,h,z),1.65,PLUM,10)
-			k.rod(Vector3(xx,-14.8,z+1.65),Vector3(xx,h,z+1.65),.29,BRASS,8)
+			k.rod(Vector3(xx,-15,z),Vector3(xx,h+.24,z),1.65,PLUM,10)
+			k.rod(Vector3(xx,-15,z+1.65),Vector3(xx,h+.24,z+1.65),.29,BRASS,8)
 			for j in 8:k.rod(Vector3(xx,1+j*5,z+1.65),Vector3(xx,1+j*5,z+1.94),.43,CREAM,10)
 		k.block(Vector3(x,h+2.0,z),Vector3(width+4.,3.6,2.5),PLUM)
 		for j in 3:swag(k,Vector3(x+float(j-1)*width/3.,h+1.4,z+1.6),width/3.,5.2)
 	# Flat carts / crescent scenes at the side of the actor's changing room.
 	for e:Array in [[-22.,-58.,0.],[50.,-101.,1.],[44.,-146.,2.],[-48.,-186.,1.],[38.,-216.,0.],[27.,-293.,2.],[82.,-333.,0.]]:
-		var b:=Vector3(e[0],-14.2,e[1]);var variant:=int(e[2])
+		var b:=Vector3(e[0],-14.75,e[1]);var variant:=int(e[2])
 		k.block(b+UP*1.8,Vector3(13.3,1.45,6.6),DARKWOOD)
 		for x:float in [-4.8,4.8]:
 			for z:float in [-2.1,2.1]:k.rod(b+Vector3(x-.5,.63,z),b+Vector3(x+.5,.63,z),.88,INK,8)
@@ -262,9 +266,10 @@ static func decorate(g):
 	# recognisable bell, Fresnel, cleat, pulley, truss and curved moon shapes.
 	for row:Array in g.ENTRY+g.WINGS+g.FLY+g.RECOVERY+g.CALL:
 		var pos:Vector3=row[1]
+		var mount:Vector2={"bell":Vector2(2.3,2.0),"spot":Vector2(2.3,2.55),"cleat":Vector2(2.3,.2),"batten":Vector2(4.2,1.35),"bridge":Vector2(4.2,1.35),"pulley":Vector2(2.44,1.95),"arbor":Vector2(2.3,3.25),"moon":Vector2(4.85,2.5)}[row[3]]
 		for sx:float in [-1,1]:
-			var xx:=pos.x+sx*(4.2 if row[3] in ["batten","bridge","moon"] else 2.3)
-			k.rod(Vector3(xx,pos.y+2.4,pos.z),Vector3(xx,55,pos.z),.115,RIGGING,6)
+			var xx:=pos.x+sx*mount.x
+			k.rod(Vector3(xx,pos.y+mount.y,pos.z),Vector3(xx,55,pos.z),.115,RIGGING,6)
 	# Closed-back horseshoe apron, each tier a swept arc with rounded ends,
 	# contrasting the straight-line gridiron above the actor.
 	var apron:=Vector3(13,-14.8,-347)
@@ -323,6 +328,9 @@ static func stage_business(k,g):
 	for row:Array in [[-22.,-42.,9.],[43.,-82.,10.],[-19.,-115.,11.],[51.,-159.,12.],[-58.,-188.,15.],[35.,-214.,10.],[67.,-246.,9.],[23.,-278.,10.],[94.,-309.,12.],[-6.,-345.,10.]]:
 		var x:float=row[0];var z:float=row[1];var w:float=row[2]
 		# Fixed stage legs are tied in at their waist, with a gold tassel.
+		k.rod(Vector3(x-w*.52,25.,z),Vector3(x+w*.52,25.,z),.72,STEEL,8)
+		for j:float in [-.45,.45]:
+			k.rod(Vector3(x+w*j,25.0,z),Vector3(x+w*j,90.,z),.16,RIGGING,6)
 		var rings:Array=[[0.,.90],[4.,.82],[14.,.48],[24.,.70],[40.,1.]]
 		for i in 10:
 			var u:=i/10.;var v:=(i+1.)/10.;var za:=z+.72*cos(i*PI);var zb:=z+.72*cos((i+1)*PI)
@@ -332,7 +340,7 @@ static func stage_business(k,g):
 		k.rod(Vector3(x-w*.49,-.9,z+.88),Vector3(x+w*.03,-.9,z+.88),.23,BRASS,7)
 		k.rod(Vector3(x-w*.46,-.95,z+1.0),Vector3(x-w*.43,-3.9,z+1.2),.18,BRASS,7)
 	for row:Array in [[-12.,-31.,1.0],[24.,-65.,.84],[-13.,-90.,1.1],[38.,-128.,1.13],[-22.,-145.,.86],[-41.,-213.,1.04],[35.,-236.,.93],[31.,-312.,.92]]:
-		var p:=Vector3(row[0],-14.85,row[1]);flight_case(k,p,row[2],TEAL);flight_case(k,p+Vector3(6.7,.1,-2.6),.77,PLUM)
+		var p:=Vector3(row[0],-15.,row[1]);flight_case(k,p-UP*(.12*float(row[2])),row[2],TEAL);flight_case(k,p+Vector3(6.7,-.12*.77,-2.6),.77,PLUM)
 	for p:Vector3 in [Vector3(-18,-14.85,-63),Vector3(47,-14.85,-121),Vector3(-42,-14.85,-193),Vector3(20,-14.85,-243)]:wardrobe(k,p)
 	for row:Array in g.ENTRY+g.WINGS+g.FLY+g.RECOVERY+g.CALL:
 		var c:Vector3=row[1];k.rod(Vector3(c.x-12,55,c.z),Vector3(c.x+12,55,c.z),.34,STEEL,7)

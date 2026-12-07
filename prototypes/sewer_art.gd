@@ -60,7 +60,8 @@ static func decorate(g,spec:Dictionary):
 		if (i>=2 and i<15 or i>=39 and i<=route.size()-3) and i%4==2:
 			var center:=p+Vector3.UP*9.2
 			var top:=route[i].y-bed-2.0
-			vault(art,center,side,heading,w+3.8,top)
+			# Broad masonry outfall clears the long, low optional return.
+			vault(art,center,side,heading,w+3.8+(9.0 if i>=39 else 4.0),top+(6.0 if i>=39 else 10.0))
 		if i%4==1 and (i<15 or i>37):
 			var bp:Vector3=x.aw+Vector3.UP*3.8
 			art.beam(bp,bp+Vector3.UP*3,.23,IRON)
@@ -71,8 +72,9 @@ static func decorate(g,spec:Dictionary):
 				art.beam(p+off+Vector3.UP*.08,p+off+heading*(2.5+0.6*k)+Vector3.UP*.08,.10,Color("#90ad95"))
 	# A true tank-rim setting. The rider actually traces the outside of the
 	# digesters on the orange pipes; both water surfaces are deeply recessed.
-	vessel(art,Vector3(40,bed,-114),19,24)
-	vessel(art,Vector3(1,bed,-199),17,19)
+	var foam=Art.new(art.root,"WaterMarkings")
+	vessel(art,foam,Vector3(40,bed,-114),19,24,"EastSettlingWater")
+	vessel(art,foam,Vector3(1,bed,-199),17,19,"WestSettlingWater")
 	for i in g.TARGETS.size():
 		var p:Vector3=g.TARGETS[i][1]
 		var span:Vector3=g.TARGETS[i][2]
@@ -91,6 +93,7 @@ static func decorate(g,spec:Dictionary):
 			art.rim(q,side*1.9,Vector3.UP*1.9,.20,RED,12)
 			art.beam(q-side*1.65,q+side*1.65,.13,RED);art.beam(q-Vector3.UP*1.65,q+Vector3.UP*1.65,.13,RED)
 	# The play path is a short concrete raceway curved beneath quay level.
+	var flowing=Art.new(art.root,"OverflowFlow")
 	var old_left:=Vector3.ZERO;var old_right:=Vector3.ZERO
 	var old_bank_height := 0.0
 	for n in 29:
@@ -107,7 +110,7 @@ static func decorate(g,spec:Dictionary):
 		# the wall up only once the ride has entered the channel.
 		var bank_height := 1.5*smoothstep(0.12,0.36,t)
 		if n:
-			art.quad(old_left,l,r,old_right,Color("#69a291"))
+			flowing.quad(old_left,l,r,old_right,Color("#69a291"))
 			for pair in [[old_left,l],[old_right,r]]:
 				var a:Vector3=pair[0];var b:Vector3=pair[1]
 				if bank_height > .05:
@@ -115,8 +118,8 @@ static func decorate(g,spec:Dictionary):
 					art.beam(a+Vector3.UP*(old_bank_height+.03),b+Vector3.UP*(bank_height+.03),.12,CREAM)
 			if n%3==0:
 				var head:=water+d*1.8+Vector3.UP*.12
-				art.beam(head,water-side*.85+Vector3.UP*.12,.19,Color("#d5e6bd"))
-				art.beam(head,water+side*.85+Vector3.UP*.12,.19,Color("#d5e6bd"))
+				foam.beam(head,water-side*.85+Vector3.UP*.12,.19,Color("#d5e6bd"))
+				foam.beam(head,water+side*.85+Vector3.UP*.12,.19,Color("#d5e6bd"))
 		old_left=l;old_right=r;old_bank_height=bank_height
 	# Physical inlet aperture and its persistent side-mounted dual signal.
 	var inlet:Vector3=g.INLET
@@ -149,7 +152,18 @@ static func decorate(g,spec:Dictionary):
 	art.rim(finish+Vector3(0,2.2,-8),Vector3.RIGHT*13,Vector3.UP*13,.95,BRICK,24,0,PI)
 	art.rim(finish+Vector3(0,2.2,-9.7),Vector3.RIGHT*13,Vector3.UP*13,.60,CREAM,24,0,PI)
 	art.label(finish+Vector3(0,7.2,-7.7),"DRY GOODS",YELLOW,2.05)
-	art.bake()
+	# Wet regulator/arrow faces are not a wall. Only the masonry, pipework and gate get hard surfaces.
+	var shelf:Vector3=finish-Vector3.UP*4.85
+	art.beam(Vector3(shelf.x,bed,shelf.z),shelf,.98,IRON)
+	art.beam(Vector3(out.x+6.5,bed,out.z-1),out+Vector3(6.5,7.7,-1),.30,IRON)
+	art.box(out+Vector3(6.5,7.8,-1.3),Vector3(8.,2.8,.42),IRON)
+	art.beam(top,top+Vector3.UP*2.3,.38,IRON)
+	art.bake();flowing.bake();foam.bake()
+	var flow_mesh:MeshInstance3D=flowing.root.get_node("SculptedScenery")
+	flow_mesh.material_override=preload("res://WaterLook.gd").surface("sewer")
+	var spillway:=wet_surface(flow_mesh,flow_mesh.get_aabb().end.y)
+	spillway.set_meta("sloped_flow_surface",true)
+	preload("res://expansion/WorksContacts.gd").mesh_surface(g,art.root.get_node("SculptedScenery"))
 	g.update_lamps()
 
 static func liquid_channel(game: Node3D, surface: SurfaceTool, y: float):
@@ -160,6 +174,9 @@ static func liquid_channel(game: Node3D, surface: SurfaceTool, y: float):
 	panel.set_meta("solid_fixture",true)
 	panel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	game.add_child(panel)
+	wet_surface(panel,y)
+
+static func wet_surface(panel:MeshInstance3D,y:float)->StaticBody3D:
 	var water := StaticBody3D.new()
 	water.collision_layer = 1 << 9
 	water.collision_mask = 0
@@ -174,6 +191,7 @@ static func liquid_channel(game: Node3D, surface: SurfaceTool, y: float):
 	bounds.position.y = y-1.7
 	bounds.size.y = 1.7
 	water.set_meta("pool_bounds",bounds)
+	return water
 
 static func vault(a,c:Vector3,right:Vector3,forward:Vector3,r:float,h:float):
 	a.rim(c,right*r,Vector3.UP*h,.72,BRICK,16,0,PI)
@@ -184,10 +202,15 @@ static func vault(a,c:Vector3,right:Vector3,forward:Vector3,r:float,h:float):
 		a.beam(c+off-forward*1.3,c+off+forward*1.3,.41,STONE)
 	for sign_:float in [-1,1]:
 		var p:=c+right*r*sign_
-		a.beam(p,p+Vector3.DOWN*7.2,.76,BRICK)
+		a.beam(p,p+Vector3.DOWN*9.6,.76,BRICK)
 
-static func vessel(a,c:Vector3,rx:float,rz:float):
-	a.disk(c+Vector3.UP*.32,rx,rz,Color("#547e6e"),40)
+static func vessel(a,foam,c:Vector3,rx:float,rz:float,label:String):
+	var tank=Art.new(a.root,label)
+	tank.disk(c+Vector3.UP*.32,rx,rz,Color("#547e6e"),40)
+	tank.bake()
+	var panel:MeshInstance3D=tank.root.get_node("SculptedScenery")
+	panel.material_override=preload("res://WaterLook.gd").surface("sewer")
+	wet_surface(panel,c.y+.32)
 	# Half-submerged concrete walls with a clean annular edge and a narrow
 	# maintenance bridge across the off-route tank centre.
 	for j in 40:
@@ -201,7 +224,7 @@ static func vessel(a,c:Vector3,rx:float,rz:float):
 	a.beam(c+Vector3.UP*.25,c+Vector3.UP*4,.73,IRON)
 	a.beam(c+Vector3.UP*4,c+Vector3.UP*4+Vector3.RIGHT*(rx-0.5),.7,RED)
 	a.beam(c+Vector3.UP*4,c+Vector3.UP*4-Vector3.RIGHT*(rx-0.5),.42,IRON)
-	a.rim(c+Vector3.UP*.38,Vector3.RIGHT*rx*.72,Vector3.BACK*rz*.72,.11,MOSS,26)
+	foam.rim(c+Vector3.UP*.38,Vector3.RIGHT*rx*.72,Vector3.BACK*rz*.72,.11,MOSS,26)
 
 static func signals(g,a,top:Vector3,side:Vector3):
 	# Signal geometry is separate from the static combined mesh so red X /
@@ -226,3 +249,4 @@ static func signals(g,a,top:Vector3,side:Vector3):
 	for k in 3:
 		panel.beam(source-side*.45+Vector3.UP*(k-1)*1.8-g.ENTRY_DIR*1.75,source-side*.45+Vector3.UP*(k-1)*1.8+g.ENTRY_DIR*1.75,.18,CREAM)
 	panel.bake()
+	preload("res://expansion/WorksContacts.gd").mesh_surface(g,panel.root.get_node("SculptedScenery"))

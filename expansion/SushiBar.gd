@@ -25,7 +25,7 @@ const HOME := [
 	["OrderPeg",Vector3(176,26,-193),"bell"],
 	["GingerStrainer",Vector3(192,25,-217),"whisk"],
 	["BonitoLantern",Vector3(193,24,-244),"lantern"],
-	["NoriTag",Vector3(179,24,-267),"clip"],
+	["NoriTag",Vector3(179,28,-264),"clip"],
 	["RiceServer",Vector3(154,25,-279),"paddle"],
 	["TunaBowl",Vector3(124,25,-281),"cup"],
 	["YuzuWhisk",Vector3(98,23,-290),"whisk"],
@@ -37,10 +37,14 @@ const PAPER:=Vector3(53,4.2,-388)
 ## The entire nigiri workstation moves as one piece: the moving collision is
 ## literally cooked from the same faces as the lacquered sticks and nori.
 const STATION:=Vector3(139,-9.06,-176.45)
+const SHOULDER:=Vector3(177.8,69.3,-217.0)
 const PERIOD:=3.4
 const PHASE:=0.15
 var service_time:=0.0
 var order_hand:MeshInstance3D
+var sleeve:StaticBody3D
+var sleeve_mesh:MeshInstance3D
+var sleeve_shape:CylinderShape3D
 var crossing_lift:=-1.0
 var crossing_height:=0.0
 var tool_seen:=false
@@ -68,6 +72,12 @@ func build_room():
 		if i==0:mark_first_beam(grip_surface)
 	Kitchen.decorate(self)
 	order_hand=Kitchen.chef_hand(self,STATION)
+	sleeve=StaticBody3D.new();sleeve.name="ServingSleeve";add_child(sleeve)
+	sleeve.collision_layer=Kitchen.HAND_LAYER;sleeve.collision_mask=0;sleeve.add_to_group("break_floor")
+	var tube:=CylinderMesh.new();tube.top_radius=5.4;tube.bottom_radius=5.4;tube.height=1.;tube.rings=0;tube.radial_segments=12
+	sleeve_mesh=MeshInstance3D.new();sleeve_mesh.mesh=tube;sleeve_mesh.material_override=material(Color("#ded6bb"));sleeve.add_child(sleeve_mesh)
+	sleeve_shape=CylinderShape3D.new();sleeve_shape.radius=5.4
+	var collision:=CollisionShape3D.new();collision.shape=sleeve_shape;sleeve.add_child(collision)
 	player.collision_mask|=Kitchen.HAND_LAYER
 	_pose_hand()
 func build_finish():
@@ -93,6 +103,11 @@ func _pose_hand():
 	if is_instance_valid(order_hand):
 		var l:=lift_at(service_time)
 		order_hand.position=STATION+Vector3(0,22.0*l,-2.2*l)
+		# Sleeve and collider articulate from the same elbow and fixed shoulder.
+		var elbow:=order_hand.position+Vector3(29.3,54.4,-27.3)
+		sleeve.transform=Transform3D(Basis(Quaternion(Vector3.UP,elbow.direction_to(SHOULDER))),elbow.lerp(SHOULDER,.5))
+		var length_:=elbow.distance_to(SHOULDER)
+		sleeve_mesh.scale.y=length_;sleeve_shape.height=length_
 func advance_swivels(dt:float):
 	super.advance_swivels(dt)
 	if mode!="play":return

@@ -89,6 +89,15 @@ func build_room():
 	if DisplayServer.get_name() != "headless": beat_sound.stream = _chord()
 	add_child(beat_sound)
 
+func _ready() -> void:
+	super._ready()
+	player.collision_mask |= 256
+
+func build_finish() -> void:
+	# The circular LP counter built by decorate() is the actual finish pad.
+	build_roll()
+	roll.scale=Vector3.ONE*3.0
+
 func _lamp_mat(color: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color=color

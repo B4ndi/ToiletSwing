@@ -17,6 +17,14 @@ REPLAYS={
  "baggage":("expansion_baggage",[]),"hotel":("expansion_hotel",[]),
  "museum":("expansion_museum",[]),"desert":("expansion_desert",[]),
  "sewer":("expansion_sewer",["ordinary"]),"foundry":("expansion_foundry",[]),
+ "roadworks":("workshop_routes",[]),"hardware":("workshop_routes",["--hardware"]),
+ "pottery":("clay_garden_replay",[]),"garden":("clay_garden_replay",["--garden"]),
+ "record_shop":("batch_record_shop",[]),"mail_train":("mail_train_replay",[]),
+ "backstage":("backstage_routes",[]),"rainy_rooftops":("rainy_rooftops_replay",[]),
+ "sushi_bar":("sushi_bar_routes",[]),"radio_array":("radio_array_routes",[]),
+ "bakery":("bakery_routes",[]),"fossil_dig":("fossil_dig_routes",[]),
+ "movie_backlot":("movie_backlot_routes",[]),"kite_beach":("kite_beach_routes",[]),
+ "after_hours_library":("after_hours_library_routes",[]),
 }
 HOOK='''
 var audit_index := 0
@@ -28,7 +36,7 @@ func _initialize():
 
 func _audit_tick():
     var g = current_scene
-    if g == null or not g.has_method("level_key") or g.level_key()!=KEY or g.get("mode")!="play" or g.get("race_seconds")==null: return
+    if g == null or not g.has_method("level_key") or g.level_key()!=AUDIT_COURSE_KEY or g.get("mode")!="play" or g.get("race_seconds")==null: return
     var t:float=g.race_seconds
     if t<audit_next: return
     RenderingServer.force_draw(false)
@@ -40,7 +48,7 @@ func _audit_tick():
     var path:=OS.get_environment("SWING_AUDIT_OUT").path_join(fname)
     if img.save_png(path)!=OK: push_error("Cannot save "+path);quit(1);return
     var arm:float=g.camera.global_position.distance_to(g.player.global_position)
-    var gresult := {"file":fname,"time":t,"player":str(g.player.position),"camera":str(g.camera.global_position),"chase_arm":arm,"key":KEY,"attached":g.attached}
+    var gresult := {"file":fname,"time":t,"player":str(g.player.position),"camera":str(g.camera.global_position),"chase_arm":arm,"key":AUDIT_COURSE_KEY,"attached":g.attached}
     print("AUDIT ",JSON.stringify(gresult))
     audit_index+=1
     audit_next+=2.4
@@ -55,7 +63,7 @@ def main():
   with tempfile.TemporaryDirectory(prefix="swing-audit-"+key) as tmp:
    root=P(tmp);gd=root/'visual.gd'
    # Godot's .gd parser does not mix inherited tabs and spaces within a function.
-   gd.write_text(f'extends "res://tests/{test}.gd"\nconst KEY:="{key}"\n'+HOOK)
+   gd.write_text(f'extends "res://tests/{test}.gd"\nconst AUDIT_COURSE_KEY:="{key}"\n'+HOOK)
    env=dict(os.environ,XDG_DATA_HOME=str(root/'data'),XDG_CONFIG_HOME=str(root/'config'),XDG_CACHE_HOME=str(root/'cache'),SWING_AUDIT_OUT=str(dest))
    cmd=['godot','--path',str(base),'--display-driver','x11','--rendering-method','gl_compatibility','--audio-driver','Dummy','--resolution','390x844','--disable-render-loop','--fixed-fps','120','--script',str(gd)]
    if args: cmd+=['--',*args]

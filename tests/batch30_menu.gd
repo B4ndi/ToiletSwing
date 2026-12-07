@@ -35,7 +35,7 @@ func run() -> void:
 	await scene_changed
 	for frame in range(5): await process_frame
 	var game := current_scene
-	var entries: Array = ROSTER.COURSES.slice(ROSTER.NEW_COURSES_START)
+	var entries: Array = ROSTER.COURSES.slice(ROSTER.NEW_COURSES_START, ROSTER.BATCH_35_START)
 	require(entries.size() == 5, "Expected five new courses")
 	for i in range(entries.size()):
 		var entry: Dictionary = entries[i]
