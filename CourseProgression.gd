@@ -7,6 +7,7 @@ const NEXT_FIVE_START := 20
 const NEW_COURSES_START := 25
 const BATCH_35_START := 30
 const BATCH_40_START := 35
+const BATCH_45_START := 40
 const COURSES := [
 	{"key": "level1", "title": "Giant Public Bathroom", "scene": "res://GiantBathroom.tscn"},
 	{"key": "level2", "title": "Water Park", "scene": "res://WaterPark.tscn"},
@@ -48,6 +49,11 @@ const COURSES := [
 	{"key": "skate_bowl", "title": "Indoor Skate Bowl", "scene": "res://expansion/SkateBowl.tscn", "hook": "Bank off the painted bowl lip", "accent": Color("#efb982")},
 	{"key": "phone_repair", "title": "Giant Phone Repair", "scene": "res://expansion/PhoneRepair.tscn", "hook": "Flip open the screen", "accent": Color("#beb9ea")},
 	{"key": "lantern_canal_market", "title": "Lantern Canal Market", "scene": "res://expansion/LanternCanalMarket.tscn", "hook": "Turn the bridge to cut the canal", "accent": Color("#e4bc78")},
+	{"key": "dragon_parade", "title": "Night Dragon Parade", "scene": "res://expansion/DragonParade.tscn", "hook": "Pull the wish lantern and catch the moon", "accent": Color("#ef8d99")},
+	{"key": "ice_sculpture_trail", "title": "Ice Sculpture Trail", "scene": "res://expansion/IceSculptureTrail.tscn", "hook": "Line up the ice knot", "accent": Color("#a7dce7")},
+	{"key": "paper_city_blueprint", "title": "Paper City Blueprint", "scene": "res://expansion/PaperCityBlueprint.tscn", "hook": "Fold out the paper crossing", "accent": Color("#c0c4f2")},
+	{"key": "wind_up_toy_workshop", "title": "Wind-Up Toy Workshop", "scene": "res://expansion/WindUpToyWorkshop.tscn", "hook": "Wind the hoop and catch the next tooth", "accent": Color("#f6c27c")},
+	{"key": "lake_buoy_regatta", "title": "Lake Buoy Regatta", "scene": "res://expansion/LakeBuoyRegatta.tscn", "hook": "Cross the start line for an inside tack", "accent": Color("#8cdbbc")},
 ]
 
 
@@ -70,3 +76,9 @@ static func next_after(key: String) -> Dictionary:
 	var index := index_of(key)
 	if index < 0 or index + 1 >= COURSES.size(): return {}
 	return COURSES[index + 1]
+
+static func recovered_pearls(data: ConfigFile, recorded_clears: int) -> int:
+	# Legacy builds sometimes loaded multiple past clears as only one pearl.
+	# Never remove previously stored credit, and don't count finishes twice.
+	var saved: Variant = data.get_value("player", "pearls", 0)
+	return maxi(recorded_clears, saved if saved is int else 0)

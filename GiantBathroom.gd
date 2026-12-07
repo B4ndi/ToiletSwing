@@ -98,7 +98,7 @@ func _ready():
 		cleared_courses = CourseProgression.cleared_courses(career)
 		wallet = maxi(0, career.get_value("player", "coins", career.get_value("player", "cash", 0)))
 		read_course_record(career)
-		pearls = maxi(0, career.get_value("player","pearls", 1 if not cleared_courses.is_empty() else 0))
+		pearls = CourseProgression.recovered_pearls(career, cleared_courses.size())
 		var saved_riders: Variant = career.get_value("player", "colours", owned_colours)
 		var saved_toilets: Variant = career.get_value("player", "toilet_skins", owned_toilet_skins)
 		if saved_riders is Array: owned_colours = saved_riders

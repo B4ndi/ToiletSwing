@@ -2,7 +2,7 @@
 
 Draft only. App Store Connect metadata has not been entered, no build has been submitted for review, and this candidate still needs hands-on iPhone testing.
 
-This release adds five courses (40 total) and keeps existing clears, skins and swing mechanics. Levels and Skins use the new Sticker Book, and a swipe cannot select a sticker just because it ends over one. The main screen prioritizes Play/Continue; all courses are still browsable.
+This release adds five courses (45 total) and keeps existing clears, skins and swing mechanics. Levels and Skins use the new Sticker Book, and a swipe cannot select a sticker just because it ends over one. The main screen prioritizes Play/Continue; all courses are still browsable.
 
 ## Store listing draft
 
@@ -11,7 +11,7 @@ This release adds five courses (40 total) and keeps existing clears, skins and s
 - **Suggested category:** Games / Arcade
 - **Keywords:** plunger,physics,grapple,arcade,obstacle,rope,platformer
 
-One plunger. One toilet. One last roll. Hold to grab, steer through the swing, and let go to fly. Chase better times across 40 courses, from a water park with a launch slide to a space station with a wormhole.
+One plunger. One toilet. One last roll. Hold to grab, steer through the swing, and let go to fly. Chase better times across 45 courses, from a water park with a launch slide to a space station with a wormhole.
 
 Finish courses to earn coins. Every wheel spin unlocks a new outfit or toilet skin, with no duplicates. The whole game can be played offline.
 

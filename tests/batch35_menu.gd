@@ -1,5 +1,5 @@
 extends SceneTree
-## A populated 70.1 or 71.1 save, with equipped skins and a saved wheel result.
+## A populated 70.1, 71.1 or 72.1 save, with equips and a saved wheel result.
 const ROSTER := preload("res://CourseProgression.gd")
 const STAMP := preload("res://CourseStamp.gd")
 const SAVE := "user://career.cfg"
@@ -19,10 +19,12 @@ func run() -> void:
 	root.size = Vector2i(390,844) if "--tall" in OS.get_cmdline_user_args() else Vector2i(375,667)
 	require(not FileAccess.file_exists(SAVE), "Use an isolated save directory")
 	if failures: quit(2); return
-	var newest := "--batch40" in OS.get_cmdline_user_args()
-	var split: int = ROSTER.BATCH_40_START if newest else ROSTER.BATCH_35_START
-	var limit: int = ROSTER.COURSES.size() if newest else ROSTER.BATCH_40_START
-	var build: String = "71.1" if newest else "70.1"
+	var args := OS.get_cmdline_user_args()
+	var forty := "--batch40" in args
+	var forty_five := "--batch45" in args
+	var split: int = ROSTER.BATCH_45_START if forty_five else (ROSTER.BATCH_40_START if forty else ROSTER.BATCH_35_START)
+	var limit: int = ROSTER.COURSES.size() if forty_five else (ROSTER.BATCH_45_START if forty else ROSTER.BATCH_40_START)
+	var build: String = "72.1" if forty_five else ("71.1" if forty else "70.1")
 	var old := ConfigFile.new()
 	old.set_value("player","coins",715)
 	old.set_value("player","earned_coins",540)

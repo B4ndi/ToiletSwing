@@ -28,6 +28,9 @@ REPLAYS={
  "sewing_studio":("sewing_studio_routes",[]),"salt_flats":("salt_flats_routes",[]),
  "skate_bowl":("skate_bowl_routes",[]),"phone_repair":("phone_repair_routes",[]),
  "lantern_canal_market":("lantern_canal_market_routes",[]),
+ "dragon_parade":("dragon_parade_routes",[]),"ice_sculpture_trail":("ice_sculpture_trail_routes",[]),
+ "paper_city_blueprint":("paper_city_blueprint_routes",[]),"wind_up_toy_workshop":("wind_up_toy_workshop_routes",[]),
+ "lake_buoy_regatta":("lake_buoy_regatta_routes",[]),
 }
 HOOK='''
 var audit_index := 0
