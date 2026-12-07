@@ -93,20 +93,20 @@ func check_preview_isolation(game: Node):
 	var children: int = game.rider.get_child_count()
 	var live_shaders := shader_signature(game.rider)
 	var camera: Camera3D = game.camera
-	game.menu.show_page("Skins")
-	await process_frame
-	await physics_frame
-	check(game.menu.page == "Skins", "skin previews open")
+	for kind in ["rider", "toilet"]:
+		game.menu.skin_collection_kind = kind
+		game.menu.show_page("SkinCollection")
+		await process_frame
+		await physics_frame
+		check(game.menu.find_child("SkinPreview", true, false) != null, kind + " uses a real collection preview")
+		for entry in game.skin_reward_entries(kind):
+			check(game.menu.find_child("SkinChoice_" + entry.id, true, false) != null,
+				entry.id + " is represented in the collection")
 	check(skin_mesh(game).material_override == before and seat_mesh(game, 0).material_override == bowl,
 		"preview rendering does not replace live materials")
 	check(shader_signature(game.rider) == live_shaders, "previews do not mutate live shader uniforms or ornaments")
 	check(game.rider.get_child_count() == children, "preview adds no attachments to the live rider")
 	check(game.get_viewport().get_camera_3d() == camera, "preview cannot take the game camera")
-	var preview_names: Array = []
-	for label in game.menu.column.find_children("*", "Label", true, false):
-		preview_names.append(label.text)
-	for key in RIDER_PRICES.keys() + SEAT_PRICES.keys():
-		check(key in preview_names, key + " is represented by a shop card")
 	game.open_levels()
 
 func save_legacy(key: String):
@@ -163,19 +163,26 @@ func run():
 	for key in RIDER_PRICES:
 		var before: int = game.wallet
 		game.choose_colour(key)
-		check(game.wallet == before - RIDER_PRICES[key] and key in game.owned_colours and game.equipped == key and game.pearls == 2,
-			key + " purchased with the expected one-time price and no Pearl debit")
+		check(game.wallet == before and not key in game.owned_colours,
+			key + " cannot be bought even with sufficient coins")
+		game.owned_colours.append(key) # fixture for the model/render-only tests below
+		game.choose_colour(key)
+		check(game.wallet == before and game.equipped == key and game.pearls == 2,
+			key + " equips an owned skin without spending")
 		if key in ["Afterburn", "Glitch"]:
 			check(not shader_signature(game.silhouette.body).is_empty(), key + " installs animated body details")
 		game.choose_colour("Original")
 		game.choose_colour(key)
-		check(game.wallet == before - RIDER_PRICES[key] and game.owned_colours.count(key) == 1,
+		check(game.wallet == before and game.owned_colours.count(key) == 1,
 			key + " re-equips without charging twice")
 	for key in SEAT_PRICES:
 		var before: int = game.wallet
 		game.choose_toilet_skin(key)
-		check(game.wallet == before - SEAT_PRICES[key] and key in game.owned_toilet_skins and game.toilet_skin == key,
-			key + " purchased with exact debit")
+		check(game.wallet == before and not key in game.owned_toilet_skins,
+			key + " cannot be bought even with sufficient coins")
+		game.owned_toilet_skins.append(key) # fixture for model checks
+		game.choose_toilet_skin(key)
+		check(game.wallet == before and game.toilet_skin == key, key + " equips without spending")
 		var details: Node = game.rider.get_node_or_null("PremiumToiletCosmetics")
 		check(is_instance_valid(details) and details.get_child_count() > 0, key + " equipped render-only ornaments")
 		if is_instance_valid(details):
@@ -184,7 +191,7 @@ func run():
 				check(not shader_signature(details).is_empty(), key + " installs the animated seat details")
 		game.choose_toilet_skin("Classic")
 		game.choose_toilet_skin(key)
-		check(game.wallet == before - SEAT_PRICES[key] and game.owned_toilet_skins.count(key) == 1,
+		check(game.wallet == before and game.owned_toilet_skins.count(key) == 1,
 			key + " re-equips without charging twice")
 	check(shape_signature(game) == physics_before, "cosmetics do not add or alter live collision/aim shapes")
 	await check_preview_isolation(game)
@@ -229,5 +236,5 @@ func run():
 	game = current_scene
 	check(not game.trails_enabled, "trail preference persists across reload")
 
-	print("Cosmetics: legacy save, prices, preview isolation, collision/aim and portrait route; failures=", failures)
+	print("Cosmetics: legacy save, equip-only, preview isolation, collision/aim and portrait route; failures=", failures)
 	quit(0 if failures == 0 else 1)

@@ -29,7 +29,7 @@ const CosmeticTrail := preload("res://CosmeticTrail.gd")
 const ChestWallet := preload("res://ChestWallet.gd")
 const SkinCatalog := preload("res://SkinCatalog.gd")
 const SkinFinishes := preload("res://SkinFinishes.gd")
-const SkinChest := preload("res://SkinChest.gd")
+const SkinReward := preload("res://SkinReward.gd")
 const GOLD_MS := 25000
 const SILVER_MS := 35000
 const PAYOUT := [0, 50, 75, 100]
@@ -38,16 +38,12 @@ const COLOURS := {
 	"Plum": Color("#9851ae"), "Pearl": Color("#f5e1ab"), "Road Cone": Color("#e87529"),
 	"Frostbite": Color("#87c9ec"), "Afterburn": Color("#6d2e25"), "Glitch": Color("#266268"),
 }
-const RIDER_PRICES := {"Original": 0, "Ocean": 100, "Mint": 100, "Plum": 100,
-	"Road Cone": 125, "Frostbite": 225, "Afterburn": 450, "Glitch": 550}
 const SKIN_EFFECTS := {
 	"Afterburn": "Animated ember paint · ember trail",
 	"Glitch": "Animated scan bands · glitch trail",
 	"UFO Loo": "Animated orbiting saucer lights",
 	"Disco Bowl": "Animated color tiles",
 }
-const TOILET_SKINS := {"Classic": 0, "Golden Throne": 150, "Duck Pond": 150, "Portable Loo": 150,
-	"Porcelain Pop": 100, "Marble Throne": 250, "UFO Loo": 450, "Disco Bowl": 550}
 const PACKS := {"com.b4ndi.toiletswing.coins250": 250, "com.b4ndi.toiletswing.coins1000": 1000}
 func level_key() -> String: return "level1"
 func level_goal() -> Vector3: return Vector3(0,6,-LENGTH)
@@ -67,21 +63,18 @@ var dryer_lift: Node3D
 var owned_toilet_skins: Array = ["Classic"]
 var transactions: Array = []
 var shop_native
-var payment_pending := false
-var prices := {}
-var shop_status := "Coin packs are available through the App Store."
 var race_seconds := 0.0
 var best_ms := 0
 var cleared_courses: Dictionary = {}
 var wallet := 0
 var skin_earned_coins := 0
-var skin_focus := ""
-var skin_state: Dictionary = {"cards": {}, "wildcards": 0}
-var skin_last_open: Dictionary = {}
+var skin_last_spin: Dictionary = {}
+var _skin_pending_credit := 0
+var _skin_migration_pending := false
+var _last_spin_frame := -1
 var skin_notice := ""
 var skin_rng := RandomNumberGenerator.new()
 var skin_save_in_progress := false
-var skin_collection_kind := ""
 var earned_stars := 0
 var reward_saved := false
 var race_bar := PanelContainer.new()
@@ -104,23 +97,34 @@ func _ready():
 		wallet = maxi(0, career.get_value("player", "coins", career.get_value("player", "cash", 0)))
 		read_course_record(career)
 		pearls = maxi(0, career.get_value("player","pearls", 1 if not cleared_courses.is_empty() else 0))
-		owned_colours = career.get_value("player","colours",owned_colours)
+		var saved_riders: Variant = career.get_value("player", "colours", owned_colours)
+		var saved_toilets: Variant = career.get_value("player", "toilet_skins", owned_toilet_skins)
+		if saved_riders is Array: owned_colours = saved_riders
+		if saved_toilets is Array: owned_toilet_skins = saved_toilets
+		for starter: String in SkinReward.STARTERS:
+			var starter_pool: Array = owned_toilet_skins if starter == "Classic" else owned_colours
+			if not starter in starter_pool: starter_pool.append(starter)
 		equipped = career.get_value("player","equipped","Original")
 		toilet_skin = career.get_value("player", "toilet_skin", "Classic")
 		trails_enabled = career.get_value("player", "trails_enabled", true)
-		owned_toilet_skins = career.get_value("player", "toilet_skins", ["Classic"])
 		transactions = career.get_value("store","delivered",[])
 		skin_earned_coins = ChestWallet.from_career(career, wallet, transactions)
-		var saved_state: Variant = career.get_value("locker","state",{})
-		skin_state = SkinChest.normalize(saved_state if saved_state is Dictionary else {}, SkinCatalog.entries(), skin_owned_ids())
-		var saved_focus: Variant = career.get_value("locker","focus","")
-		skin_focus = saved_focus if saved_focus is String else ""
-		var last: Variant = career.get_value("locker","last_open",{})
-		if last is Dictionary and last.get("awards",[]) is Array:
-			skin_last_open = {"awards": last.get("awards",[]).slice(0,3)}
-	if not (COLOURS.has(equipped) or SkinCatalog.lookup(equipped).get("kind") == "rider") or not equipped in owned_colours:
+		var last: Variant = career.get_value("locker","last_skin","")
+		if last is String and skin_owns(last):
+			var entry := SkinReward.lookup(last)
+			if not entry.is_empty() and not entry.starter:
+				skin_last_spin = {"id":last, "tier":entry.tier}
+		# Credit and the migration marker share exactly one atomic file replacement.
+		# On failure the old save remains authoritative; the next save will retry.
+		if not career.has_section_key("locker","wheel_version") and career.has_section_key("locker","state"):
+			_skin_migration_pending = true
+			if saved_riders is Array and saved_toilets is Array:
+				_skin_pending_credit = SkinReward.legacy_credit(career.get_value("locker","state"), skin_owned_ids())
+			if not _commit_locker_and_career(career):
+				skin_notice = "Your old progress is safe. Conversion will retry when saving works."
+	if SkinReward.lookup(equipped).get("kind") != "rider" or not equipped in owned_colours:
 		equipped = "Original"
-	if not (TOILET_SKINS.has(toilet_skin) or SkinCatalog.lookup(toilet_skin).get("kind") == "toilet") or not toilet_skin in owned_toilet_skins:
+	if SkinReward.lookup(toilet_skin).get("kind") != "toilet" or not toilet_skin in owned_toilet_skins:
 		toilet_skin = "Classic"
 	skin_rng.randomize()
 	rider_finish = rider_finish.duplicate()
@@ -154,11 +158,9 @@ func _ready():
 		if request == level_key(): launch_level()
 	if ClassDB.class_exists("GodotIap"):
 		shop_native = ClassDB.instantiate("GodotIap")
-		shop_native.connect("products_fetched", products_fetched)
+		# Finish outstanding receipts from earlier builds; no new purchases are offered.
 		shop_native.connect("purchase_updated", deliver_purchase)
-		shop_native.connect("purchase_error", purchase_error)
 		shop_native.call("initConnection")
-		shop_native.call("fetchProducts",JSON.stringify({"skus":PACKS.keys()}))
 
 func course_is_unlocked(key: String) -> bool:
 	var index := CourseProgression.index_of(key)
@@ -196,38 +198,10 @@ func open_levels():
 	panel.hide()
 	menu.show_page("Levels")
 
-func refresh_shop():
-	if menu.visible and menu.page == "Shop": menu.show_page("Shop")
-
-func products_fetched(result: Dictionary):
-	if result.get("method") != "fetchProducts": return
-	var list = JSON.parse_string(result.get("productsJson","[]"))
-	if list is Array:
-		for product in list:
-			if PACKS.has(product.get("id")): prices[product.id] = product.displayPrice
-	shop_status = "Purchases use your App Store account." if prices else "Coin packs are unavailable in this storefront."
-	refresh_shop()
-
-func buy_pack(sku: String):
-	if payment_pending or not prices.has(sku) or not shop_native: return
-	payment_pending = true
-	shop_status = "Waiting for the App Store…"
-	refresh_shop()
-	shop_native.call("requestPurchaseWithPayload",JSON.stringify({"requestPurchase":{"apple":{"sku":sku}}}))
-
-func purchase_error(info: Dictionary):
-	payment_pending = false
-	match info.get("code"):
-		"user-cancelled": shop_status = "Purchase cancelled."
-		"deferred": shop_status = "Purchase awaiting approval."
-		_: shop_status = "Purchase unavailable. Try again later."
-	refresh_shop()
-
 func deliver_purchase(purchase: Dictionary):
 	var sku: String = purchase.get("productId","")
 	var id: String = purchase.get("transactionId","")
 	if not PACKS.has(sku) or id.is_empty() or purchase.get("purchaseState") != "purchased": return
-	payment_pending = false
 	if not id in transactions:
 		var grant: int = PACKS[sku] * maxi(1,int(purchase.get("quantity",1)))
 		transactions.append(id)
@@ -235,44 +209,25 @@ func deliver_purchase(purchase: Dictionary):
 		if not save_career():
 			wallet -= grant
 			transactions.erase(id)
-			shop_status = "Could not save purchase. Delivery pending."
-			refresh_shop()
+			# Leave the native transaction unfinished so StoreKit can redeliver it.
 			return
 	if shop_native: shop_native.call("finishTransaction",JSON.stringify({"purchase":purchase,"isConsumable":true}))
-	shop_status = "Coins added to your wallet."
-	refresh_shop()
 
 func choose_colour(key: String):
-	var is_card_skin: bool = SkinCatalog.lookup(key).get("kind") == "rider"
-	if not COLOURS.has(key) and not is_card_skin: return
+	# Equipping never charges or unlocks, including the old Pearl/coin entries.
+	if mode != "home" or not key in owned_colours or SkinReward.lookup(key).get("kind") != "rider":
+		return
 	var previous := equipped
-	var old_wallet := wallet
-	var old_earned := skin_earned_coins
-	var old_pearls := pearls
-	var owned := key in owned_colours
-	if is_card_skin and not owned: return
-	if not owned:
-		if key == "Pearl":
-			if pearls < 1: return
-			pearls -= 1
-		else:
-			var price: int = RIDER_PRICES.get(key, 0)
-			if wallet < price: return
-			wallet -= price
-			skin_earned_coins = ChestWallet.after_standard_spend(skin_earned_coins, wallet)
-		owned_colours.append(key)
 	equipped = key
-	if not save_career():
-		equipped = previous
-		wallet = old_wallet
-		skin_earned_coins = old_earned
-		pearls = old_pearls
-		if not owned: owned_colours.erase(key)
-	else:
+	if save_career():
 		rider_finish.albedo_color = skin_rider_base(key)
 		apply_rider_skin(rider, key, trails_enabled)
-	menu.show_page("SkinCollection" if is_card_skin else "Skins")
-
+		skin_notice = ""
+	else:
+		equipped = previous
+		skin_notice = "Could not save your outfit."
+	menu.skin_collection_kind = "rider"
+	menu.show_page("SkinCollection")
 
 func skin_rider_base(key: String) -> Color:
 	return COLOURS.get(key, SkinCatalog.lookup(key).get("base", COLOURS.Original))
@@ -306,7 +261,7 @@ func toggle_cosmetic_trails():
 		trails_enabled = not trails_enabled
 	apply_rider_skin(rider, equipped, trails_enabled)
 	apply_toilet_skin(rider, toilet_skin, trails_enabled)
-	menu.show_page("Skins")
+	menu.show_page("SkinCollection")
 
 func apply_toilet_skin(seat: Node3D, key: String, effects_enabled: bool = true):
 	var old := seat.get_node_or_null("ToiletSkinDetails")
@@ -342,28 +297,18 @@ func apply_toilet_skin(seat: Node3D, key: String, effects_enabled: bool = true):
 	SkinFinishes.apply_toilet(seat, key, effects_enabled)
 
 func choose_toilet_skin(key: String):
-	var is_card_skin: bool = SkinCatalog.lookup(key).get("kind") == "toilet"
-	if not TOILET_SKINS.has(key) and not is_card_skin: return
-	var owned := key in owned_toilet_skins
-	if is_card_skin and not owned: return
-	var price: int = TOILET_SKINS.get(key, 0)
-	if not owned and wallet < price: return
+	if mode != "home" or not key in owned_toilet_skins or SkinReward.lookup(key).get("kind") != "toilet":
+		return
 	var previous := toilet_skin
-	var old_earned := skin_earned_coins
-	if not owned:
-		wallet -= price
-		skin_earned_coins = ChestWallet.after_standard_spend(skin_earned_coins, wallet)
-		owned_toilet_skins.append(key)
 	toilet_skin = key
 	if save_career():
 		apply_toilet_skin(rider, key, trails_enabled)
+		skin_notice = ""
 	else:
 		toilet_skin = previous
-		if not owned:
-			wallet += price
-			skin_earned_coins = old_earned
-			owned_toilet_skins.erase(key)
-	menu.show_page("SkinCollection" if is_card_skin else "Skins")
+		skin_notice = "Could not save your toilet."
+	menu.skin_collection_kind = "toilet"
+	menu.show_page("SkinCollection")
 
 func skin_owned_ids() -> Array:
 	return owned_colours + owned_toilet_skins
@@ -371,77 +316,62 @@ func skin_owned_ids() -> Array:
 func skin_owns(id: String) -> bool:
 	return id in owned_colours or id in owned_toilet_skins
 
-func skin_odds() -> Dictionary:
-	return SkinChest.odds(SkinCatalog.entries())
+func skin_reward_entries(kind: String = "") -> Array[Dictionary]:
+	return SkinReward.entries(kind)
 
-func pin_skin_focus(id: String) -> void:
-	if mode != "home" or SkinCatalog.lookup(id).is_empty() or skin_owns(id): return
-	var old := skin_focus
-	skin_focus = id
-	skin_notice = ""
-	if not save_career():
-		skin_focus = old
-		skin_notice = "Could not save that choice. No coins spent."
-	menu.show_page("Chest")
+func skin_reward_lookup(id: String) -> Dictionary:
+	return SkinReward.lookup(id)
 
-func open_skin_chest() -> void:
-	if mode != "home" or menu.page != "Chest" or skin_save_in_progress or menu.skin_wheel_revealing(): return
-	if not ChestWallet.can_open(skin_earned_coins,wallet,SkinChest.CHEST_PRICE):
-		skin_notice = "Finish courses to earn coins. Paid coins can’t be used for the wheel."
-		menu.show_page("Chest")
+func chest_earned_balance() -> int:
+	return clampi(skin_earned_coins, 0, maxi(0, wallet))
+
+func skin_spin_odds() -> Dictionary:
+	return SkinReward.odds(skin_owned_ids())
+
+func open_skin_spin() -> void:
+	if mode != "home" or menu.page != "Skins" or skin_save_in_progress or menu.skin_wheel_revealing():
 		return
-	var pack := SkinChest.open_chest(skin_state,skin_focus,SkinCatalog.entries(),skin_owned_ids(),skin_rng)
-	_apply_skin_transaction(pack)
-
-func redeem_skin_wildcard() -> void:
-	if mode != "home" or menu.page != "Chest" or skin_save_in_progress or menu.skin_wheel_revealing(): return
-	var result := SkinChest.redeem_wildcard(skin_state,skin_focus,SkinCatalog.entries(),skin_owned_ids())
-	_apply_skin_transaction(result)
-
-func _apply_skin_transaction(result: Dictionary) -> void:
-	if not result.get("ok",false):
-		var issue := {
-			"unknown_focus":"Choose a skin to work toward first.",
-			"already_owned":"Choose another skin. You already own that one.",
-			"collection_complete":"You collected every card skin.",
-			"not_enough_wildcards":"Three duplicate tickets trade for one chosen card.",
-		}
-		skin_notice = issue.get(result.get("error",""),"No coins spent. Try again.")
-		menu.show_page("Chest")
+	if _last_spin_frame == Engine.get_process_frames():
 		return
-	var price: int = result.get("price",0)
-	if price > 0 and not ChestWallet.can_open(skin_earned_coins,wallet,price): return
+	if _skin_migration_pending and not save_career():
+		skin_notice = "Could not save. No coins spent."
+		menu.show_page("Skins")
+		return
+	if skin_spin_odds().per_item.is_empty():
+		skin_notice = "You own every skin."
+		menu.show_page("Skins")
+		return
+	if not ChestWallet.can_open(skin_earned_coins, wallet, SkinReward.PRICE):
+		skin_notice = "Earn more coins by finishing a course."
+		menu.show_page("Skins")
+		return
 	skin_save_in_progress = true
-	var old_wallet := wallet
-	var old_earned := skin_earned_coins
-	var old_colours := owned_colours.duplicate()
-	var old_toilets := owned_toilet_skins.duplicate()
-	var old_state := skin_state
-	var old_result := skin_last_open
-	wallet -= price
-	skin_earned_coins -= price
-	skin_state = result.state
-	skin_last_open = {"awards":result.awards}
-	for id: String in result.unlocked:
-		match SkinCatalog.lookup(id).get("kind",""):
-			"rider":
-				if not id in owned_colours: owned_colours.append(id)
-			"toilet":
-				if not id in owned_toilet_skins: owned_toilet_skins.append(id)
+	var previous_rng := skin_rng.state
+	var result := SkinReward.draw(skin_owned_ids(), skin_rng)
+	if result.is_empty():
+		skin_save_in_progress = false
+		return
+	var id: String = result.id
+	var pool: Array = owned_colours if SkinReward.lookup(id).kind == "rider" else owned_toilet_skins
+	var previous_receipt := skin_last_spin
+	wallet -= SkinReward.PRICE
+	skin_earned_coins -= SkinReward.PRICE
+	pool.append(id)
+	skin_last_spin = {"id":id, "tier":result.tier}
 	var saved := save_career()
 	if saved:
-		skin_notice = "New skin unlocked!" if not result.unlocked.is_empty() else "Cards saved."
+		_last_spin_frame = Engine.get_process_frames()
+		skin_notice = ""
 	else:
-		wallet = old_wallet
-		skin_earned_coins = old_earned
-		owned_colours = old_colours
-		owned_toilet_skins = old_toilets
-		skin_state = old_state
-		skin_last_open = old_result
-		skin_notice = "Could not save. No coins or tickets spent."
+		# A failed write cannot consume a spin, alter ownership, or leak a reveal.
+		pool.erase(id)
+		wallet += SkinReward.PRICE
+		skin_earned_coins += SkinReward.PRICE
+		skin_last_spin = previous_receipt
+		skin_rng.state = previous_rng
+		skin_notice = "Could not save. No coins spent."
 	skin_save_in_progress = false
-	# Reveal only new paid-in-earned-coins awards, after the existing atomic save.
-	menu.show_page("Chest",saved and price > 0)
+	menu.show_page("Skins", result if saved else {})
 
 func read_course_record(data: ConfigFile) -> void:
 	best_ms = maxi(0, data.get_value(level_key(), "best_ms", 0))
@@ -453,12 +383,9 @@ func write_course_record(data: ConfigFile) -> void:
 
 func save_career() -> bool:
 	var data := ConfigFile.new()
-	data.load(CAREER)
-	data.set_value("player","coins",wallet)
-	data.set_value("player","earned_coins",skin_earned_coins)
-	data.set_value("locker","state",skin_state)
-	data.set_value("locker","focus",skin_focus)
-	data.set_value("locker","last_open",skin_last_open)
+	var load_error := data.load(CAREER)
+	if load_error != OK and load_error != ERR_FILE_NOT_FOUND:
+		return false # Never replace an unreadable career with partial records.
 	data.set_value("player","pearls",pearls)
 	data.set_value("player","colours",owned_colours)
 	data.set_value("player","equipped",equipped)
@@ -467,7 +394,27 @@ func save_career() -> bool:
 	data.set_value("player", "toilet_skins", owned_toilet_skins)
 	data.set_value("store","delivered",transactions)
 	write_course_record(data)
-	return data.save(CAREER + ".tmp") == OK and DirAccess.rename_absolute(CAREER + ".tmp",CAREER) == OK
+	return _commit_locker_and_career(data)
+
+func _commit_locker_and_career(data: ConfigFile) -> bool:
+	# In a damaged max-integer wallet a credit must never wrap either balance.
+	var credit := mini(_skin_pending_credit, 9223372036854775807 - maxi(0, wallet))
+	data.set_value("player","coins",wallet + credit)
+	data.set_value("player","earned_coins",skin_earned_coins + credit)
+	data.set_value("locker","wheel_version",1)
+	data.set_value("locker","last_skin",skin_last_spin.get("id",""))
+	for obsolete: String in ["state","focus","last_open"]:
+		if data.has_section_key("locker", obsolete):
+			data.erase_section_key("locker", obsolete)
+	if data.save(CAREER + ".tmp") != OK or DirAccess.rename_absolute(CAREER + ".tmp", CAREER) != OK:
+		return false
+	wallet += credit
+	skin_earned_coins += credit
+	_skin_pending_credit = 0
+	_skin_migration_pending = false
+	if credit > 0:
+		skin_notice = "Old locker progress converted to %d earned coins." % credit
+	return true
 
 
 func configure_environment(env: Environment):

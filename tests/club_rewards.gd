@@ -17,7 +17,7 @@ func run():
 	var ok: bool = g.menu.visible and g.mode == "home" and g.wallet == 125
 	g.menu.show_page("Skins")
 	g.choose_colour("Mint")
-	ok = ok and g.equipped == "Mint" and g.wallet == 25
+	ok = ok and g.equipped == "Original" and g.wallet == 125 and not "Mint" in g.owned_colours
 	g.choose_colour("Mint")
 	g.launch_level()
 	ok = ok and g.mode == "pullback" and not g.menu.visible
@@ -27,18 +27,18 @@ func run():
 	g.collect_roll()
 	g.collect_roll()
 	g.end_run(true,"")
-	ok = ok and g.menu.page == "Victory" and g.pearls == 1 and g.wallet == 125
+	ok = ok and g.menu.page == "Victory" and g.pearls == 1 and g.wallet == 225
 	g.choose_colour("Pearl")
 	g.restart()
 	g.race_seconds = 30
 	g.collect_roll()
-	ok = ok and g.pearls == 0 and g.wallet == 200 and not g.first_bonus
+	ok = ok and g.pearls == 1 and g.wallet == 300 and not g.first_bonus and not "Pearl" in g.owned_colours
 	var receipt := {"productId":"com.b4ndi.toiletswing.coins250","transactionId":"test","purchaseState":"purchased"}
 	g.deliver_purchase(receipt)
 	reload_current_scene()
 	await scene_changed
 	g=current_scene
 	g.deliver_purchase(receipt)
-	ok = ok and g.wallet == 450 and g.equipped == "Pearl" and g.best_ms == 24000
-	print("Level selection, purchases, colours, first clear and reload: ",ok)
+	ok = ok and g.wallet == 550 and g.equipped == "Original" and g.best_ms == 24000
+	print("Level selection, locked skin guards, first clear, receipt dedupe and reload: ",ok)
 	quit(0 if ok else 1)

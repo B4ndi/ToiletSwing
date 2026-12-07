@@ -41,12 +41,12 @@ func run():
 		await scene_changed
 		for i in 5: await process_frame
 		var game = current_scene
-		for tab: String in ["Levels", "Skins", "Shop"]:
+		for tab: String in ["Levels", "Skins", "SkinCollection"]:
 			game.menu.show_page(tab)
 			for i in 5: await process_frame
 			var nav_count := 0
 			for button: Button in game.menu.find_children("*", "Button", true, false):
-				if button.text not in ["Levels", "Skins", "Shop"]: continue
+				if button.text not in ["Levels", "Skins"]: continue
 				nav_count += 1
 				var labels := button.find_children("*", "Label", true, false)
 				var marks := button.find_children("*", "TextureRect", true, false)
@@ -57,6 +57,6 @@ func run():
 				var mark_bounds: Rect2 = marks[0].get_global_rect()
 				expect(bounds.encloses(label_bounds) and bounds.encloses(mark_bounds) and not label_bounds.intersects(mark_bounds), "Overlapping or clipped nav: " + button.text + " / " + str(dims))
 				expect(game.menu.get_viewport_rect().encloses(bounds) and button.size.y >= 48.0, "Tab outside screen or too small")
-			expect(nav_count == 3, "Missing navigation tabs")
+			expect(nav_count == 2, "Missing navigation tabs")
 	print("Poolside UI: contrast, glyphs and three portrait widths; failures=", issues)
 	quit(0 if issues == 0 else 1)

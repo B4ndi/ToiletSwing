@@ -31,6 +31,7 @@ var touch_start := Vector2.ZERO
 var touch_dragged := false
 var previous_scroll := 0
 var skin_wheel: Control
+var skin_collection_kind := "rider"
 
 func _input(event: InputEvent):
 	if not visible or not is_instance_valid(scroller): return
@@ -145,6 +146,7 @@ func cosmetic_preview(parent: Control, key: String, rider_preview := false):
 	var container := SubViewportContainer.new()
 	container.custom_minimum_size = Vector2(112, 108)
 	container.stretch = true
+	container.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(container)
 	var viewport := SubViewport.new()
 	viewport.size = Vector2i(136, 132)
@@ -289,8 +291,12 @@ func latest_unlocked_course() -> void:
 func skin_wheel_revealing() -> bool:
 	return is_instance_valid(skin_wheel) and skin_wheel.is_inside_tree() and bool(skin_wheel.get("revealing"))
 
-func show_page(tab: String, reveal_saved_spin := false):
-	previous_scroll = scroller.scroll_vertical if not reveal_saved_spin and tab == page and is_instance_valid(scroller) else 0
+func show_page(tab: String, reveal_saved_spin: Dictionary = {}):
+	# Old entry points land on the new wheel. There is no paid-coin sink in
+	# this build; keep saved paid balances, but don't sell unusable packs.
+	if tab in ["Chest", "Shop"]: tab = "Skins"
+	var skins_page := tab in ["Skins", "SkinCollection"]
+	previous_scroll = scroller.scroll_vertical if reveal_saved_spin.is_empty() and tab == page and is_instance_valid(scroller) else 0
 	skin_wheel = null
 	page = tab
 	show()
@@ -316,8 +322,8 @@ func show_page(tab: String, reveal_saved_spin := false):
 		layout.add_child(masthead)
 		var logo := aligned_label(masthead, "TOILET SWING", 25, CREAM, true)
 		logo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		coin_row(masthead, str(game.wallet), CREAM, 18)
-		label_on(masthead, "◆ %d" % game.pearls, 17, SwingTheme.PETROL)
+		coin_row(masthead, ("%d earned" % game.chest_earned_balance()) if skins_page else str(game.wallet), CREAM, 18)
+		if not skins_page: label_on(masthead, "◆ %d" % game.pearls, 17, SwingTheme.PETROL)
 	scroller = ScrollContainer.new()
 	scroller.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroller.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -343,69 +349,8 @@ func show_page(tab: String, reveal_saved_spin := false):
 				var course: Dictionary = CourseProgression.COURSES[index]
 				var description: Dictionary = COURSE_DETAILS[index - 1] if index - 1 < COURSE_DETAILS.size() else course
 				course_row(index, course, description.get("hook", "Swing for the roll."), description.get("accent", Color("#b8d8d5")))
-		"SkinCollection", "Chest":
-			SkinLockerMenu.build(self,tab,reveal_saved_spin)
-		"Skins":
-			aligned_label(column, "LOCKER", 36, CREAM, true)
-			action(column, "Skin collection · 5 rarities", GREEN, show_page.bind("SkinCollection"))
-			action(column, "Card wheel · earned coins", TEAL, show_page.bind("Chest")).name = "SkinCardWheelEntry"
-			aligned_label(column, "SHITTER · ORIGINAL SKINS", 15, SwingTheme.MUTED, true)
-			action(column, "Trails: " + ("On" if game.trails_enabled else "Off"), TEAL, game.toggle_cosmetic_trails)
-			for key in game.COLOURS:
-				var c := card(column,TEAL,game.COLOURS[key])
-				var line := HBoxContainer.new()
-				c.add_child(line)
-				var art_path := "res://assets/menu/%s.png" % key.to_lower()
-				if ResourceLoader.exists(art_path):
-					var preview := TextureRect.new()
-					preview.texture = load(art_path)
-					preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-					preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-					preview.custom_minimum_size = Vector2(88, 88)
-					line.add_child(preview)
-				else:
-					cosmetic_preview(line, key, true)
-				var info := VBoxContainer.new()
-				info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				line.add_child(info)
-				var owned: bool = key in game.owned_colours
-				label_on(info,key,21,CREAM)
-				var effect: String = game.SKIN_EFFECTS.get(key, "")
-				if not effect.is_empty():
-					label_on(info, effect, 13, CREAM).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				var equipped: bool = key == game.equipped
-				var price: int = game.RIDER_PRICES.get(key, 0)
-				var unlock := "Unlock · 1 Pearl" if key == "Pearl" else "Unlock · %d coins" % price
-				var caption := "Equipped" if equipped else ("Equip" if owned else unlock)
-				var b := action(info,caption,GREEN,game.choose_colour.bind(key))
-				b.disabled = equipped or (not owned and (game.pearls < 1 if key == "Pearl" else game.wallet < price))
-			aligned_label(column, "TOILETS", 23, CREAM, true)
-			for key in game.TOILET_SKINS:
-				var c := card(column, TEAL, Color("#e6ad50"))
-				var line := HBoxContainer.new()
-				c.add_child(line)
-				cosmetic_preview(line, key)
-				var info := VBoxContainer.new()
-				info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				line.add_child(info)
-				var name_label := label_on(info, key, 21, CREAM)
-				name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				var effect: String = game.SKIN_EFFECTS.get(key, "")
-				if not effect.is_empty():
-					label_on(info, effect, 13, CREAM).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				var owned: bool = key in game.owned_toilet_skins
-				var equipped: bool = key == game.toilet_skin
-				var caption := "Equipped" if equipped else ("Equip" if owned else "Unlock · %d coins" % game.TOILET_SKINS[key])
-				var b := action(info, caption, GREEN, game.choose_toilet_skin.bind(key))
-				b.disabled = equipped or (not owned and game.wallet < game.TOILET_SKINS[key])
-		"Shop":
-			aligned_label(column, "COIN SHOP", 36, CREAM, true)
-			for sku in game.PACKS:
-				var c := card(column,TEAL,Color("#d5a64d"))
-				coin_row(c,"%d coins" % game.PACKS[sku],CREAM,26)
-				var b := action(c,game.prices.get(sku,"Unavailable"),GREEN,game.buy_pack.bind(sku))
-				b.disabled = not game.prices.has(sku) or game.payment_pending
-			label_on(column,game.shop_status,15,CREAM).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		"Skins", "SkinCollection":
+			SkinLockerMenu.build(self, tab, reveal_saved_spin)
 		"Wipeout":
 			var gap := Control.new()
 			gap.custom_minimum_size.y = 100
@@ -449,8 +394,8 @@ func show_page(tab: String, reveal_saved_spin := false):
 		var nav := HBoxContainer.new()
 		nav.add_theme_constant_override("separation", 8)
 		layout.add_child(nav)
-		for destination in ["Levels","Skins","Shop"]:
-			var selected: bool = tab==destination or (destination=="Skins" and tab in ["SkinCollection","Chest"])
+		for destination in ["Levels","Skins"]:
+			var selected: bool = tab==destination or (destination=="Skins" and skins_page)
 			var b := action(nav,destination,PINK if selected else TEAL,show_page.bind(destination))
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			center_icon_caption(b, String(destination).to_lower(), selected)
