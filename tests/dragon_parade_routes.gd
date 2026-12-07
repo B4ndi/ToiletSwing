@@ -12,7 +12,7 @@ func _initialize():
 
 func launch():
 	root.size=Vector2i(375,667) if compact else Vector2i(390,844)
-	if not Fixture.unlock_for_replay(self,PARADE_KEY):return null
+	if not Fixture.unlock_for_replay(self,PARADE_KEY,true):return null
 	remove_meta("launch_selected_level")
 	change_scene_to_file("res://GiantBathroom.tscn");await scene_changed
 	for i in 6:await process_frame

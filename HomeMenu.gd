@@ -195,7 +195,10 @@ static func dock(menu, parent: Control, tab: String, skins: bool) -> void:
 	panel_style.shadow_size = 2
 	panel_style.shadow_offset = Vector2(0,2)
 	var nav := row(shell,4)
-	for item in [["Levels","course",tab in ["Levels","About"]],["Skins","shirt",skins],["Pearls","pearl",tab=="PearlCabinet"]]:
+	var tabs := [["Levels","course",tab in ["Levels","About"]],["Skins","shirt",skins]]
+	if PearlRewards.CABINET_ENABLED:
+		tabs.append(["Pearls","pearl",tab=="PearlCabinet"])
+	for item in tabs:
 		var active: bool = item[2]
 		var b: Button = menu.action(nav,item[0],menu.PINK if active else menu.TEAL,Callable(menu,"show_page").bind("PearlCabinet" if item[0] == "Pearls" else item[0]))
 		match String(item[0]):
@@ -279,21 +282,22 @@ static func play_ticket(menu, trail: Control, index: int, done: int, stop: Butto
 	stretch_text(menu,info,cue,13,true,MAP_EDGE)
 	var count := text(menu,info,"%d / %d cleared" % [done,Roster.COURSES.size()],13,false,Kit.MUTED)
 	count.name="CampaignProgressCount"
-	if finished and game.pearl_reward_enabled("royal_pearl"):
-		var seal := marker(info,icon("pearl"),19)
-		seal.name = "RoyalPearlStamp"
-		seal.accessibility_name = "Royal Pearl tour-completion mark"
-	else:
-		var pearls: int = game.pearls
-		var p := text(menu, info, "◆ %s" % (str(pearls) if pearls < 1000 else "999+"), 13, true, MAP_EDGE)
-		p.name = "CampaignPearlCount"
-		p.accessibility_name = "%d Pearls earned" % pearls
-		var next := PearlRewards.next_locked(pearls, game.cleared_courses)
-		if not next.is_empty():
-			var prize: Dictionary = PearlRewards.ITEMS[next]
-			var requirement := "%d Pearls" % int(prize.goal) if next != "royal_pearl" else "all original 50 courses"
-			p.accessibility_name += ". Next: %s at %s." % [prize.name,requirement]
-			p.tooltip_text = p.accessibility_name
+	if PearlRewards.CABINET_ENABLED:
+		if finished and game.pearl_reward_enabled("royal_pearl"):
+			var seal := marker(info,icon("pearl"),19)
+			seal.name = "RoyalPearlStamp"
+			seal.accessibility_name = "Royal Pearl tour-completion mark"
+		else:
+			var pearls: int = game.pearls
+			var p := text(menu, info, "◆ %s" % (str(pearls) if pearls < 1000 else "999+"), 13, true, MAP_EDGE)
+			p.name = "CampaignPearlCount"
+			p.accessibility_name = "%d Pearls earned" % pearls
+			var next := PearlRewards.next_locked(pearls, game.cleared_courses)
+			if not next.is_empty():
+				var prize: Dictionary = PearlRewards.ITEMS[next]
+				var requirement := "%d Pearls" % int(prize.goal) if next != "royal_pearl" else "all original 50 courses"
+				p.accessibility_name += ". Next: %s at %s." % [prize.name,requirement]
+				p.tooltip_text = p.accessibility_name
 	var title := stretch_text(menu,copy,course.title,25,true)
 	title.name="FeaturedCourseTitle"
 	title.add_theme_constant_override("line_spacing",-5)

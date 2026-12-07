@@ -3,6 +3,7 @@ extends ColorRect
 const SwingTheme := preload("res://SwingTheme.gd")
 const SkinLockerMenu := preload("res://SkinLockerMenu.gd")
 const PearlCabinet := preload("res://PearlCabinet.gd")
+const PearlRewards := preload("res://PearlRewards.gd")
 const AboutMenu := preload("res://AboutMenu.gd")
 const SkinCatalog := preload("res://SkinCatalog.gd")
 const COIN := preload("res://assets/menu/coin.png")
@@ -241,7 +242,9 @@ func show_page(tab: String, reveal_saved_spin: Dictionary = {}):
 	# Old entry points land on the new wheel. There is no paid-coin sink in
 	# this build; keep saved paid balances, but don't sell unusable packs.
 	if tab in ["Chest", "Shop"]: tab = "Skins"
-	if tab == "PearlCabinet" and page != tab: pearl_preview_id = ""
+	if tab == "PearlCabinet":
+		if not PearlRewards.CABINET_ENABLED: tab = "Levels"
+		elif page != tab: pearl_preview_id = ""
 	var skins_page := tab in ["Skins", "SkinCollection"]
 	previous_scroll = scroller.scroll_vertical if reveal_saved_spin.is_empty() and tab == page and is_instance_valid(scroller) else 0
 	skin_wheel = null
@@ -317,7 +320,7 @@ func show_page(tab: String, reveal_saved_spin: Dictionary = {}):
 				if not daily_line.is_empty():
 					var note := label_on(c,daily_line,17,CREAM)
 					note.name = "DailyRollWinReward"
-				if game.first_bonus: label_on(c,"◆  +1 Pearl · First clear",18,CREAM)
+				if PearlRewards.CABINET_ENABLED and game.first_bonus: label_on(c,"◆  +1 Pearl · First clear",18,CREAM)
 				label_on(c,"Personal best   %.2f s" % (game.best_ms/1000.0),16,CREAM)
 			else: label_on(c,"Reward could not be saved",16,CREAM)
 			var next := CourseProgression.next_after(game.level_key())

@@ -4,7 +4,7 @@ The playtest adds no ads, real-money checkout, paid randomness, or gameplay bonu
 A wheel spin still costs 500 **earned** coins and grants one unowned full skin.
 No ordinary course or rating rule changes.
 
-## Pearl Cabinet
+## Pearl Cabinet (80.1 reference; parked for 1.0)
 
 Open **Pearls** in the bottom dock. You earn a Pearl for the first clear of a
 unique course. The Cabinet uses lifetime Pearls; equipping a prize never spends

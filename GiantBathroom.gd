@@ -189,10 +189,10 @@ func pearl_reward_unlocked(id: String) -> bool:
 	return PearlRewards.unlocked(id, pearls, cleared_courses)
 
 func pearl_reward_enabled(id: String) -> bool:
-	return id in pearl_equipped and pearl_reward_unlocked(id)
+	return PearlRewards.CABINET_ENABLED and id in pearl_equipped and pearl_reward_unlocked(id)
 
 func toggle_pearl_reward(id: String) -> bool:
-	if mode != "home" or not pearl_reward_unlocked(id): return false
+	if not PearlRewards.CABINET_ENABLED or mode != "home" or not pearl_reward_unlocked(id): return false
 	var previous := pearl_equipped.duplicate()
 	var equip := not id in pearl_equipped
 	if equip: pearl_equipped.append(id)

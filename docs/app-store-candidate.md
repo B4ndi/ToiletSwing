@@ -13,7 +13,7 @@ This release adds five courses (50 total) and keeps existing clears, skins and s
 
 One plunger. One toilet. One last roll. Hold to grab, steer through the swing, and let go to fly. Chase better times across 50 courses, from a water park with a launch slide to a space station with a wormhole.
 
-Finish courses to earn coins. Every wheel spin unlocks a new outfit or toilet skin, with no duplicates. The whole game can be played offline.
+Finish courses to earn coins, with a bonus for your first daily clear. Every wheel spin unlocks a new outfit or toilet skin, with no duplicates. The whole game can be played offline.
 
 ## Before submitting
 
@@ -25,6 +25,6 @@ Finish courses to earn coins. Every wheel spin unlocks a new outfit or toilet sk
 
 ## Review notes draft
 
-> No login is required. From Levels, tap Play for the Bathroom. Finish it to unlock Water Park; levels unlock in order. Courses award the coins used in Skins. A 500-earned-coin spin awards one new, unowned cosmetic; odds are visible before spinning. There are no new in-app purchases in this build. Prior paid coins cannot fund spins. StoreKit remains only to finish eligible prior transactions. The Privacy page is accessible from the level menu.
+> No login is required. From Levels, tap Play for the Bathroom. Finish it to unlock Giant Dog Groomer; levels unlock in order. Courses award the coins used in Skins. A 500-earned-coin spin awards one new, unowned cosmetic; odds are visible before spinning. There are no new in-app purchases in this build. Prior paid coins cannot fund spins. StoreKit remains only to finish eligible prior transactions. The Privacy page is accessible from the level menu.
 
 Do not attach retired coin-pack products to this submission. Confirm the app, URLs and submitted metadata match the [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/) before selecting Submit for Review.

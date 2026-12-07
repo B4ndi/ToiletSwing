@@ -1,4 +1,8 @@
 extends RefCounted
+
+# Park the collectible system for 1.0 without discarding legacy saves.
+const CABINET_ENABLED := false
+
 ## Cabinet keepsakes are earned, never bought. Unlock state is derived from
 ## the lifetime save; equipped effects are a separate, opt-in preference.
 const IDS: Array[String] = ["enamel_nameplate", "pearl_bubbles", "pearl_cover", "royal_pearl"]

@@ -120,6 +120,10 @@ func capture(tag: String) -> void:
 	check(frame.get_size()==dims and frame.save_png(pictures.path_join(tag+".png"))==OK,"Native picture "+tag)
 
 func test() -> void:
+	if not Rewards.CABINET_ENABLED:
+		print("Pearl Cabinet parked. Use the pearl_feature_parked test.")
+		quit(0)
+		return
 	for arg in OS.get_cmdline_user_args():
 		if arg=="--small": dims=Vector2i(375,667)
 		if arg=="--literal": literal=true

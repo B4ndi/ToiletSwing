@@ -39,6 +39,10 @@ func tap(control: Control) -> void:
 	for i in 4: await process_frame
 
 func run() -> void:
+	if not preload("res://PearlRewards.gd").CABINET_ENABLED:
+		print("Pearl Cabinet parked. Use the pearl_feature_parked test.")
+		quit(0)
+		return
 	root.size = Vector2i(375,667) if "--compact" in OS.get_cmdline_user_args() else Vector2i(390,844)
 	expect(not FileAccess.file_exists(CAREER), "Run with an empty XDG_DATA_HOME")
 	if failures:
