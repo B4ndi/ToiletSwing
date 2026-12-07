@@ -60,8 +60,9 @@ func run():
 		# Real finger swipe, not an assigned scroll value.
 		for trial in 21:
 			if view.has_point(button.get_global_rect().get_center()): break
-			var from := view.position + view.size * Vector2(.45, .84)
-			var to := view.position + view.size * Vector2(.45, .24)
+			var above := button.get_global_rect().get_center().y < view.position.y
+			var from := view.position + view.size * Vector2(.45, .24 if above else .84)
+			var to := view.position + view.size * Vector2(.45, .84 if above else .24)
 			touch(from, true)
 			drag(to, to - from)
 			touch(to, false)

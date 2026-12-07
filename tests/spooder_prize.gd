@@ -44,8 +44,8 @@ func run() -> void:
 		if entry.id == TARGET or g.skin_owns(entry.id): continue
 		var owned: Array = g.owned_colours if entry.kind=="rider" else g.owned_toilet_skins
 		owned.append(entry.id)
-	g.wallet = 120
-	g.skin_earned_coins = 120
+	g.wallet = 500
+	g.skin_earned_coins = 500
 	check(g.save_career(), "test fixture saved")
 	check(g.skin_spin_odds().per_item == {TARGET:100.0}, "Spooder Swing is the only eligible prize")
 	check(await tap(button("SkinsNavButton")), "open Skins from the album")

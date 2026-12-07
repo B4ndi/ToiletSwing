@@ -3,7 +3,7 @@ extends RefCounted
 ## not grant access, rewrite a save, or infer clears from nonzero progress.
 const Kit := preload("res://SwingTheme.gd")
 const Roster := preload("res://CourseProgression.gd")
-const Stamp := preload("res://CourseStamp.gd")
+const Trail := preload("res://PaperTrailMap.gd")
 const PAPER := Color("#f1e6d2")
 const CREAM := Color("#fff7e7")
 const EDGE := Color("#b2a486")
@@ -17,38 +17,16 @@ const MAP_CHAPTERS := [
 	["Royal Run","#d2fa85","#466b31"],
 ]
 const SHADOW := Color("#61584237")
-# Variety matters in the album even before the courses unlock: neighboring
-# stickers alternate pool blues, lemon, coral, fern, and violet.
-const TOUR_SWATCHES := [
-	"#83cfb2","#67cce6","#f5c367","#8ca8e6","#ee9eae",
-	"#ef916f","#f5d45e","#cf9edc","#9acffa","#9ad8b9",
-	"#efa9dc","#aedd76","#73c7dc","#8cd2a6","#f3be70",
-	"#c299e2","#ecb67b","#eb9881","#72c9c0","#f5bf7d",
-	"#e6ba6d","#f39881","#edadd0","#a9d47c","#bda2dc",
-	"#eeb282","#e89bb6","#91baf0","#faab88","#a6d6ad",
-]
 const ICONS := {
 	"plunger":"M15 3 18 5 11 13m-3-2 6 5-2 5-8-7 4-3zm-5 4 10 8",
 	"course":"M4 19h3V9h5V5h8v14H9m6-10 2 2 3-3",
 	"shirt":"M8 4 3 7l3 5 2-1v9h8v-9l2 1 3-5-5-3a4 4 0 0 1-8 0Z",
-	"down":"m6 9 6 6 6-6",
+	"up":"m6 15 6-6 6 6",
 	"info":"M12 3a9 9 0 1 1 0 18 9 9 0 1 1 0-18zm0 7v6m0-9h.01",
 	"play":"m9 5 10 7-10 7Z",
 	"replay":"M5 10a7 7 0 1 1 .8 6M5 5v5h5",
 	"chevrons":"m6 5 7 7-7 7m6-14 7 7-7 7",
 }
-const DETAILS := [
-	["600 m · First swings",Color("#a5ccc3"),"Bowl to bowl. Find the last roll."],
-	["840 m · Slide shortcut",Color("#92d7cd"),"Catch the showers or take the big slide."],
-	["317 m · Container grind",Color("#f1c982"),"Chain the cranes or grind a container edge."],
-	["425 m · Long glides",Color("#a6cddb"),"Take the deck, or swing below the railings."],
-	["176 m · High and low",Color("#edb9aa"),"Climb to the paper shop above the atrium."],
-	["Stage chicanes",Color("#e8a48c"),"Swing between the stages and ride the Ferris wheel."],
-	["Short-rope sprint",Color("#efd189"),"Skim the washers or dive into the spin cycle."],
-	["Moving pendulum",Color("#d3be7e"),"Wake the bell to open a route through the tower."],
-	["Climb then dive",Color("#acc7df"),"Climb to the gondolas and drop into the snow chute."],
-	["Open-space recatch",Color("#aecac6"),"A wormhole is faster than the airlock route."],
-]
 static var _icons := {}
 
 static func icon(key: String, light := false) -> Texture2D:
@@ -117,16 +95,6 @@ static func stretch_text(menu, parent: Control, copy: String, size: int, weighty
 	what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return what
 
-static func details(slot: int) -> Dictionary:
-	var item: Dictionary = Roster.campaign()[slot]
-	var original := Roster.index_of(item.key)
-	if original < DETAILS.size():
-		var legacy: Array = DETAILS[original]
-		return {"hint":legacy[0],"tone":Color(TOUR_SWATCHES[original]),"summary":legacy[2]}
-	return {"hint":String(item.get("hook","Swing for the roll.")),
-		"tone":Color(TOUR_SWATCHES[slot]) if slot < TOUR_SWATCHES.size() else item.get("accent", MINT),
-		"summary":String(item.get("hook","Swing for the roll")) + "."}
-
 static func landing_course(game) -> int:
 	var tour := Roster.campaign()
 	for index in tour.size():
@@ -136,53 +104,45 @@ static func landing_course(game) -> int:
 	return tour.size()-1
 
 static func build(menu) -> void:
-	var game = menu.game
 	var tour := Roster.campaign()
-	var selected := landing_course(game)
+	var selected := landing_course(menu.game)
 	var done := 0
-	for item: Dictionary in tour:
-		if game.cleared_courses.has(item.key): done += 1
-	menu.column.add_theme_constant_override("separation",14)
+	for course: Dictionary in tour:
+		if menu.game.cleared_courses.has(course.key): done += 1
+	menu.column.add_theme_constant_override("separation",0)
 	tidy_scroll(menu.scroller)
-	hero(menu,selected,done>=tour.size())
-	var anchor := Control.new()
-	progress_panel(menu,selected,done,anchor)
-	var gateway := row(menu.column)
-	gateway.name = "CourseBrowserAnchor"
-	stretch_text(menu,gateway,"Follow the roll",27,true)
-	text(menu,gateway,"%d stops" % tour.size(),16,true,MAP_EDGE)
-	var gallery := stack(menu.column,14)
+	var gallery := stack(menu.column,0)
 	gallery.name = "CoursePaperTrail"
-	var selected_stop: Control = null
-	for part in ceili(float(tour.size()) / 10.0):
+	gallery.clip_contents = true
+	# Nodes are created in logical order within each chapter, but laid out
+	# from the bottom up. Adjacent chapters share the same ribbon endpoint.
+	var selected_stop: Button
+	for part in range(ceili(tour.size()/10.0)-1,-1,-1):
 		var chapter: Array = MAP_CHAPTERS[part % MAP_CHAPTERS.size()]
-		var field := Color(chapter[1])
-		var ink := Color(chapter[2])
-		var panel := plate(gallery,field,ink,24,10,2)
-		panel.name = "TrailChapter%d" % (part + 1)
-		panel.get_theme_stylebox("panel").border_width_bottom = 4
-		var chapter_body := stack(panel,4)
-		var header := row(chapter_body,6)
-		marker(header,icon("plunger"),27)
-		stretch_text(menu,header,chapter[0],21,true)
-		text(menu,header,"%02d–%02d" % [part * 10 + 1,mini(tour.size(),(part + 1) * 10)],15,true)
-		var trail := PaperTrail.new()
-		trail.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		trail.ink = ink
-		trail.stops = mini(10,tour.size()-part*10)
-		trail.custom_minimum_size.y = trail.stops * PaperTrail.GAP + 11.0
-		chapter_body.add_child(trail)
+		var trail := Trail.new()
+		trail.name = "TrailChapter%d" % (part+1)
+		trail.configure(part,mini(10,tour.size()-part*10),chapter)
+		gallery.add_child(trail)
 		for j in trail.stops:
-			var index := part*10+j
-			var stop := course_stop(menu,trail,tour[index],index,index==selected,selected==0,ink)
+			var index: int = part*10+j
+			var stop := course_stop(menu,trail,tour[index],index,index==selected,selected==0)
 			trail.place(stop,j)
-			if index==selected: selected_stop = stop
-	# The primary Play remains above the fold. Courses jumps to your actual
-	# next stamp, with the previous stop still visible for context.
-	if selected_stop != null:
-		anchor.set_meta(&"focus_stop",selected_stop)
-	menu.column.add_child(anchor)
-	anchor.custom_minimum_size.y = 4
+			if index==selected: selected_stop=stop
+		if selected/10 == part:
+			var slot := selected % 10
+			var ticket := play_ticket(menu,trail,selected,done,selected_stop)
+			trail.insert_ticket(ticket,slot)
+	# ClubMenu restores its page scroll in a deferred call. Initial framing
+	# belongs to the map and must use the *laid-out* ScrollContainer, not 0.
+	if is_instance_valid(selected_stop):
+		var active_trail: Trail=selected_stop.get_parent()
+		active_trail.schedule_focus(menu.scroller,false)
+
+static func _read_map(scroller: ScrollContainer, stop: Button) -> void:
+	if not is_instance_valid(stop) or not is_instance_valid(scroller): return
+	var trail: Trail = stop.get_parent()
+	trail.tuck_ticket()
+	trail.schedule_focus(scroller,true)
 
 static func masthead(menu, layout: Control, skins: bool) -> void:
 	var cover := plate(layout,Color("#58ded5") if menu.page == "Levels" else Color("#f4be73"),MAP_EDGE if menu.page == "Levels" else Color("#af7b4d"),17,4)
@@ -269,123 +229,62 @@ static func tidy_scroll(scroller: ScrollContainer) -> void:
 	rail.add_theme_stylebox_override("scroll",track)
 	for state in ["grabber","grabber_highlight","grabber_pressed"]: rail.add_theme_stylebox_override(state,thumb)
 
-static func hero(menu, index: int, finished: bool) -> void:
+static func play_ticket(menu, trail: Control, index: int, done: int, stop: Button) -> PanelContainer:
 	var game = menu.game
-	var wave := Color("#3bcfd2")
 	var course: Dictionary = Roster.campaign()[index]
-	var info := details(index)
-	var hero_shell := plate(menu.column,CREAM,Color("#9c987d"),23,0)
-	var hero_style: StyleBoxFlat = hero_shell.get_theme_stylebox("panel")
-	hero_style.border_width_bottom = 3
-	hero_shell.name = "FeaturedCourse"
-	hero_shell.set_meta("course_key",course.key)
-	hero_shell.clip_contents = true
-	var body := stack(hero_shell,0)
-	var stage := Control.new()
-	stage.name = "MascotStage"
-	stage.custom_minimum_size.y = clampf(menu.get_viewport_rect().size.y * .191,151,199)
-	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	body.add_child(stage)
-	var scene_art := SplashPoster.new()
-	scene_art.tone = info.tone
-	stage.add_child(scene_art)
-	scene_art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var finished := done>=Roster.COURSES.size()
+	var shell := plate(trail,CREAM,MAP_EDGE,20,11,2)
+	shell.name = "FeaturedCourse"
+	shell.set_meta("course_key",course.key)
+	var box_style: StyleBoxFlat = shell.get_theme_stylebox("panel")
+	box_style.border_width_bottom = 4
+	box_style.shadow_size = 3
+	box_style.shadow_color = Color("#26495337")
+	box_style.shadow_offset = Vector2(0,2)
+	var body := stack(shell,6)
+	var head := row(body,8)
 	var art := Control.new()
+	art.name = "MascotStage"
+	art.custom_minimum_size = Vector2(60,60)
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stage.add_child(art)
-	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	art.anchor_left = .47
-	art.offset_top = 0
-	art.offset_right = 2
-	art.offset_bottom = -5
+	head.add_child(art)
+	var badge := Panel.new()
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.add_theme_stylebox_override("panel",backed(Color("#8fe4d6"),MAP_EDGE,28,0,1))
+	art.add_child(badge)
+	badge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	menu.cosmetic_preview(art,game.equipped,true,game.toilet_skin)
-	# The preview is rendered with the actual equipped Shitter and toilet.
-	var model: Control = art.get_child(0)
-	model.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var model: Control = art.get_child(1)
 	model.custom_minimum_size = Vector2.ZERO
-
-	var paper := MarginContainer.new()
-	paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stage.add_child(paper)
-	paper.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	paper.anchor_right = .52
-	paper.offset_left = 21
-	paper.offset_top = 15
-	var stage_copy := stack(paper,2)
-	stage_copy.alignment = BoxContainer.ALIGNMENT_CENTER
-	var kicker := text(menu,stage_copy,"THE PAPER TRAIL",15,true,MAP_EDGE)
-	kicker.name = "CampaignName"
-	var cover := text(menu,stage_copy,"On a\nroll.",41,true)
-	cover.add_theme_constant_override("line_spacing",-12)
-	var note := text(menu,stage_copy,"50 stops. One roll.",15,false,Kit.MUTED)
-	note.add_theme_constant_override("line_spacing",-2)
-	var stage_end := ColorRect.new()
-	stage_end.color = wave.darkened(.13)
-	stage_end.custom_minimum_size.y = 2
-	stage_end.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	body.add_child(stage_end)
-
-	var pad := MarginContainer.new()
-	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	body.add_child(pad)
-	for side in ["left","right","top","bottom"]: pad.add_theme_constant_override("margin_"+side,15)
-	var desc := stack(pad,4)
-	var stamp := row(desc)
-	stretch_text(menu,stamp,"COURSE %02d  /  %02d" % [index+1,Roster.COURSES.size()],15,true,Color("#2d6c59"))
-	var label := "Tour complete" if finished else "First swing" if index==0 else "Up next"
-	var chip := plate(stamp,Color("#f7dc93"),Color("#c6a566"),8,3)
-	text(menu,chip,label,14,true,Kit.MUTED)
-	var name_line := stretch_text(menu,desc,String(course.title),32,true)
-	name_line.name = "FeaturedCourseTitle"
-	name_line.add_theme_constant_override("line_spacing",-5)
-	stretch_text(menu,desc,info.summary,17,false,Kit.MUTED)
-	var gap := Control.new()
-	gap.custom_minimum_size.y = 6
-	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	desc.add_child(gap)
-	var action_label := "Replay" if finished else "Play" if index==0 else "Continue"
+	model.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var copy := stack(head,0)
+	copy.alignment=BoxContainer.ALIGNMENT_CENTER
+	var info := row(copy,6)
+	var cue := "TOUR COMPLETE" if finished else "YOUR NEXT STOP"
+	stretch_text(menu,info,cue,13,true,MAP_EDGE)
+	var count := text(menu,info,"%d / %d cleared" % [done,Roster.COURSES.size()],13,false,Kit.MUTED)
+	count.name="CampaignProgressCount"
+	var title := stretch_text(menu,copy,course.title,25,true)
+	title.name="FeaturedCourseTitle"
+	title.add_theme_constant_override("line_spacing",-5)
+	var actions := row(body,8)
+	var action_label := "Replay" if finished else ("Play" if index==0 else "Continue")
 	var button_copy := ("%s: %s" % [action_label,course.title]) if index!=0 else "Play level"
-	var launch: Button = menu.action(desc,button_copy,menu.GREEN,Callable(game,"launch_course").bind(course.key))
+	var launch: Button = menu.action(actions,button_copy,menu.GREEN,Callable(game,"launch_course").bind(course.key))
 	launch.name = "level1CourseButton" if index==0 else "ContinueCourseButton"
 	launch.accessibility_name = "%s %s" % [action_label,course.title]
 	launch.set_meta("course_key",course.key)
-	launch.custom_minimum_size.y = 64
-	raised_button(launch,CORAL,Color("#a56955"))
+	launch.custom_minimum_size = Vector2(88,57)
+	launch.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	raised_button(launch,CORAL,Color("#a95a49"))
 	caption(menu,launch,action_label,icon("replay" if finished else "play"),22,Kit.INK)
-
-static func progress_panel(menu, selected: int, cleared_count: int, anchor: Control) -> void:
-	var deck := plate(menu.column,Color("#fef3b6"),Color("#b68b31"),16,9)
-	var border: StyleBoxFlat = deck.get_theme_stylebox("panel")
-	border.border_width_bottom = 2
-	deck.name = "CampaignProgress"
-	var body := stack(deck,1)
-	var top := row(body,7)
-	var copy := stack(top,0)
-	text(menu,copy,"Roll call",20,true)
-	var total := Roster.COURSES.size()
-	var stats := text(menu,copy,"%d / %d cleared" % [cleared_count,total],16,false,Kit.MUTED)
-	stats.name = "CampaignProgressCount"
-	var browse: Button = menu.action(top,"Browse courses",menu.TEAL,_browse.bind(menu,anchor))
-	browse.name = "BrowseCoursesButton"
-	browse.custom_minimum_size = Vector2(155,50)
-	browse.accessibility_name = "Browse all %d courses" % total
-	var quiet := backed(Color("#8ce9ef"),MAP_EDGE,9,3)
-	browse.add_theme_stylebox_override("normal",quiet)
-	caption(menu,browse,"See map",icon("down"),18,Kit.INK)
-	var ribbon := CourseTape.new()
-	ribbon.custom_minimum_size.y = 13
-	ribbon.cursor = selected if cleared_count < total else -1
-	for entry: Dictionary in Roster.campaign(): ribbon.clears.append(menu.game.cleared_courses.has(entry.key))
-	ribbon.name = "CampaignProgressTape"
-	ribbon.accessibility_name = stats.text
-	body.add_child(ribbon)
-
-static func _browse(menu, anchor: Control) -> void:
-	if not is_instance_valid(anchor) or not anchor.is_inside_tree(): return
-	var target: Control = anchor.get_meta(&"focus_stop", null) as Control
-	if not is_instance_valid(target): return
-	var lead: float = minf(145.0, menu.scroller.size.y * .30)
-	menu.scroller.scroll_vertical += roundi(target.global_position.y-menu.scroller.global_position.y-lead)
+	var browse: Button = menu.action(actions,"Browse courses",menu.TEAL,_read_map.bind(menu.scroller,stop))
+	browse.name="BrowseCoursesButton"
+	browse.custom_minimum_size=Vector2(121,57)
+	browse.accessibility_name="Browse the map starting at level %d" % [index+1]
+	raised_button(browse,Color("#a2eade"),Color("#548c85"))
+	caption(menu,browse,"See map",icon("up"),17,Kit.INK)
+	return shell
 
 static func raised_button(b: Button, fill: Color, edge: Color, dark_text := true) -> void:
 	for state in ["normal","hover","pressed","hover_pressed","disabled"]:
@@ -400,92 +299,37 @@ static func raised_button(b: Button, fill: Color, edge: Color, dark_text := true
 	for state in ["font_color","font_hover_color","font_pressed_color","font_hover_pressed_color","font_focus_color"]:
 		b.add_theme_color_override(state,tone)
 
-static func course_stop(menu, trail: Control, c: Dictionary, index: int, featured: bool, first_is_hero: bool, ink: Color) -> Button:
+static func course_stop(menu, trail: Control, c: Dictionary, index: int, featured: bool, first_is_hero: bool) -> Button:
 	var game = menu.game
 	var available: bool = game.course_is_unlocked(c.key)
 	var cleared: bool = game.cleared_courses.has(c.key)
-	var prev := String(Roster.campaign()[index-1].title) if index > 0 else ""
-	var unlock_copy := "Clear " + prev
-	var words_action := "Replay" if cleared else "Play" if available else "Locked"
-	var b: Button = menu.action(trail,"%s %s" % [words_action,c.title],menu.TEAL,Callable(game,"launch_course").bind(c.key))
+	var stars: int = game.course_star_count(c.key)
+	var action_word := "Replay" if cleared else ("Play" if available else "Locked")
+	var b: Button = menu.action(trail,"%s %s" % [action_word,c.title],menu.TEAL,Callable(game,"launch_course").bind(c.key))
 	b.name = "FirstCourseSticker" if index==0 and first_is_hero else String(c.key)+"CourseButton"
 	b.disabled = not available
-	if not available: b.focus_mode = Control.FOCUS_NONE
+	if not available: b.focus_mode=Control.FOCUS_NONE
 	b.set_meta(&"course_key",c.key)
 	b.set_meta(&"course_index",index)
-	b.accessibility_name = "Level %d. %s %s." % [index+1,words_action,c.title]
-	if not available: b.accessibility_name += " " + unlock_copy + " to unlock."
-	b.tooltip_text = b.accessibility_name
-	var fill := Color("#ffb58b") if featured and not cleared else Color("#fffdf0")
-	for state in ["normal","hover","pressed","hover_pressed","disabled"]:
-		var tint := fill
-		if state=="disabled": tint = Color("#e8f0ed")
-		if state=="hover": tint = fill.lightened(.07)
-		if state.begins_with("pressed") or state=="hover_pressed": tint = fill.darkened(.06)
-		var face := backed(tint,ink,18,0,2)
-		face.border_width_bottom = 4 if state=="normal" else 2
-		b.add_theme_stylebox_override(state,face)
-	for state in ["font_color","font_hover_color","font_pressed_color","font_hover_pressed_color","font_focus_color","font_disabled_color"]:
-		b.add_theme_color_override(state,Color.TRANSPARENT)
+	b.accessibility_name="Level %d. %s %s." % [index+1,action_word,c.title]
+	if cleared: b.accessibility_name+=" %d of 3 stars." % stars
+	if not available and index>0: b.accessibility_name+=" Clear %s to unlock." % Roster.campaign()[index-1].title
+	# Preserve the full title for keyboards and screen readers. The painted
+	# stop itself is just its number, plus the rating if it was cleared.
+	for state in ["normal","hover","pressed","hover_pressed","disabled","focus"]:
+		b.add_theme_stylebox_override(state,StyleBoxEmpty.new())
+	for color_name in ["font_color","font_hover_color","font_pressed_color","font_hover_pressed_color","font_focus_color","font_disabled_color"]:
+		b.add_theme_color_override(color_name,Color.TRANSPARENT)
 	b.add_theme_font_size_override("font_size",1)
-	var inset := MarginContainer.new()
-	inset.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(inset)
-	inset.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for side in ["left","right"]: inset.add_theme_constant_override("margin_"+side,9)
-	var face_row := row(inset,7)
-	var medallion := plate(face_row,details(index).tone if available else Color("#c4d1cd"),ink,22,4)
-	medallion.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	marker(medallion,Stamp.glyph(c.key),30)
-	var copy := stack(face_row,0)
-	copy.alignment = BoxContainer.ALIGNMENT_CENTER
-	var small := "%02d  •  %s" % [index+1,"★ CLEARED" if cleared else "UP NEXT" if featured else "READY" if available else "LOCKED"]
-	text(menu,copy,small,12,true,MAP_EDGE)
-	var title := stretch_text(menu,copy,c.title,15,true)
-	title.add_theme_constant_override("line_spacing",-3)
-	if not available:
-		marker(face_row,Kit.icon("lock"),15).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var face := Trail.Puck.new()
+	face.name="Puck"
+	face.number=index+1
+	face.earned=stars
+	face.current=featured
+	face.available=available
+	b.add_child(face)
+	face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	return b
-
-class PaperTrail extends Control:
-	const GAP := 88.0
-	const CURVE := [.27,.46,.72,.67,.43,.27,.35,.59,.73,.53]
-	var ink := MAP_EDGE
-	var stops := 10
-	func _ready() -> void:
-		resized.connect(queue_redraw)
-	func place(b: Button, n: int) -> void:
-		b.anchor_left = CURVE[n]
-		b.anchor_right = CURVE[n]
-		b.offset_left = -102.0
-		b.offset_right = 102.0
-		b.offset_top = GAP * n + 8.0
-		b.offset_bottom = GAP * n + 79.0
-	func _draw() -> void:
-		if size.x <= 0: return
-		var points := PackedVector2Array()
-		for n in stops:
-			var center := Vector2(CURVE[n]*size.x,n*GAP+43.5)
-			if n == 0:
-				points.append(Vector2(center.x,0))
-			else:
-				var p := Vector2(CURVE[n-1]*size.x,(n-1)*GAP+43.5)
-				for step in range(1,17):
-					var t := step/16.0
-					points.append(Vector2(lerpf(p.x,center.x,smoothstep(0.0,1.0,t)),lerpf(p.y,center.y,t)))
-			points.append(center)
-		points.append(Vector2(points[-1].x,size.y))
-		draw_polyline(points,Color(ink,.58),37,true)
-		draw_polyline(points,Color("#fff5d9"),31,true)
-		draw_dashed_line(Vector2(14,0),Vector2(14,size.y),Color(ink,.25),1.0,5.0)
-		for y in range(32,int(size.y),60):
-			var x := size.x-19 if y/GAP<3 or int(y/GAP)%2==0 else 19.0
-			draw_circle(Vector2(x,y),6.0,Color(ink,.20),false,1.6,true)
-			draw_circle(Vector2(x+5.0,y+13),2.5,Color(ink,.28),true,-1,true)
-		# Short perforations between sheets, visible through the bends.
-		for i in range(8,points.size()-1,16):
-			var axis := points[i].direction_to(points[i+1]).orthogonal()
-			draw_dashed_line(points[i]-axis*12.0,points[i]+axis*12.0,Color(ink,.58),1.7,4.0)
 
 static func backdrop(menu) -> void:
 	var album := AlbumLining.new()
@@ -508,73 +352,3 @@ class AlbumLining extends Control:
 		var crease := Color("#2e8f9b39") if map_page else Color("#b2996d38")
 		draw_line(Vector2(7,0),Vector2(7,size.y),crease,1.6,true)
 		draw_line(Vector2(size.x-7,0),Vector2(size.x-7,size.y),crease,1.6,true)
-
-class CourseTape extends Control:
-	var clears: Array[bool] = []
-	var cursor := -1
-	func _ready() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		resized.connect(queue_redraw)
-	func _draw() -> void:
-		if clears.is_empty(): return
-		var section := size.x/float(clears.size())
-		for i in clears.size():
-			var x := section*i
-			var w := maxf(2,section-2.0)
-			var tint := Color("#2b9677") if clears[i] else Color("#cbdace")
-			if i==cursor: tint = Color("#cf7055")
-			var h := 12.0 if i==cursor else 7.0
-			draw_rect(Rect2(x,(size.y-h)*.5,w,h),tint)
-
-class SplashPoster extends Control:
-	const SUN := Color("#ffd177")
-	const POOL := Color("#46e1df")
-	var tone := Color("#b9dacd")
-	const INNER := Color("#e1eee1")
-	const SHORE := Color("#d1e5cf")
-	const REEF := Color("#9fcaad")
-	const ROUTE := Color("#6a9c8e")
-	func _ready() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		resized.connect(queue_redraw)
-	func _shape(fractions: Array, tint: Color) -> void:
-		var pts := PackedVector2Array()
-		for p: Vector2 in fractions: pts.append(size*p)
-		draw_colored_polygon(pts,tint)
-	func _draw() -> void:
-		draw_rect(Rect2(Vector2.ZERO,size),POOL.lerp(tone,.29))
-		_shape([Vector2(0,0),Vector2(.44,0),Vector2(.42,.30),Vector2(.44,.60),
-			Vector2(.36,.89),Vector2(.33,1),Vector2(0,1)],Color("#eeffd2"))
-		_shape([Vector2(.38,0),Vector2(.45,0),Vector2(.40,.27),Vector2(.48,.49),
-			Vector2(.43,.78),Vector2(.36,1),Vector2(.33,1),Vector2(.41,.63),
-			Vector2(.39,.32)],Color("#fff2b9a0"))
-		var anchor := size*Vector2(.75,.54)
-		var d := size.y*.407
-		draw_circle(anchor+Vector2(0,7),d+6,Color("#5c695242"),true,-1,true)
-		draw_circle(anchor+Vector2(0,3.9),d+4.5,Color("#277259"),true,-1,true)
-		draw_circle(anchor,d+4.5,Color("#325a47"),true,-1,true)
-		draw_circle(anchor,d+1.7,Color("#fff5df"),true,-1,true)
-		draw_circle(anchor,d-4,Color("#c7874f"),true,-1,true)
-		draw_circle(anchor+Vector2(0,-2.5),d-5,SUN,true,-1,true)
-		draw_arc(anchor+Vector2(0,-2.5),d-8,3.2,5.49,45,Color("#fff0bd"),2.0,true)
-		var stage_shadow := Transform2D(0,Vector2(1,.28),0,anchor+Vector2(0,d*.60))
-		draw_set_transform_matrix(stage_shadow)
-		draw_circle(Vector2.ZERO,d*.61,Color("#9c6d4e3e"),true,-1,true)
-		draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
-		var start := size*Vector2(.42,.79)
-		var end := size*Vector2(.995,.30)
-		var points := PackedVector2Array()
-		for k in 19:
-			var t := float(k)/18.0
-			var s := start.lerp(end,t)+Vector2(8,-38)*sin(t*PI)
-			points.append(s)
-		for k in range(0,points.size()-1,2):
-			draw_line(points[k],points[k+1],Color(ROUTE,.8),2,true)
-		# Warm reflections and small sparkle strokes lifted from the pool tiles.
-		for p: Vector2 in [Vector2(.46,.21),Vector2(.93,.37),Vector2(.54,.60),Vector2(.87,.80)]:
-			var c := size*p
-			draw_line(c-Vector2(4,0),c+Vector2(4,0),Color("#fff4c6"),1.5,true)
-			draw_line(c-Vector2(0,5),c+Vector2(0,5),Color("#fff4c6"),1.5,true)
-		for y in range(10,38,9):
-			var q := size.y-float(y)
-			draw_line(Vector2(0,q),Vector2(size.x*.45,q+4),Color(REEF,.30),1,true)

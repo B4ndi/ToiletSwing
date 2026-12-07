@@ -6,11 +6,13 @@ from pathlib import Path
 from batch45_release_gate import suite
 from visual_roster_audit import REPLAYS
 
-suite.DEFAULT += "\ngroomer_routes echo_cavern_routes plumbing_dispatch_routes last_roll_warehouse_routes royal_throne_routes launch_tour_complete\n"
+suite.DEFAULT += "\ngroomer_routes echo_cavern_routes plumbing_dispatch_routes last_roll_warehouse_routes royal_throne_routes launch_tour_complete course_ratings course_prompt_polish crash_audio\n"
 suite.VARIANTS = suite.VARIANTS.rstrip() + """
 batch35_menu --batch50
 batch35_menu --batch50 --tall
 launch_tour_complete --compact
+level1_tutorial --compact
+course_prompt_polish --compact
 echo_cavern_routes --feature
 echo_cavern_routes --fallback
 echo_cavern_routes --miss

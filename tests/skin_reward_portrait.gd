@@ -1,7 +1,7 @@
 extends SceneTree
 ## Run with a new XDG_DATA_HOME. Optional --small and --pictures=DIR.
 const CAREER := "user://career.cfg"
-const PRICE := 120
+const PRICE := 500
 const Catalog := preload("res://SkinCatalog.gd")
 const LEGACY_CARDS := {"locker_r_pool_shift": 2, "locker_t_last_roll": 4, "garbage": 100}
 var failures := 0
@@ -94,8 +94,8 @@ func run() -> void:
 		return
 	root.size = dims
 	var old := ConfigFile.new()
-	old.set_value("player", "coins", 580)
-	old.set_value("player", "earned_coins", 360)
+	old.set_value("player", "coins", 551)
+	old.set_value("player", "earned_coins", 331)
 	old.set_value("player", "pearls", 7)
 	old.set_value("player", "colours", ["Original", "Ocean", "Frostbite"])
 	old.set_value("player", "toilet_skins", ["Classic", "Duck Pond"])
@@ -110,14 +110,14 @@ func run() -> void:
 	var migrated := read_save()
 	expect(migrated.get_value("locker", "wheel_version") == 1 and not migrated.has_section_key("locker", "state"),
 		"legacy cards and the one-time migration marker are replaced atomically")
-	var credited: int = g.chest_earned_balance() - 360
-	expect(credited == 168 and g.wallet == 580 + credited, "legacy credit is earned, bounded, and doesn't erase paid coins")
+	var credited: int = g.chest_earned_balance() - 331
+	expect(credited == 168 and g.wallet == 551 + credited, "legacy credit is earned, bounded, and doesn't erase paid coins")
 	expect(g.equipped == "Frostbite" and g.toilet_skin == "Duck Pond" and g.pearls == 7 and g.course_is_unlocked("salt_flats"),
 		"migration keeps existing equips, pearls and clears")
 	g.choose_colour("Mint")
 	g.choose_colour("Pearl")
 	g.choose_toilet_skin("Golden Throne")
-	expect(g.equipped == "Frostbite" and g.toilet_skin == "Duck Pond" and g.pearls == 7 and g.wallet == 580 + credited
+	expect(g.equipped == "Frostbite" and g.toilet_skin == "Duck Pond" and g.pearls == 7 and g.wallet == 551 + credited
 		and not g.skin_owns("Mint") and not g.skin_owns("Pearl") and not g.skin_owns("Golden Throne"),
 		"no direct purchase through old coin and pearl callbacks")
 	expect(await tap(nav("Skins")), "Skins opens from actual bottom nav")
@@ -150,18 +150,51 @@ func run() -> void:
 	g.menu.scroller.scroll_vertical = 0
 	await frames()
 	expect(await tap(button("SpinTabButton")), "return directly to spin")
+	var blocked := button("SpinSkinButton")
+	expect(g.chest_earned_balance() == 499 and g.wallet == 719 and blocked != null and blocked.disabled
+		and blocked.text.contains("500 coins"), "499 earned coins cannot spin, even though paid balance brings the total to 719")
+	var shortfall := g.menu.find_child("SkinSpinHint", true, false) as Label
+	expect(shortfall != null and shortfall.text == "Earn 1 more from courses to spin.", "499 shows the one-coin shortfall")
+	var save_499 := FileAccess.get_file_as_bytes(CAREER)
+	var owns_499: Array = g.skin_owned_ids().duplicate()
+	var rng_499: int = g.skin_rng.state
+	if blocked != null:
+		var p := blocked.get_global_rect().get_center()
+		expect(g.menu.scroller.get_global_rect().has_point(p), "disabled spin is visible in portrait")
+		for pressed in [true, false]:
+			var e := InputEventScreenTouch.new()
+			e.pressed = pressed
+			e.position = p
+			root.push_input(e, true)
+		await frames()
+	g.open_skin_spin()
+	expect(g.wallet == 719 and g.chest_earned_balance() == 499 and g.skin_owned_ids() == owns_499
+		and g.skin_last_spin.is_empty() and g.skin_rng.state == rng_499 and not g.menu.skin_wheel_revealing()
+		and FileAccess.get_file_as_bytes(CAREER) == save_499,
+		"both touch and the backend leave funds, prize, RNG and save alone at 499")
+	g.skin_earned_coins += 1
+	g.wallet += 1
+	expect(g.save_career(), "set up the exact 500 earned balance")
+	g.menu.show_page("Skins")
+	await frames()
+	var priced := button("SpinSkinButton")
+	expect(g.chest_earned_balance() == 500 and g.wallet == 720 and priced != null and not priced.disabled and priced.text.contains("500 coins"),
+		"500 earned coins enable the priced spin button before any charge")
 	var cost_before: int = g.chest_earned_balance()
 	var total_before: int = g.wallet
 	var owned_before: Array = g.skin_owned_ids().duplicate()
 	var published: Dictionary = g.skin_spin_odds()
 	expect(published.per_item.size() == 62 and not published.per_item.has("Frostbite"), "only the 62 still-locked skins are in odds")
 	g.skin_rng.seed = 273
-	expect(await tap(button("SpinSkinButton")), "120 coin spin tappable without scrolling")
+	expect(await tap(button("SpinSkinButton")), "500 coin spin tappable without scrolling")
 	var id: String = g.skin_last_spin.get("id", "")
 	expect(not id.is_empty() and published.per_item.has(id) and not id in owned_before and g.skin_owns(id), "spin immediately grants one distinct full skin")
 	expect(g.skin_owned_ids().size() == owned_before.size() + 1 and g.chest_earned_balance() == cost_before - PRICE and g.wallet == total_before - PRICE,
 		"exactly one prize and one earned debit")
-	expect(read_save().get_value("player", "coins", -1) == g.wallet, "prize is charged durably before reveal")
+	var receipt := read_save()
+	expect(g.chest_earned_balance() == 0 and g.wallet == 220 and receipt.get_value("player", "coins", -1) == 220
+		and receipt.get_value("player", "earned_coins", -1) == 0 and receipt.get_value("store", "delivered", []) == ["legacy-paid-pack"],
+		"exactly 500 earned coins are debited durably, leaving paid funds and old receipts intact")
 	expect(g.menu.skin_wheel_revealing(), "paid spin animates")
 	g.open_skin_spin() # A second entry while revealing must be ignored.
 	expect(g.skin_last_spin.get("id", "") == id and g.wallet == total_before - PRICE, "double-spin guard")
@@ -187,18 +220,26 @@ func run() -> void:
 	var reopened: Control = g.menu.find_child("SkinPrizeReveal", true, false)
 	expect(reopened != null and reopened.get_meta("skin_id", "") == id, "reopened correct saved prize")
 	expect(await tap(button("PrizeDoneButton")), "return to wheel after viewing prize")
+	g.skin_earned_coins = PRICE
+	g.wallet = 720
+	expect(g.save_career(), "test fixture replenishes 500 earned coins before a simulated write failure")
+	g.menu.show_page("Skins")
+	await frames()
+	var rng_before: int = g.skin_rng.state
+	var save_before := FileAccess.get_file_as_bytes(CAREER)
 	total_before = g.wallet
 	cost_before = g.chest_earned_balance()
 	owned_before = g.skin_owned_ids().duplicate()
 	var made := DirAccess.make_dir_absolute(ProjectSettings.globalize_path(CAREER + ".tmp"))
 	expect(made == OK, "isolated simulated disk failure")
 	if made == OK:
-		g.open_skin_spin()
-		expect(g.wallet == total_before and g.chest_earned_balance() == cost_before and g.skin_owned_ids() == owned_before and g.skin_last_spin.get("id", "") == id,
-			"failed save keeps funds, all ownership, and last result")
+		expect(await tap(button("SpinSkinButton")), "a real touch attempts to spend 500 before the simulated disk failure")
+		expect(g.wallet == total_before and g.chest_earned_balance() == cost_before and g.skin_owned_ids() == owned_before
+			and g.skin_last_spin.get("id", "") == id and g.skin_rng.state == rng_before and FileAccess.get_file_as_bytes(CAREER) == save_before,
+			"failed save costs zero and preserves ownership, receipt, RNG, and existing save")
 		expect(not g.menu.skin_wheel_revealing(), "failed save does not start a prize animation")
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(CAREER + ".tmp"))
-	g.skin_earned_coins = 119
+	g.skin_earned_coins = 499
 	g.wallet = 999
 	g.menu.show_page("Skins")
 	await frames()
@@ -212,7 +253,7 @@ func run() -> void:
 		if item.id in current: continue
 		if item.kind == "rider": g.owned_colours.append(item.id)
 		else: g.owned_toilet_skins.append(item.id)
-	g.skin_earned_coins = 120
+	g.skin_earned_coins = 500
 	g.menu.show_page("Skins")
 	await frames()
 	expect(g.skin_spin_odds().per_item.is_empty() and button("SpinSkinButton") != null and button("SpinSkinButton").disabled

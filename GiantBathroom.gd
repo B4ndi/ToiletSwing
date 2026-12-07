@@ -68,6 +68,8 @@ var transactions: Array = []
 var shop_native
 var race_seconds := 0.0
 var best_ms := 0
+const CourseRatings := preload("res://CourseRatings.gd")
+var recorded_course_stars: Dictionary = {}
 var cleared_courses: Dictionary = {}
 var wallet := 0
 var skin_earned_coins := 0
@@ -99,6 +101,7 @@ func _ready():
 	var career := ConfigFile.new()
 	if career.load(CAREER) == OK:
 		cleared_courses = CourseProgression.cleared_courses(career)
+		recorded_course_stars = CourseRatings.read_all(career, cleared_courses)
 		wallet = maxi(0, career.get_value("player", "coins", career.get_value("player", "cash", 0)))
 		read_course_record(career)
 		pearls = CourseProgression.recovered_pearls(career, cleared_courses.size())
@@ -166,6 +169,10 @@ func _ready():
 		# Finish outstanding receipts from earlier builds; no new purchases are offered.
 		shop_native.connect("purchase_updated", deliver_purchase)
 		shop_native.call("initConnection")
+
+func course_star_count(key: String) -> int:
+	if not cleared_courses.has(key): return 0
+	return int(recorded_course_stars.get(key, 1))
 
 func course_is_unlocked(key: String) -> bool:
 	var index := CourseProgression.index_of(key)
@@ -369,6 +376,8 @@ func save_career() -> bool:
 	data.set_value("player", "toilet_skins", owned_toilet_skins)
 	data.set_value("store","delivered",transactions)
 	write_course_record(data)
+	if earned_stars > 0:
+		data.set_value(level_key(), "best_stars", maxi(earned_stars, int(recorded_course_stars.get(level_key(), 0))))
 	return _commit_locker_and_career(data)
 
 func _commit_locker_and_career(data: ConfigFile) -> bool:
@@ -748,6 +757,7 @@ func collect_roll():
 	reward_saved = save_career()
 	if reward_saved:
 		cleared_courses[level_key()] = true
+		recorded_course_stars[level_key()] = maxi(earned_stars, int(recorded_course_stars.get(level_key(), 0)))
 	else:
 		wallet -= PAYOUT[earned_stars]
 		skin_earned_coins -= PAYOUT[earned_stars]

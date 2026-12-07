@@ -64,26 +64,50 @@ func run() -> void:
 	verify((find("CampaignProgressCount") as Label).text==("0 / %d cleared" % ROSTER.COURSES.size()),"Fresh clear count")
 	var gallery := find("CoursePaperTrail") as VBoxContainer
 	verify(is_instance_valid(gallery) and gallery.get_child_count()==5,"Five themed chapters contain the paper trail")
-	var ordered: Array[String] = []
-	var layout_ok := true
-	var label_ok := true
-	var last_by_chapter := {}
-	for b: Button in gallery.find_children("*", "Button", true, false):
-		ordered.append(String(b.get_meta("course_key","")))
-		var canvas: Control = b.get_parent()
-		var space := canvas.get_global_rect().grow(1.0)
-		var bounds := b.get_global_rect()
-		var previous: Rect2 = last_by_chapter.get(canvas,Rect2())
-		layout_ok = layout_ok and space.encloses(bounds) and not previous.intersects(bounds) and bounds.size.y >= 64.0
-		last_by_chapter[canvas] = bounds
-		for l: Label in b.find_children("*","Label",true,false):
-			label_ok = label_ok and l.get_line_count()==l.get_visible_line_count()
-	verify(ordered==Array(ROSTER.PATH), "Every course appears exactly once in campaign order")
-	verify(layout_ok and label_ok,"All 50 stops have non-overlapping touch areas and fully visible text")
+	# Measure the rendered coordinates in play order, not scene-tree order.
+	# Five groups of ten must still read as *one* upwards journey.
+	var keys: Dictionary={}
+	var layout_ok:=true
+	var faces_ok:=true
+	var names_ok:=true
+	var last:=Rect2()
+	var joins_ok:=true
+	var last_chapter: Control
+	for i in ROSTER.PATH.size():
+		var key: String=ROSTER.PATH[i]
+		var b:=gallery.find_child("FirstCourseSticker" if i==0 else key+"CourseButton",true,false) as Button
+		if not b: layout_ok=false;continue
+		var canvas: Control=b.get_parent()
+		var puck=b.get_node("Puck")
+		var bounds:=b.get_global_rect()
+		if i>0:
+			layout_ok=layout_ok and bounds.end.y<last.position.y
+			if i%10==0:
+				joins_ok=joins_ok and absf(canvas.get_global_rect().end.y-last_chapter.get_global_rect().position.y)<1.0
+		layout_ok=layout_ok and canvas.get_global_rect().grow(1).encloses(bounds) and bounds.size.x >= 64 and bounds.size.y >= 64
+		faces_ok=faces_ok and puck.number==i+1 and puck.earned==0 and puck.star_positions().is_empty() and puck.current==(i==0)
+		names_ok=names_ok and b.get_meta("course_index")==i and b.get_meta("course_key")==key
+		names_ok=names_ok and String(ROSTER.campaign()[i].title) in b.accessibility_name and b.find_children("*","Label",true,false).is_empty()
+		names_ok=names_ok and b.get_theme_color("font_color").a==0.0 and b.disabled==(i!=0)
+		keys[key]=true
+		last=bounds
+		last_chapter=canvas
+	verify(keys.size()==ROSTER.COURSES.size() and layout_ok,"All 50 hit areas fit; their numbers strictly climb upwards, including across chapters")
+	verify(joins_ok,"The five chapter ribbons meet without gaps")
+	verify(faces_ok and names_ok,"Fresh map: only numbers on the faces; complete accessible names; no unearned stars")
+	var view: Rect2=game.menu.scroller.get_global_rect()
+	var first:=find("FirstCourseSticker") as Button
+	var second:=find("giant_dog_groomerCourseButton") as Button
+	var finale:=find("royal_throneCourseButton") as Button
+	verify(view.has_point(first.get_global_rect().get_center()) and view.has_point(second.get_global_rect().get_center()) and not view.has_point(finale.get_global_rect().get_center()),
+		"Fresh home opens on levels 1 and 2, not the finale")
+	verify(view.encloses((find("FeaturedCourse") as Control).get_global_rect()) and first.get_global_rect().end.y<=(find("FeaturedCourse") as Control).global_position.y,
+		"The fresh Play panel fits alongside the start node without covering it")
 	verify(find("ContinueCourseButton")==null,"Fresh album does not show another primary Play")
 	await capture("01-fresh")
 	await tap("BrowseCoursesButton")
-	verify(game.menu.scroller.scroll_vertical > 50,"Browse jumps to the paper path")
+	verify(game.menu.scroller.scroll_vertical > 50 and not find("FeaturedCourse").visible and view.has_point(first.get_global_rect().get_center()),
+		"See map tucks away the ticket and frames the full upward path")
 	await capture("02-browse")
 	await tap("giant_dog_groomerCourseButton")
 	verify(current_scene==game and game.mode=="home","Disabled Groomer stop doesn't start a level")
@@ -114,6 +138,9 @@ func run() -> void:
 	verify(is_instance_valid(launch) and launch.get_meta("course_key","")=="giant_dog_groomer" and launch.text=="Continue: Giant Dog Groomer","One clear spotlights Groomer and names it in the Continue button")
 	verify((find("CampaignProgressCount") as Label).text==("1 / %d cleared" % ROSTER.COURSES.size()),"One actual clear on progress")
 	verify(FileAccess.get_file_as_bytes(SAVE)==bytes,"Drawing the album did not rewrite career")
+	var old_puck=find("level1CourseButton").get_node("Puck")
+	verify(old_puck.earned==3 and old_puck.star_positions().size()==3 and "3 of 3 stars" in find("level1CourseButton").accessibility_name,
+		"A legacy 24-second Bathroom record paints three stars and reads three aloud")
 	await capture("05-continue")
 	await tap("BrowseCoursesButton")
 	verify(not (find("level1CourseButton") as Button).disabled and (find("level1CourseButton") as Button).text.begins_with("Replay"),
@@ -130,12 +157,23 @@ func run() -> void:
 		"Prominent Continue opens the unlocked course by touch")
 	for i in 43:
 		career.set_value(ROSTER.PATH[i],"best_ms",23000)
+		career.set_value(ROSTER.PATH[i],"best_stars",1+i%3)
 	verify(career.save(SAVE)==OK,"Late campaign fixture")
 	await open_home()
 	var late := find("ContinueCourseButton") as Button
 	verify(is_instance_valid(late) and late.get_meta("course_key","")=="level2","Late campaign opens to the actual next stop")
-	await tap("BrowseCoursesButton")
 	var stop := find("level2CourseButton") as Button
+	var view_late: Rect2=current_scene.menu.scroller.get_global_rect()
+	verify(view_late.has_point(stop.get_global_rect().get_center()) and view_late.encloses(find("FeaturedCourse").get_global_rect()),
+		"Opening a late career frames the current stop and its Play panel without tapping See map")
+	var rating_ok:=true
+	for i in 43:
+		var done_node:=find(String(ROSTER.PATH[i])+"CourseButton") as Button
+		var face=done_node.get_node("Puck")
+		var earned:=1+i%3
+		rating_ok=rating_ok and face.earned==earned and face.star_positions().size()==earned and ("%d of 3 stars" % earned) in done_node.accessibility_name
+	verify(rating_ok and stop.get_node("Puck").earned==0,"Map paints, and exposes, exactly the saved one, two or three stars; uncleared stops remain blank")
+	await tap("BrowseCoursesButton")
 	verify(is_instance_valid(stop) and current_scene.menu.scroller.get_global_rect().has_point(stop.get_global_rect().get_center()),
 		"See map jumps straight to the late-course stop")
 	await capture("07-late-chapter")

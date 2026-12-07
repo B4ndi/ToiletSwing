@@ -3,13 +3,13 @@ extends RefCounted
 ## All values are cosmetic; rolling has no access to a save or a wallet.
 
 const Catalog := preload("res://SkinCatalog.gd")
-const PRICE := 120
+const PRICE := 500
 const WEIGHTS := {"common":45, "uncommon":28, "rare":16, "legendary":8, "royal_flush":3}
 const STARTERS := ["Original", "Ocean", "Classic"]
 const ANIMATED_LEGACY := ["Pearl", "Frostbite", "Afterburn", "Glitch", "UFO Loo", "Disco Bowl"]
 # Frozen to the only 20 IDs that ever had cards. A new skin, a renamed
 # display label, or a changed tier must not create or change old credit.
-const LEGACY_CARD_VALUE := 120
+const LEGACY_CARD_VALUE := 120 # Historical conversion, not the current spin price.
 const LEGACY_CARD_THRESHOLDS := {
 	"locker_r_pool_shift":3, "locker_r_night_janitor":3, "locker_t_number_two":3, "locker_t_terrazzo":3,
 	"locker_r_slip_marshal":4, "locker_r_bellhop":4, "locker_t_taxi":4, "locker_t_diner":4,

@@ -5,6 +5,7 @@ extends RefCounted
 const Kit := preload("res://SwingTheme.gd")
 const Catalog := preload("res://SkinCatalog.gd")
 const Wheel := preload("res://SkinRewardWheel.gd")
+const Reward := preload("res://SkinReward.gd")
 const Album := preload("res://HomeMenu.gd")
 const Sticker := preload("res://SkinStickerArt.gd")
 const COIN := preload("res://assets/menu/coin.png")
@@ -146,7 +147,7 @@ static func _spin_page(menu, outcome: Dictionary) -> void:
 	wheel.configure(outcome.get("odds",current) if has_receipt else current,entries)
 
 	var choices := stack(spin,0)
-	var price := int(current.get("price",120))
+	var price := int(current.get("price",Reward.PRICE))
 	var balance := int(g.chest_earned_balance())
 	var eligible: Dictionary = current.get("per_item",{})
 	var complete := eligible.is_empty() and _all_owned(g,entries)

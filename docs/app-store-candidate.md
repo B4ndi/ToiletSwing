@@ -25,6 +25,6 @@ Finish courses to earn coins. Every wheel spin unlocks a new outfit or toilet sk
 
 ## Review notes draft
 
-> No login is required. From Levels, tap Play for the Bathroom. Finish it to unlock Water Park; levels unlock in order. Courses award the coins used in Skins. A 120-earned-coin spin awards one new, unowned cosmetic; odds are visible before spinning. There are no new in-app purchases in this build. Prior paid coins cannot fund spins. StoreKit remains only to finish eligible prior transactions. The Privacy page is accessible from the level menu.
+> No login is required. From Levels, tap Play for the Bathroom. Finish it to unlock Water Park; levels unlock in order. Courses award the coins used in Skins. A 500-earned-coin spin awards one new, unowned cosmetic; odds are visible before spinning. There are no new in-app purchases in this build. Prior paid coins cannot fund spins. StoreKit remains only to finish eligible prior transactions. The Privacy page is accessible from the level menu.
 
 Do not attach retired coin-pack products to this submission. Confirm the app, URLs and submitted metadata match the [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/) before selecting Submit for Review.

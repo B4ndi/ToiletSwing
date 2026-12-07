@@ -57,8 +57,8 @@ func _initialize() -> void:
 
 	var original := Reward.odds(STARTERS)
 	var returning := Reward.odds(veteran)
-	check(original.price == 120 and original.per_item.size() == PRIZES and original == Reward.odds([]),
-		"64 earned-only prizes; the three starters never enter the pool")
+	check(original.price == 500 and original.per_item.size() == PRIZES and original == Reward.odds([]),
+		"500 coins for one of 64 earned-only prizes; the three starters never enter the pool")
 	check(returning.per_item.size() == 30 and returning.per_tier == original.per_tier, "a completed old collection can roll all 30 new looks at unchanged tier odds")
 	var tier_counts := {}
 	for id in original.per_item:

@@ -10,7 +10,7 @@ The collection adds **30 looks**: three Shitter outfits and three toilets at eac
 
 ## Wheel balance
 
-A spin still costs **120 earned coins**, awards **one complete unowned skin** and never repeats. Paid coins cannot pay for a spin. The three starters are not prizes. If any tier has no unowned skins left, its share is redistributed proportionally among the remaining tiers. The app shows the live odds before spinning.
+At the release of this wave, a spin cost **120 earned coins** (the current playtest uses **500**). A spin awards **one complete unowned skin** and never repeats. Paid coins cannot pay for a spin. The three starters are not prizes. If any tier has no unowned skins left, its share is redistributed proportionally among the remaining tiers. The app shows the live odds before spinning.
 
 | Tier | Fresh unowned looks | Fresh tier chance | Starting chance per look |
 | --- | ---: | ---: | ---: |
@@ -20,7 +20,7 @@ A spin still costs **120 earned coins**, awards **one complete unowned skin** an
 | Legendary | 14 | 8% | 0.571% |
 | Royal Flush | 10 | 3% | 0.300% |
 
-At launch a fresh player has a 44.8% chance that the first spin is a second-wave look. A player who already owns all 37 previous looks draws only from the 30 newcomers, with the same tier weights. Existing coins/rewards are unchanged: typically two or three normal course clears for a spin from zero. A full fresh collection takes exactly 64 spins (7,680 earned coins); completing it isn't needed to unlock levels.
+At launch a fresh player has a 44.8% chance that the first spin is a second-wave look. A player who already owns all 37 previous looks draws only from the 30 newcomers, with the same tier weights. Course payouts are still 50, 75 or 100 coins, so 500 coins means five to ten clears for a first spin (seven at 75 per clear). A full fresh collection takes exactly 64 spins (32,000 earned coins at the current price); completing it isn't needed to unlock levels.
 
 A 20,000-career seeded model of those same weighted buckets estimated a median of 3 spins for the first Rare-or-better and 23 for the first Royal Flush (90th percentiles: 8 and 46). The new styles are more numerous within each tier, so the chance of a **particular** look falls even though tier odds are unchanged. There is no timer, reset or hidden guarantee; all eligible looks will be earned if the wheel is exhausted.
 
