@@ -31,6 +31,11 @@ REPLAYS={
  "dragon_parade":("dragon_parade_routes",[]),"ice_sculpture_trail":("ice_sculpture_trail_routes",[]),
  "paper_city_blueprint":("paper_city_blueprint_routes",[]),"wind_up_toy_workshop":("wind_up_toy_workshop_routes",[]),
  "lake_buoy_regatta":("lake_buoy_regatta_routes",[]),
+ "giant_dog_groomer":("groomer_routes",[]),
+ "echo_cavern":("echo_cavern_routes",[]),
+ "plumbing_dispatch_hq":("plumbing_dispatch_routes",[]),
+ "last_roll_warehouse":("last_roll_warehouse_routes",[]),
+ "royal_throne":("royal_throne_routes",[]),
 }
 HOOK='''
 var audit_index := 0

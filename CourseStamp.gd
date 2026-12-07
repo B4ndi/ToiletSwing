@@ -49,6 +49,11 @@ const ART := {
 	"paper_city_blueprint":"M3 20V8l6-3 6 2 6-4v14l-6 4-6-2zm6-15v14m6-12v14m-12-7 6-3 6 2 6-4",
 	"wind_up_toy_workshop":"M6 10h12l2 3v7H4v-7zm2 0V7h8v3m-6 5h.01m4 0h.01m-5 3h6m-3-11V4h4m-4 0H8",
 	"lake_buoy_regatta":"M3 16h18l-4 4H7zM12 16V3l7 10h-7m-2-8-6 8h6M2 23c3-2 5 1 8 0s6-1 8 0l4-1",
+	"giant_dog_groomer":"M8 8c-2 5 2 8 4 7 2 1 6-2 4-7M5 9l-2 4 3 4m13-8 2 4-3 4M7 21h10M10 10h.01m4 0h.01",
+	"echo_cavern":"M2 20 5 6l4 7 3-9 4 10 3-6 3 12H2zm6-2 4-4 4 4",
+	"plumbing_dispatch_hq":"M3 4h5v8h8V7h5v10H3zm5 8v5m8-5v5M6 22h12M12 17v5",
+	"last_roll_warehouse":"M3 20V9l9-6 9 6v11H3zm4 0v-8h10v8m-10-4h10m-5-4v8",
+	"royal_throne":"m3 7 5 4 4-7 4 7 5-4-2 10H5L3 7zm3 13h12M12 13l2 1-2 2-2-2z",
 }
 static var _cache := {}
 var key := "level1"

@@ -85,6 +85,14 @@ func run():
 		for t in 116:await physics_frame
 	var list:Array=g.ENTRY+(g.CUT if alt else g.OUTSIDE)+g.HOME
 	if bailout:list=g.ENTRY+[g.CUT[0],g.OUTSIDE[1],g.OUTSIDE[2]]+g.HOME
+	var saucer:Node3D=g.get_node("CobaltSaucer")
+	var require_graze_probe:bool=early and not alt and not bailout and not miss
+	var checks:=0
+	var last_joints:Array[Vector3]=[g.silhouette.head.global_position,g.silhouette.body.global_position]
+	if require_graze_probe:
+		var at:Vector3=saucer.global_position
+		var control:Dictionary=g.surface_hit(at+Vector3.UP*4.,at-Vector3.UP*4.,1)
+		if control.is_empty() or control.collider.get_parent()!=saucer:fail("Blue saucer lost its solid physical face");return
 	var grips:=0;var max_reach:=0.0;var max_air:=0;var air:=0;var distance:=0.0
 	var prev:Vector3=g.player.position
 	var lo:=prev;var hi:=prev;var takeoff:=prev;var longest:=0.0;var max_rev:=.0
@@ -94,6 +102,21 @@ func run():
 		await physics_frame
 		var p:Vector3=g.player.position;var v:Vector3=g.player.velocity
 		distance+=prev.distance_to(p);prev=p;lo=lo.min(p);hi=hi.max(p)
+		# A broad saucer replacement rerouted this real bailout and pulled the
+		# camera into the next whisk for 15 frames. Protect both flight lines.
+		if bailout and g.mode=="play" and not g.waiting_for_first_shot and not g.roll_secured:
+			for joint:Node3D in [g.silhouette.head,g.silhouette.body]:
+				if g.camera.is_position_behind(joint.global_position) or not root.get_visible_rect().has_point(g.camera.unproject_position(joint.global_position)):
+					fail("Bailout cropped Shitter at %.3fs"%g.race_seconds);return
+		if require_graze_probe:
+			var joints:Array[Vector3]=[g.silhouette.head.global_position,g.silhouette.body.global_position]
+			for n in joints.size():
+				if saucer.global_position.distance_squared_to(joints[n])<81 and last_joints[n].distance_squared_to(joints[n])>.000001:
+					checks+=1
+					var hit:Dictionary=g.surface_hit(last_joints[n],joints[n],1)
+					if not hit.is_empty() and hit.collider.get_parent()==saucer:
+						fail("Early blue-saucer rejoin cut through Shitter's %s at %.3fs"%["head" if n==0 else "torso",g.race_seconds]);return
+			last_joints=joints
 		max_rev=maxf(max_rev,v.z)
 		if traces and tick%15==0 and grips>=g.ENTRY.size()-1: print("path ",tick," #",grips," at ",p.snapped(Vector3.ONE*.1)," v=",v.snapped(Vector3.ONE*.1))
 		if not capture.is_empty() and not frames.has(grips) and grips in [1,3,g.ENTRY.size(),g.ENTRY.size()+1,list.size()-3] and (g.attached and g.shot_time>.45 or not g.attached and air>12):
@@ -113,6 +136,7 @@ func run():
 			if alt:ok=ok and g.crossing_lift>.1 and g.crossing_height<g.STATION.y+22.0*g.crossing_lift
 			if bailout:ok=ok and g.crossing_lift<.1
 			print("Lift fraction at crossing: %.2f (rider y %.1fm)"%[g.crossing_lift,g.crossing_height])
+			if require_graze_probe and checks<2:fail("Early rejoin missed the blue-saucer sweep");return
 			if not ok:fail("Integrity or Victory failed")
 			else:await clean_quit(g)
 			return

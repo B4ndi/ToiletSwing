@@ -8,6 +8,7 @@ const NEW_COURSES_START := 25
 const BATCH_35_START := 30
 const BATCH_40_START := 35
 const BATCH_45_START := 40
+const BATCH_50_START := 45
 const COURSES := [
 	{"key": "level1", "title": "Giant Public Bathroom", "scene": "res://GiantBathroom.tscn"},
 	{"key": "level2", "title": "Water Park", "scene": "res://WaterPark.tscn"},
@@ -54,6 +55,11 @@ const COURSES := [
 	{"key": "paper_city_blueprint", "title": "Paper City Blueprint", "scene": "res://expansion/PaperCityBlueprint.tscn", "hook": "Fold out the paper crossing", "accent": Color("#c0c4f2")},
 	{"key": "wind_up_toy_workshop", "title": "Wind-Up Toy Workshop", "scene": "res://expansion/WindUpToyWorkshop.tscn", "hook": "Wind the hoop and catch the next tooth", "accent": Color("#f6c27c")},
 	{"key": "lake_buoy_regatta", "title": "Lake Buoy Regatta", "scene": "res://expansion/LakeBuoyRegatta.tscn", "hook": "Cross the start line for an inside tack", "accent": Color("#8cdbbc")},
+	{"key": "giant_dog_groomer", "title": "Giant Dog Groomer", "scene": "res://expansion/GiantDogGroomer.tscn", "hook": "Catch the sweeping dryer", "accent": Color("#edbb9e")},
+	{"key": "echo_cavern", "title": "Echo Cavern", "scene": "res://expansion/EchoCavern.tscn", "hook": "Answer the echo to lower the survey rung", "accent": Color("#a1dccb")},
+	{"key": "plumbing_dispatch_hq", "title": "Plumbing Dispatch HQ", "scene": "res://expansion/PlumbingDispatchHQ.tscn", "hook": "Pick up a handset to route your swing", "accent": Color("#f4bb8e")},
+	{"key": "last_roll_warehouse", "title": "The Last Roll Warehouse", "scene": "res://expansion/LastRollWarehouse.tscn", "hook": "Swing from loading bay to top shelf", "accent": Color("#f0d0a3")},
+	{"key": "royal_throne", "title": "The Royal Throne", "scene": "res://expansion/RoyalThrone.tscn", "hook": "Make the last swing count", "accent": Color("#fbdda0")},
 ]
 
 

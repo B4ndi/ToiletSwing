@@ -1,5 +1,5 @@
 extends SceneTree
-## A populated 70.1, 71.1 or 72.1 save, with equips and a saved wheel result.
+## A populated 70.1, 71.1, 72.1 or 73.1 save, with equips and a saved wheel result.
 const ROSTER := preload("res://CourseProgression.gd")
 const STAMP := preload("res://CourseStamp.gd")
 const SAVE := "user://career.cfg"
@@ -22,9 +22,10 @@ func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var forty := "--batch40" in args
 	var forty_five := "--batch45" in args
-	var split: int = ROSTER.BATCH_45_START if forty_five else (ROSTER.BATCH_40_START if forty else ROSTER.BATCH_35_START)
-	var limit: int = ROSTER.COURSES.size() if forty_five else (ROSTER.BATCH_45_START if forty else ROSTER.BATCH_40_START)
-	var build: String = "72.1" if forty_five else ("71.1" if forty else "70.1")
+	var fifty := "--batch50" in args
+	var split: int = ROSTER.BATCH_50_START if fifty else (ROSTER.BATCH_45_START if forty_five else (ROSTER.BATCH_40_START if forty else ROSTER.BATCH_35_START))
+	var limit: int = ROSTER.COURSES.size() if fifty else (ROSTER.BATCH_50_START if forty_five else (ROSTER.BATCH_45_START if forty else ROSTER.BATCH_40_START))
+	var build: String = "73.1" if fifty else ("72.1" if forty_five else ("71.1" if forty else "70.1"))
 	var old := ConfigFile.new()
 	old.set_value("player","coins",715)
 	old.set_value("player","earned_coins",540)

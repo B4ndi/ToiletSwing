@@ -27,14 +27,25 @@ static func body_for(n:MeshInstance3D,group:String,layer:int):
 
 ## Revolved ceramics and folded shades. Non-circular footprint, lathe has
 ## genuine underside, lips and cavities instead of a solid bounding cylinder.
-static func lathe(k,c:Vector3,profile:Array,aspect:Vector2,shades:Array,sides:=18):
+static func lathe(k,c:Vector3,profile:Array,aspect:Vector2,shades:Array,sides:=18,shallow_heel:=false):
 	for j in range(1,profile.size()):
 		var p:Vector2=profile[j-1];var q:Vector2=profile[j]
 		for i in sides:
 			var a:=TAU*i/sides;var b:=TAU*(i+1)/sides
 			var u:=Vector3(aspect.x*cos(a),0,aspect.y*sin(a));var v:=Vector3(aspect.x*cos(b),0,aspect.y*sin(b))
 			var n:Vector3=(u+v)*(q.y-p.y)+Vector3.UP*(p.x-q.x)*2
-			k.quad(c+u*p.x+Vector3.UP*p.y,c+v*p.x+Vector3.UP*p.y,c+v*q.x+Vector3.UP*q.y,c+u*q.x+Vector3.UP*q.y,shades[(j-1)%shades.size()],n)
+			var a0:=u*p.x+Vector3.UP*p.y;var a1:=v*p.x+Vector3.UP*p.y
+			var b0:=u*q.x+Vector3.UP*q.y;var b1:=v*q.x+Vector3.UP*q.y
+			if shallow_heel:
+				a0=saucer_foot(a0);a1=saucer_foot(a1);b0=saucer_foot(b0);b1=saucer_foot(b1)
+			k.quad(c+a0,c+a1,c+b1,c+b0,shades[(j-1)%shades.size()],n)
+
+static func saucer_foot(p:Vector3)->Vector3:
+	# Flatten the underside toward the serving lip. The left heel stays full
+	# depth: that is the physical side grip on a missed chef's-cut rejoin.
+	var lift:=maxf(0.,-.30-p.y)*.92
+	p.y=lerpf(p.y,p.y+lift,smoothstep(-2.05,-.70,p.x))
+	return p
 static func lantern(k,p:Vector3,f:Color):
 	lathe(k,p,[Vector2(0,-3.7),Vector2(1.65,-3.7),Vector2(2,-3.2),Vector2(3.25,-2.3),Vector2(3.75,-.8),Vector2(3.75,1.1),Vector2(3.2,2.65),Vector2(1.9,3.4),Vector2(1.65,3.75),Vector2(0,3.75)],Vector2(1,.85),[INK,BRASS,f,f,f,f,f,BRASS,INK],18)
 	for ring:Vector2 in [Vector2(3.52,-1.64),Vector2(3.77,0),Vector2(3.60,1.7)]:
@@ -70,7 +81,7 @@ static func grip_prop(g,row:Array,cut:bool,i:float)->MeshInstance3D:
 			k.rod(Vector3(.8,-.4,0),Vector3(5.6,2.0,0),.68,TIMBER,8,.42)
 			k.rod(Vector3(4.65,1.56,0),Vector3(5.75,2.07,0),.56,enamel,8,.50)
 		"cup":
-			lathe(k,Vector3.ZERO,[Vector2(0,-2.4),Vector2(2.35,-2.4),Vector2(2.65,-1.55),Vector2(3.65,1.6),Vector2(3.72,2.1),Vector2(3.37,2.21),Vector2(2.95,.52),Vector2(0,.12)],Vector2(1,.88),[INDIGO,PALE,enamel,INDIGO,PALE,PALE,TEA],18)
+			lathe(k,Vector3.ZERO,[Vector2(0,-2.4),Vector2(2.35,-2.4),Vector2(2.65,-1.55),Vector2(3.65,1.6),Vector2(3.72,2.1),Vector2(3.37,2.21),Vector2(2.95,.52),Vector2(0,.12)],Vector2(1,.88),[INDIGO,PALE,enamel,INDIGO,PALE,PALE,TEA],18,row[0]=="CobaltSaucer")
 		_:
 			lathe(k,Vector3.ZERO,[Vector2(0,-1.9),Vector2(3.9,-1.9),Vector2(3.95,-1.38),Vector2(2.85,-1.05),Vector2(2.65,.35),Vector2(1.8,1.68),Vector2(.58,2.25),Vector2(.5,2.85),Vector2(0,2.95)],Vector2(1,.9),[INDIGO,BRASS,enamel,BRASS,BRASS,BRASS,INK,PALE],16)
 	var n:MeshInstance3D=k.flush(g,row[0]);n.position=row[1]

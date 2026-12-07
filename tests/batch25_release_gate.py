@@ -128,9 +128,11 @@ def main():
                 "--script", "res://tests/" + words[0] + ".gd"]
             if len(words) > 1:
                 argv.extend(["--", *words[1:]])
+            # This scenario opens 50 real course scenes and menus in succession.
+            timeout = 420 if words[0] == "level_select_progression" else 200
             try:
                 with log.open("w") as dest:
-                    result = subprocess.run(argv, env=env, stdout=dest, stderr=subprocess.STDOUT, timeout=200)
+                    result = subprocess.run(argv, env=env, stdout=dest, stderr=subprocess.STDOUT, timeout=timeout)
                 code = result.returncode
             except subprocess.TimeoutExpired:
                 code = 124
