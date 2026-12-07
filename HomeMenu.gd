@@ -4,6 +4,7 @@ extends RefCounted
 const Kit := preload("res://SwingTheme.gd")
 const Roster := preload("res://CourseProgression.gd")
 const Trail := preload("res://PaperTrailMap.gd")
+const PearlRewards := preload("res://PearlRewards.gd")
 const PAPER := Color("#f1e6d2")
 const CREAM := Color("#fff7e7")
 const EDGE := Color("#b2a486")
@@ -25,6 +26,7 @@ const ICONS := {
 	"info":"M12 3a9 9 0 1 1 0 18 9 9 0 1 1 0-18zm0 7v6m0-9h.01",
 	"play":"m9 5 10 7-10 7Z",
 	"replay":"M5 10a7 7 0 1 1 .8 6M5 5v5h5",
+	"pearl":"M12 3a8 8 0 1 1-8 8 8 8 0 0 1 8-8zm-4 7c0-1 1-2 3-3m4 7h.02",
 	"chevrons":"m6 5 7 7-7 7m6-14 7 7-7 7",
 }
 static var _icons := {}
@@ -152,10 +154,17 @@ static func masthead(menu, layout: Control, skins: bool) -> void:
 	cover_style.shadow_offset = Vector2(0,2)
 	var mast := row(cover,7)
 	mast.name = "CampaignMasthead"
-	var maker := plate(mast,CREAM,Color("#b98659"),12,5)
+	var enamel: bool = menu.page == "Levels" and menu.game.pearl_reward_enabled("enamel_nameplate")
+	var maker := plate(mast,Color("#eefdf6") if enamel else CREAM,Color("#46a9a7") if enamel else Color("#b98659"),12,5,2 if enamel else 1)
+	maker.name = "PearlEnamelNameplate" if enamel else "GameNameplate"
+	if enamel:
+		var glaze := maker.get_theme_stylebox("panel") as StyleBoxFlat
+		glaze.border_width_bottom = 3
+		glaze.shadow_color = Color("#1d5b622e")
+		glaze.shadow_size = 2
 	var imprint := row(maker,5)
 	var logomark := marker(imprint,icon("plunger"),24)
-	logomark.modulate = Color("#b35346")
+	logomark.modulate = Color("#318585") if enamel else Color("#b35346")
 	var logo := text(menu,imprint,"TOILET SWING",24,true)
 	maker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var balance: int = menu.game.chest_earned_balance()
@@ -185,13 +194,18 @@ static func dock(menu, parent: Control, tab: String, skins: bool) -> void:
 	panel_style.shadow_size = 2
 	panel_style.shadow_offset = Vector2(0,2)
 	var nav := row(shell,4)
-	for item in [["Levels","course",tab in ["Levels","About"]],["Skins","shirt",skins]]:
+	for item in [["Levels","course",tab in ["Levels","About"]],["Skins","shirt",skins],["Pearls","pearl",tab=="PearlCabinet"]]:
 		var active: bool = item[2]
-		var b: Button = menu.action(nav,item[0],menu.PINK if active else menu.TEAL,Callable(menu,"show_page").bind(item[0]))
-		b.name = "LevelsNavButton" if item[0]=="Levels" else "SkinsNavButton"
+		var b: Button = menu.action(nav,item[0],menu.PINK if active else menu.TEAL,Callable(menu,"show_page").bind("PearlCabinet" if item[0] == "Pearls" else item[0]))
+		match String(item[0]):
+			"Levels": b.name = "LevelsNavButton"
+			"Skins": b.name = "SkinsNavButton"
+			"Pearls": b.name = "PearlCabinetButton"
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size.y = 57
 		b.accessibility_name = item[0]+(", selected" if active else "")
+		if item[0]=="Pearls":
+			b.accessibility_name = "Pearl Cabinet. %d earned.%s" % [menu.game.pearls, " Selected." if active else ""]
 		var idle := backed(Color("#216b5a") if active else Color("#fff1cc"),
 			Kit.SELECTION_EDGE if active else Color("#b4aa81"),13,6,1)
 		idle.border_width_bottom = 3 if active else 2
@@ -201,7 +215,7 @@ static func dock(menu, parent: Control, tab: String, skins: bool) -> void:
 		b.add_theme_stylebox_override("pressed",backed(Color("#195649") if active else Color("#e7d6b9"),
 			idle.border_color,13,6,idle.border_width_left))
 		b.add_theme_stylebox_override("hover_pressed",b.get_theme_stylebox("pressed"))
-		caption(menu,b,item[0],icon(item[1],active),20,Kit.WHITE if active else Kit.INK)
+		caption(menu,b,item[0],icon(item[1],active),18,Kit.WHITE if active else Kit.INK)
 
 static func caption(menu, b: Button, copy: String, texture: Texture2D, pt: int, tone: Color) -> void:
 	# The concise front label is grouped with its icon. Retain the full
@@ -264,6 +278,21 @@ static func play_ticket(menu, trail: Control, index: int, done: int, stop: Butto
 	stretch_text(menu,info,cue,13,true,MAP_EDGE)
 	var count := text(menu,info,"%d / %d cleared" % [done,Roster.COURSES.size()],13,false,Kit.MUTED)
 	count.name="CampaignProgressCount"
+	if finished and game.pearl_reward_enabled("royal_pearl"):
+		var seal := marker(info,icon("pearl"),19)
+		seal.name = "RoyalPearlStamp"
+		seal.accessibility_name = "Royal Pearl tour-completion mark"
+	else:
+		var pearls: int = game.pearls
+		var p := text(menu, info, "◆ %s" % (str(pearls) if pearls < 1000 else "999+"), 13, true, MAP_EDGE)
+		p.name = "CampaignPearlCount"
+		p.accessibility_name = "%d Pearls earned" % pearls
+		var next := PearlRewards.next_locked(pearls, game.cleared_courses)
+		if not next.is_empty():
+			var prize: Dictionary = PearlRewards.ITEMS[next]
+			var requirement := "%d Pearls" % int(prize.goal) if next != "royal_pearl" else "all original 50 courses"
+			p.accessibility_name += ". Next: %s at %s." % [prize.name,requirement]
+			p.tooltip_text = p.accessibility_name
 	var title := stretch_text(menu,copy,course.title,25,true)
 	title.name="FeaturedCourseTitle"
 	title.add_theme_constant_override("line_spacing",-5)
@@ -335,16 +364,27 @@ static func backdrop(menu) -> void:
 	var album := AlbumLining.new()
 	album.name = "AlbumPaper"
 	album.map_page = menu.page == "Levels"
+	album.pearl_cover = menu.page == "SkinCollection" and menu.game.pearl_reward_enabled("pearl_cover")
 	menu.add_child(album)
 	album.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 class AlbumLining extends Control:
 	var map_page := false
+	var pearl_cover := false
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		resized.connect(queue_redraw)
 	func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO,size),Color("#b8f6f4") if map_page else PAPER)
+		if pearl_cover:
+			for row_id in 48:
+				var t := float(row_id) / 47.0
+				var band := Color("#b6f0e2").lerp(Color("#efd5ec"),smoothstep(0.0,1.0,t))
+				var y0 := size.y * row_id / 48.0
+				draw_rect(Rect2(0,y0,size.x,ceilf(size.y/48.0)+1.0),band)
+			var glint := Color("#fff9e8")
+			draw_line(Vector2(10,0),Vector2(10,size.y),glint,2.0,true)
+			draw_line(Vector2(size.x-10,0),Vector2(size.x-10,size.y),glint,2.0,true)
 		for y in range(17,int(size.y),31):
 			var shift := 7 if (y/31)%2==0 else 0
 			for x in range(9,int(size.x),31):

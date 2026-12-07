@@ -5,6 +5,7 @@ extends Node3D
 const Catalog := preload("res://SkinCatalog.gd")
 const EMBER := "Afterburn"
 const GLITCH := "Glitch"
+const PEARL_BUBBLE := "pearl_bubbles"
 const COUNT := 10
 const LIFE := 0.18
 const SPACING := 0.45
@@ -23,6 +24,8 @@ var _ember_materials: Array[StandardMaterial3D] = []
 var _glitch_materials: Array[StandardMaterial3D] = []
 var _ember_mesh := SphereMesh.new()
 var _glitch_mesh := BoxMesh.new()
+var _bubble_mesh := SphereMesh.new()
+var _bubble_material: ShaderMaterial
 var _last := Vector3.INF
 var _distance := 0.0
 var _next := 0
@@ -36,12 +39,16 @@ var _collector_palette: Array[StandardMaterial3D] = []
 func _selected_trail() -> String:
 	var rider_id := String(_game.get("equipped"))
 	var toilet_id := String(_game.get("toilet_skin"))
-	var key := rider_id + "|" + toilet_id
+	var bubbles: bool = _game.has_method("pearl_reward_enabled") and _game.pearl_reward_enabled(PEARL_BUBBLE)
+	var key := rider_id + "|" + toilet_id + ("|bubbles" if bubbles else "")
 	if key == _look_key: return _resolved_skin
 	_look_key = key
 	_resolved_skin = ""
 	_collector_art = {}
 	_collector_palette.clear()
+	if bubbles:
+		_resolved_skin = PEARL_BUBBLE
+		return _resolved_skin
 	if rider_id in [EMBER, GLITCH]:
 		_resolved_skin = rider_id
 		return _resolved_skin
@@ -72,6 +79,12 @@ func _ready():
 	_ember_mesh.radial_segments = 5
 	_ember_mesh.rings = 2
 	_glitch_mesh.size = Vector3.ONE
+	_bubble_mesh.radius = 0.5
+	_bubble_mesh.height = 1.0
+	_bubble_mesh.radial_segments = 9
+	_bubble_mesh.rings = 5
+	_bubble_material = ShaderMaterial.new()
+	_bubble_material.shader = preload("res://PearlBubble.gdshader")
 	for colour in EMBER_COLORS:
 		_ember_materials.append(_paint(colour))
 	for colour in GLITCH_COLORS:
@@ -145,6 +158,7 @@ func _emit(pos: Vector3, direction: Vector3, skin: String):
 	# Glitch deliberately skips a couple of positions, never flashes.
 	_sequence += 1
 	if skin == GLITCH and _sequence % 4 == 0: return
+	if skin == PEARL_BUBBLE and _sequence % 2 == 0: return
 	var slot := _slots[_next]
 	var side := direction.cross(Vector3.UP).normalized()
 	if side.is_zero_approx(): side = Vector3.RIGHT
@@ -153,7 +167,13 @@ func _emit(pos: Vector3, direction: Vector3, skin: String):
 	var reference := Vector3.UP if absf(direction.dot(Vector3.UP)) < 0.95 else side
 	slot.global_basis = Basis.looking_at(direction, reference)
 	var colour_index := _sequence % 3
-	if skin == EMBER:
+	if skin == PEARL_BUBBLE:
+		slot.mesh = _bubble_mesh
+		slot.material_override = _bubble_material
+		slot.global_position += side * sign_side * 0.10 + Vector3.UP * 0.06
+		var radius: float = [0.17, 0.25, 0.20][colour_index]
+		_sizes[_next] = Vector3.ONE * float(radius)
+	elif skin == EMBER:
 		slot.mesh = _ember_mesh
 		slot.material_override = _ember_materials[colour_index]
 		_sizes[_next] = Vector3(0.14, 0.11, 0.38) if colour_index == 1 else Vector3(0.11, 0.085, 0.25)

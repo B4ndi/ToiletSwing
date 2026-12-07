@@ -29,6 +29,8 @@ const PhoneSafeArea := preload("res://PhoneSafeArea.gd")
 const RiderCosmetics := preload("res://RiderCosmetics.gd")
 const ToiletEdition := preload("res://ToiletEdition.gd")
 const CosmeticTrail := preload("res://CosmeticTrail.gd")
+const PearlRewards := preload("res://PearlRewards.gd")
+const PearlFinish := preload("res://PearlFinish.gd")
 const ChestWallet := preload("res://ChestWallet.gd")
 const SkinCatalog := preload("res://SkinCatalog.gd")
 const RiderEdition := preload("res://RiderEdition.gd")
@@ -80,6 +82,9 @@ var _last_spin_frame := -1
 var skin_notice := ""
 var skin_rng := RandomNumberGenerator.new()
 var skin_save_in_progress := false
+var pearl_equipped: Array[String] = []
+var pearl_notice := ""
+var pearl_finish_effect: Node3D
 var earned_stars := 0
 var reward_saved := false
 var race_bar := PanelContainer.new()
@@ -105,6 +110,7 @@ func _ready():
 		wallet = maxi(0, career.get_value("player", "coins", career.get_value("player", "cash", 0)))
 		read_course_record(career)
 		pearls = CourseProgression.recovered_pearls(career, cleared_courses.size())
+		pearl_equipped = PearlRewards.sanitize_enabled(career.get_value("pearl_cabinet", "enabled", []))
 		var saved_riders: Variant = career.get_value("player", "colours", owned_colours)
 		var saved_toilets: Variant = career.get_value("player", "toilet_skins", owned_toilet_skins)
 		if saved_riders is Array: owned_colours = saved_riders
@@ -169,6 +175,24 @@ func _ready():
 		# Finish outstanding receipts from earlier builds; no new purchases are offered.
 		shop_native.connect("purchase_updated", deliver_purchase)
 		shop_native.call("initConnection")
+
+func pearl_reward_unlocked(id: String) -> bool:
+	return PearlRewards.unlocked(id, pearls, cleared_courses)
+
+func pearl_reward_enabled(id: String) -> bool:
+	return id in pearl_equipped and pearl_reward_unlocked(id)
+
+func toggle_pearl_reward(id: String) -> bool:
+	if mode != "home" or not pearl_reward_unlocked(id): return false
+	var previous := pearl_equipped.duplicate()
+	var equip := not id in pearl_equipped
+	if equip: pearl_equipped.append(id)
+	else: pearl_equipped.erase(id)
+	var saved := save_career()
+	pearl_notice = "" if saved else "Couldn't save. Your cosmetics are unchanged."
+	if not saved: pearl_equipped.assign(previous)
+	menu.show_page("PearlCabinet")
+	return saved
 
 func course_star_count(key: String) -> int:
 	if not cleared_courses.has(key): return 0
@@ -387,6 +411,8 @@ func _commit_locker_and_career(data: ConfigFile) -> bool:
 	data.set_value("player","earned_coins",skin_earned_coins + credit)
 	data.set_value("locker","wheel_version",1)
 	data.set_value("locker","last_skin",skin_last_spin.get("id",""))
+	if not pearl_equipped.is_empty() or data.has_section("pearl_cabinet"):
+		data.set_value("pearl_cabinet", "enabled", pearl_equipped)
 	for obsolete: String in ["state","focus","last_open"]:
 		if data.has_section_key("locker", obsolete):
 			data.erase_section_key("locker", obsolete)
@@ -726,6 +752,8 @@ func prepare_course_velocity(dt: float):
 
 
 func reset():
+	if is_instance_valid(pearl_finish_effect): pearl_finish_effect.queue_free()
+	pearl_finish_effect = null
 	lesson = ""
 	tutorial_grips = 0
 	if is_instance_valid(spectators): spectators.reset_attempt()
@@ -758,6 +786,8 @@ func collect_roll():
 	if reward_saved:
 		cleared_courses[level_key()] = true
 		recorded_course_stars[level_key()] = maxi(earned_stars, int(recorded_course_stars.get(level_key(), 0)))
+		if pearl_reward_enabled("royal_pearl"):
+			pearl_finish_effect = PearlFinish.play(self)
 	else:
 		wallet -= PAYOUT[earned_stars]
 		skin_earned_coins -= PAYOUT[earned_stars]

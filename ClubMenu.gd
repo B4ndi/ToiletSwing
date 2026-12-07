@@ -2,6 +2,7 @@ extends ColorRect
 
 const SwingTheme := preload("res://SwingTheme.gd")
 const SkinLockerMenu := preload("res://SkinLockerMenu.gd")
+const PearlCabinet := preload("res://PearlCabinet.gd")
 const AboutMenu := preload("res://AboutMenu.gd")
 const SkinCatalog := preload("res://SkinCatalog.gd")
 const COIN := preload("res://assets/menu/coin.png")
@@ -29,6 +30,7 @@ const TAP_SLOP := 10.0
 var previous_scroll := 0
 var skin_wheel: Control
 var skin_collection_kind := "rider"
+var pearl_preview_id := ""
 
 # One pointer owns a complete menu gesture. Selecting from release position
 # alone lets a swipe, interrupted gesture, or second finger click a skin.
@@ -238,6 +240,7 @@ func show_page(tab: String, reveal_saved_spin: Dictionary = {}):
 	# Old entry points land on the new wheel. There is no paid-coin sink in
 	# this build; keep saved paid balances, but don't sell unusable packs.
 	if tab in ["Chest", "Shop"]: tab = "Skins"
+	if tab == "PearlCabinet" and page != tab: pearl_preview_id = ""
 	var skins_page := tab in ["Skins", "SkinCollection"]
 	previous_scroll = scroller.scroll_vertical if reveal_saved_spin.is_empty() and tab == page and is_instance_valid(scroller) else 0
 	skin_wheel = null
@@ -273,6 +276,8 @@ func show_page(tab: String, reveal_saved_spin: Dictionary = {}):
 	match tab:
 		"Levels":
 			HomeMenu.build(self)
+		"PearlCabinet":
+			PearlCabinet.build(self)
 		"About":
 			AboutMenu.build(self)
 		"Skins", "SkinCollection":
