@@ -133,7 +133,7 @@ func run() -> void:
 	var total_before: int = g.wallet
 	var owned_before: Array = g.skin_owned_ids().duplicate()
 	var published: Dictionary = g.skin_spin_odds()
-	expect(published.per_item.size() == 32 and not published.per_item.has("Frostbite"), "only the 32 still-locked skins are in odds")
+	expect(published.per_item.size() == 62 and not published.per_item.has("Frostbite"), "only the 62 still-locked skins are in odds")
 	g.skin_rng.seed = 273
 	expect(await tap(button("SpinSkinButton")), "120 coin spin tappable without scrolling")
 	var id: String = g.skin_last_spin.get("id", "")

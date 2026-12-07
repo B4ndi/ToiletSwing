@@ -201,7 +201,7 @@ func cosmetic_preview(parent: Control, key: String, rider_preview := false, seat
 	viewport.size = Vector2i(136, 132)
 	viewport.transparent_bg = true
 	viewport.own_world_3d = true
-	viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE if game.SKIN_EFFECTS.has(key) or SkinCatalog.lookup(key).get("animated",false) or game.SKIN_EFFECTS.has(seat_key) or SkinCatalog.lookup(seat_key).get("animated",false) else SubViewport.UPDATE_ONCE
+	viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE if game.SKIN_EFFECTS.has(key) or game.skin_reward_lookup(key).get("animated",false) or game.SKIN_EFFECTS.has(seat_key) or game.skin_reward_lookup(seat_key).get("animated",false) else SubViewport.UPDATE_ONCE
 	container.add_child(viewport)
 	var root := Node3D.new()
 	viewport.add_child(root)

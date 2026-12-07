@@ -25,11 +25,11 @@ const CourseProgression := preload("res://CourseProgression.gd")
 const SwingTheme := preload("res://SwingTheme.gd")
 const PhoneSafeArea := preload("res://PhoneSafeArea.gd")
 const RiderCosmetics := preload("res://RiderCosmetics.gd")
-const ToiletCosmetics := preload("res://ToiletCosmetics.gd")
+const ToiletEdition := preload("res://ToiletEdition.gd")
 const CosmeticTrail := preload("res://CosmeticTrail.gd")
 const ChestWallet := preload("res://ChestWallet.gd")
 const SkinCatalog := preload("res://SkinCatalog.gd")
-const SkinFinishes := preload("res://SkinFinishes.gd")
+const RiderEdition := preload("res://RiderEdition.gd")
 const SkinReward := preload("res://SkinReward.gd")
 const GOLD_MS := 25000
 const SILVER_MS := 35000
@@ -235,8 +235,8 @@ func skin_rider_base(key: String) -> Color:
 	return COLOURS.get(key, SkinCatalog.lookup(key).get("base", COLOURS.Original))
 
 func apply_rider_skin(seat: Node3D, key: String, effects_enabled: bool = true) -> void:
-	RiderCosmetics.apply(seat, key, skin_rider_base(key))
-	SkinFinishes.apply_rider(seat, key, effects_enabled)
+	RiderCosmetics.apply(seat, "", skin_rider_base(key)) # clear old decorations, restore base mesh materials
+	RiderEdition.apply(seat, key, effects_enabled)
 
 func build_rider_skin_preview(parent: Node3D, key: String) -> Node3D:
 	# make_passenger ordinarily registers the live ragdoll bones. Use a separate
@@ -265,38 +265,8 @@ func toggle_cosmetic_trails():
 	apply_toilet_skin(rider, toilet_skin, trails_enabled)
 	menu.show_page("SkinCollection")
 
-func apply_toilet_skin(seat: Node3D, key: String, effects_enabled: bool = true):
-	var old := seat.get_node_or_null("ToiletSkinDetails")
-	if old:
-		seat.remove_child(old)
-		old.queue_free()
-	var shade := IVORY
-	match key:
-		"Golden Throne": shade = Color("#e8b63e")
-		"Duck Pond": shade = Color("#8adbe5")
-		"Portable Loo": shade = Color("#2873b6")
-	for i in 2:
-		var surface := seat.get_child(i) as MeshInstance3D
-		surface.material_override = material(shade)
-	var details := Node3D.new()
-	details.name = "ToiletSkinDetails"
-	seat.add_child(details)
-	match key:
-		"Golden Throne":
-			box(Vector3(0, 0.59, 0.31), Vector3(0.30, 0.07, 0.18), Color("#edc64d"), "", details)
-			for x in [-0.12, 0.0, 0.12]:
-				box(Vector3(x, 0.67, 0.31), Vector3(0.065, 0.12, 0.14), Color("#edc64d"), "", details)
-		"Duck Pond":
-			oval(details, Vector3(-0.15, 0.60, 0.31), Vector3(0.12, 0.09, 0.08), Color("#ffdd4e"))
-			oval(details, Vector3(-0.20, 0.68, 0.29), Vector3(0.07, 0.07, 0.07), Color("#ffdd4e"))
-			box(Vector3(-0.20, 0.67, 0.22), Vector3(0.06, 0.025, 0.05), Color("#ee8f3e"), "", details)
-		"Portable Loo":
-			box(Vector3(0, 0.28, 0.49), Vector3(0.51, 0.47, 0.08), Color("#1e5793"), "", details)
-			box(Vector3(0, 0.30, 0.54), Vector3(0.31, 0.33, 0.025), Color("#4198cd"), "", details)
-			box(Vector3(0.10, 0.30, 0.56), Vector3(0.03, 0.035, 0.02), Color("#eadc9b"), "", details)
-
-	ToiletCosmetics.apply(seat, key)
-	SkinFinishes.apply_toilet(seat, key, effects_enabled)
+func apply_toilet_skin(seat: Node3D, key: String, effects_enabled: bool = true) -> void:
+	ToiletEdition.apply(seat, key, effects_enabled)
 
 func choose_toilet_skin(key: String):
 	if mode != "home" or not key in owned_toilet_skins or SkinReward.lookup(key).get("kind") != "toilet":

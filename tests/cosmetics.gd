@@ -29,12 +29,16 @@ func material_color(mesh: MeshInstance3D, expected: Color) -> bool:
 func shader_signature(rider_root: Node) -> Array:
 	var records: Array = []
 	for candidate in rider_root.find_children("*", "MeshInstance3D", true, false):
-		var paint := candidate.material_override as ShaderMaterial
-		if paint == null or paint.shader == null: continue
-		var values := {}
-		for uniform in paint.shader.get_shader_uniform_list():
-			values[uniform.name] = paint.get_shader_parameter(uniform.name)
-		records.append([candidate.get_instance_id(), paint.get_instance_id(), paint.shader.code, values])
+		var paints: Array[Material] = [candidate.material_override]
+		for i in candidate.get_surface_override_material_count():
+			paints.append(candidate.get_surface_override_material(i))
+		for raw in paints:
+			var paint := raw as ShaderMaterial
+			if paint == null or paint.shader == null: continue
+			var values := {}
+			for uniform in paint.shader.get_shader_uniform_list():
+				values[uniform.name] = paint.get_shader_parameter(uniform.name)
+			records.append([candidate.get_instance_id(), paint.get_instance_id(), paint.shader.code, values])
 	return records
 
 func shape_signature(game: Node) -> Array:
@@ -134,10 +138,13 @@ func run():
 		var legacy := current_scene
 		check(legacy.equipped == key and legacy.wallet == 124 and legacy.pearls == 2,
 			key + " loads unchanged with the legacy wallet and pearl balance")
-		check(material_color(skin_mesh(legacy), LEGACY[key]), key + " keeps its exact body tint")
+		if key == "Pearl":
+			check(not shader_signature(legacy.silhouette.body).is_empty(), "legacy Pearl now loads its pearlescent finish")
+		else:
+			check(material_color(skin_mesh(legacy), LEGACY[key]), key + " keeps its exact starter tint")
 		check(legacy.toilet_skin == "Classic" and material_color(seat_mesh(legacy, 0), IVORY)
 			and material_color(seat_mesh(legacy, 1), IVORY), "Classic keeps both original porcelain surfaces")
-		check(not is_instance_valid(legacy.rider.get_node_or_null("PremiumToiletCosmetics")), "Classic has no premium ornaments")
+		check(not is_instance_valid(legacy.rider.get_node_or_null("ToiletEdition")), "Classic has no premium ornaments")
 
 	var game := current_scene
 	game.learned = 2
@@ -183,7 +190,7 @@ func run():
 		game.owned_toilet_skins.append(key) # fixture for model checks
 		game.choose_toilet_skin(key)
 		check(game.wallet == before and game.toilet_skin == key, key + " equips without spending")
-		var details: Node = game.rider.get_node_or_null("PremiumToiletCosmetics")
+		var details: Node = game.rider.get_node_or_null("ToiletEdition")
 		check(is_instance_valid(details) and details.get_child_count() > 0, key + " equipped render-only ornaments")
 		if is_instance_valid(details):
 			check(details.find_children("*", "CollisionObject3D", true, false).is_empty(), key + " ornaments add no colliders")
@@ -215,6 +222,8 @@ func run():
 			check(tail > 0 and tail <= 10, key + " emits a bounded visible trail while swinging")
 			game.crash(Vector3.UP)
 			for i in 3: await physics_frame
+			check(game.rag_head.find_child("RiderEditionHat", true, false) != null,
+				key + " single hat follows the original head in ragdoll")
 			check(trail_count(game) == 0, key + " trail clears on crash")
 			game.restart()
 			for i in 3: await physics_frame

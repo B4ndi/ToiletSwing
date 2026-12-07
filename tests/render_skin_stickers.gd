@@ -1,0 +1,216 @@
+extends SceneTree
+## Native, offline exporter for the static Stickers album atlas. The source
+## of every sprite is the same preview and materials that the player inspects.
+## Requires a graphics display and a scratch --out=/absolute/path directory.
+const REWARD := preload("res://SkinReward.gd")
+const CELL := 112
+const COLUMNS := 8
+const INSCRIBED := 96
+const VIEW_SIZE := 208
+const ART_SOURCES := [
+	"res://RiderEdition.gd", "res://RiderEdition.gdshader",
+	"res://ToiletEdition.gd", "res://ToiletEdition.gdshader",
+]
+var target := ""
+var seen_images := {}
+var shader_frames := {}
+var shader_time := RegEx.new()
+
+func _initialize() -> void:
+	call_deferred("run")
+
+func fail(why: String) -> void:
+	push_error(why)
+	quit(1)
+
+func run() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--out="): target = arg.trim_prefix("--out=")
+	if target.is_empty() or not target.is_absolute_path():
+		fail("Give --out=/absolute/path/to/a/scratch/directory.")
+		return
+	if DisplayServer.get_name()=="headless":
+		fail("Sticker atlas needs Godot's native desktop renderer, not --headless.")
+		return
+	if FileAccess.file_exists("user://career.cfg"):
+		fail("Use a separate empty XDG_DATA_HOME so your real career is not loaded.")
+		return
+	if FileAccess.file_exists(target.path_join("skin-stickers.png")) or FileAccess.file_exists(target.path_join("SkinStickerIndex.gd")):
+		fail("The output already exists. Use a new directory for a repeatable comparison.")
+		return
+	if DirAccess.make_dir_recursive_absolute(target) != OK:
+		fail("Cannot create the scratch output directory.")
+		return
+	shader_time.compile("\\bTIME\\b")
+	var art_seal := _art_source_hashes()
+	root.size = Vector2i(360,600)
+	if change_scene_to_file("res://GiantBathroom.tscn")!=OK:
+		fail("Couldn't open the shipped scene; import its assets and fix any script errors first.")
+		return
+	await scene_changed
+	for n in 4: await process_frame
+	var game = current_scene
+	if not is_instance_valid(game) or not game.has_method("build_rider_skin_preview") or not is_instance_valid(game.menu):
+		fail("The shipped menu couldn't initialize.")
+		return
+	game.menu.hide()
+	game.set_physics_process(false)
+	root.disable_3d = true # Only the little preview world needs 3D rendering.
+	var mount := Control.new()
+	root.add_child(mount)
+	mount.position = Vector2(12,88)
+	var entries: Array[Dictionary] = REWARD.entries()
+	entries.sort_custom(func(a: Dictionary, b: Dictionary): return String(a.id)<String(b.id))
+	var atlas := Image.create_empty(CELL*COLUMNS,CELL*ceili(float(entries.size())/COLUMNS),false,Image.FORMAT_RGBA8)
+	atlas.fill(Color(0,0,0,0))
+	var ids: Array[String] = []
+	for index in entries.size():
+		var entry: Dictionary = entries[index]
+		var id := String(entry.id)
+		if id.is_empty() or id in ids:
+			fail("Unexpected duplicate or empty wardrobe ID: "+id)
+			return
+		ids.append(id)
+		var model_is_rider: bool = entry.kind=="rider"
+		game.menu.cosmetic_preview(mount,id,model_is_rider)
+		var frame: SubViewportContainer = mount.get_child(0)
+		frame.size = Vector2(VIEW_SIZE,VIEW_SIZE)
+		var view: SubViewport = frame.get_child(0)
+		var camera := view.get_camera_3d()
+		if model_is_rider:
+			# Albums use a close portrait of the original in-game Shitter;
+			# the inspection panel still shows the full riding pose.
+			camera.position = Vector3(.93,1.57,-2.72)
+			camera.look_at(Vector3(0,1.04,-.03),Vector3.UP)
+			camera.size = 2.56
+		else:
+			# More headroom for novelty cistern attachments than the small
+			# UI sell sheet; after trimming, the complete bowl remains legible.
+			camera.size = 2.0
+		view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		frame.process_mode = Node.PROCESS_MODE_DISABLED
+		_freeze_mesh_shaders(view)
+		var sticker := await _capture_sprite(view,camera,model_is_rider)
+		if sticker == null:
+			fail("Empty or clipped sprite for %s. Check the actual preview mesh." % id)
+			return
+		var check := HashingContext.new()
+		check.start(HashingContext.HASH_SHA256)
+		check.update(sticker.get_data())
+		var fingerprint := check.finish().hex_encode()
+		if seen_images.has(fingerprint):
+			fail("Identical rendered skins (missing the art hook?): %s / %s" % [seen_images[fingerprint],id])
+			return
+		seen_images[fingerprint] = id
+		var origin := Vector2i(index%COLUMNS,floori(float(index)/COLUMNS))*CELL
+		var offset := (Vector2i.ONE*CELL-sticker.get_size())/2
+		atlas.blit_rect(sticker,Rect2i(Vector2i.ZERO,sticker.get_size()),origin+offset)
+		mount.remove_child(frame)
+		frame.queue_free()
+	if art_seal != _art_source_hashes():
+		fail("Skin source changed while rendering. Rerun with the final art files.")
+		return
+	if atlas.save_png(target.path_join("skin-stickers.png"))!=OK:
+		fail("Could not save the atlas PNG.")
+		return
+	var map := FileAccess.open(target.path_join("SkinStickerIndex.gd"),FileAccess.WRITE)
+	if map == null:
+		fail("Could not save the atlas index.")
+		return
+	map.store_string("extends RefCounted\n## Generated by tests/render_skin_stickers.gd. Do not hand-edit slots.\n")
+	map.store_string("const ART_SOURCE_HASHES := %s\n" % JSON.stringify(art_seal))
+	map.store_string("const CELL := %d\nconst COLUMNS := %d\nconst CELLS := {\n" % [CELL,COLUMNS])
+	for index in ids.size(): map.store_string("\t%s: %d,\n" % [JSON.stringify(ids[index]),index])
+	map.store_string("}\n")
+	map.close()
+	# Scratch-only metadata for visual review/contact sheets, never read by the
+	# game. Exact titles rather than guessing from stable, internal IDs.
+	var labels: Array[Dictionary] = []
+	for entry: Dictionary in entries:
+		labels.append({"id":entry.id,"name":entry.name,"kind":entry.kind,"tier":entry.tier})
+	var manifest := FileAccess.open(target.path_join("skin-stickers-manifest.json"),FileAccess.WRITE)
+	if manifest == null:
+		fail("Could not save the atlas review manifest.")
+		return
+	manifest.store_string(JSON.stringify(labels,"	")+"
+")
+	manifest.close()
+	print("Saved %d distinct skin sprites in a %dx%d atlas." % [ids.size(),atlas.get_width(),atlas.get_height()])
+	quit(0)
+
+func _art_source_hashes() -> Dictionary:
+	var result := {}
+	for path: String in ART_SOURCES:
+		if FileAccess.file_exists(path): result[path] = FileAccess.get_sha256(path)
+	return result
+
+func _capture_sprite(view: SubViewport, camera: Camera3D, model_is_rider: bool) -> Image:
+	for attempt in 3:
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		var source := view.get_texture().get_image()
+		source.convert(Image.FORMAT_RGBA8)
+		if model_is_rider:
+			var portrait_end := roundi(camera.unproject_position(Vector3(0,.60,0)).y)
+			source = _portrait(source,portrait_end)
+		var bounds := source.get_used_rect()
+		if bounds.size.x<10 or bounds.size.y<10: return null
+		var sides_clipped := bounds.position.x<=2 or bounds.position.y<=2 or bounds.end.x>=source.get_width()-2
+		var pedestal_clipped := not model_is_rider and bounds.end.y>=source.get_height()-2
+		if not sides_clipped and not pedestal_clipped:
+			return _fit_sprite(source,bounds)
+		# Rare hats and cisterns can be taller, never crop them to the shelf.
+		camera.size *= 1.24
+	return null
+
+func _portrait(source: Image, cutoff: int) -> Image:
+	var stop := clampi(cutoff,25,source.get_height())
+	var result := source.get_region(Rect2i(0,0,source.get_width(),stop))
+	# Fade the torso at its lower third instead of giving the avatar a sharp,
+	# rectangular cutoff. The head and mouth/eyes retain full opacity.
+	var falloff := 15
+	for y in range(stop-falloff,stop):
+		var ratio := 1.0-smoothstep(0.0,1.0,float(y-(stop-falloff))/float(falloff-1))
+		for x in result.get_width():
+			var pixel := result.get_pixel(x,y)
+			if pixel.a > 0.0:
+				pixel.a *= ratio
+				result.set_pixel(x,y,pixel)
+	return result
+
+func _fit_sprite(source: Image, bounds: Rect2i) -> Image:
+	var sticker := source.get_region(bounds)
+	var fit := minf(float(INSCRIBED)/bounds.size.x,float(INSCRIBED)/bounds.size.y)
+	sticker.resize(maxi(1,roundi(bounds.size.x*fit)),maxi(1,roundi(bounds.size.y*fit)),Image.INTERPOLATE_LANCZOS)
+	return sticker
+
+## Process disabling freezes nodes, not the GPU's wall-clock shader TIME.
+## Only in this tool, snapshot TIME-driven prints at a fixed phase so a new
+## album export is reproducible. The game and its live preview shader stay live.
+func _freeze_mesh_shaders(branch: Node) -> void:
+	if branch is MeshInstance3D:
+		var mesh_node := branch as MeshInstance3D
+		if mesh_node.material_override is ShaderMaterial:
+			mesh_node.material_override = _fixed_print(mesh_node.material_override)
+		if mesh_node.mesh != null and mesh_node.material_override == null:
+			for index in mesh_node.mesh.get_surface_count():
+				var active := mesh_node.get_active_material(index)
+				if active is ShaderMaterial:
+					mesh_node.set_surface_override_material(index,_fixed_print(active))
+	for child: Node in branch.get_children(): _freeze_mesh_shaders(child)
+
+func _fixed_print(material: ShaderMaterial) -> ShaderMaterial:
+	var shader := material.shader
+	if shader == null or not shader.code.contains("TIME"): return material
+	var key := shader.get_instance_id()
+	if not shader_frames.has(key):
+		var fixed := Shader.new()
+		fixed.code = shader_time.sub(shader.code,"(0.73)",true)
+		shader_frames[key] = fixed
+	var snapshot := ShaderMaterial.new()
+	snapshot.shader = shader_frames[key]
+	for param: Dictionary in shader.get_shader_uniform_list():
+		var name := StringName(param.name)
+		var value: Variant = material.get_shader_parameter(name)
+		if value != null: snapshot.set_shader_parameter(name,value)
+	return snapshot
