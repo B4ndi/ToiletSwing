@@ -39,9 +39,10 @@ require(orientations == ["UIInterfaceOrientationPortrait"], f"Unexpected iPhone 
 manifest = read_plist(app / "PrivacyInfo.xcprivacy")
 require(manifest.get("NSPrivacyTracking") is False, "Expected no app tracking")
 require(isinstance(manifest.get("NSPrivacyAccessedAPITypes"), list), "Required-reason declarations missing")
-result = subprocess.run(["codesign", "-d", "--entitlements", "-", str(app)],
+result = subprocess.run(["codesign", "--display", "--entitlements", "-", "--xml", str(app)],
                         check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-if result.stdout.strip():
-    entitlements = plistlib.loads(result.stdout)
-    require(not entitlements.get("get-task-allow", False), "Archive includes debugger entitlement")
+require(bool(result.stdout.strip()), "Archive did not expose signed entitlements")
+entitlements = plistlib.loads(result.stdout)
+require(isinstance(entitlements, dict), "Signed entitlements are not a dictionary")
+require(not entitlements.get("get-task-allow", False), "Archive includes debugger entitlement")
 print(f"Checked {args.bundle_id} build {args.build}: portrait, launch screen, release entitlement, and privacy manifest.")
