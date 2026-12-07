@@ -407,6 +407,18 @@ static func _preview(menu, item: Dictionary, worn: String) -> void:
 		var hint := words(menu,copy,"Unlock on the wheel",15,true,JADE)
 		hint.name = "SkinLockedHint"
 
+# Order album stickers only; the wheel must keep its existing draw pool.
+static func _rarity_order(items: Array[Dictionary]) -> Array[Dictionary]:
+	var ordered: Array[Dictionary] = []
+	for tier: String in TIERS:
+		for item: Dictionary in items:
+			if item.get("tier", "") == tier:
+				ordered.append(item)
+	for item: Dictionary in items:
+		if item.get("tier", "") not in TIERS:
+			ordered.append(item)
+	return ordered
+
 static func _shelf(menu, title: String, items: Array[Dictionary], selected: Dictionary, worn: String) -> void:
 	if items.is_empty(): return
 	var shelf := stack(menu.column,6)
@@ -426,7 +438,7 @@ static func _shelf(menu, title: String, items: Array[Dictionary], selected: Dict
 	grid.add_theme_constant_override("v_separation",12)
 	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	shelf.add_child(grid)
-	for item in items:
+	for item in _rarity_order(items):
 		var b := act(menu,grid,item.name,"SkinChoice_"+String(item.id),_inspect.bind(menu,item))
 		var active: bool = selected.get("id","")==item.id
 		var equipped := worn==String(item.id)

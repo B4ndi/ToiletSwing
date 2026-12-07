@@ -2,6 +2,7 @@ extends SceneTree
 ## Run with a new XDG_DATA_HOME. Optional --small and --pictures=DIR.
 const CAREER := "user://career.cfg"
 const PRICE := 120
+const Catalog := preload("res://SkinCatalog.gd")
 const LEGACY_CARDS := {"locker_r_pool_shift": 2, "locker_t_last_roll": 4, "garbage": 100}
 var failures := 0
 var checks := 0
@@ -65,6 +66,24 @@ func read_save() -> ConfigFile:
 	expect(c.load(CAREER) == OK, "career is readable")
 	return c
 
+func check_rarity_order(kind: String) -> void:
+	var game = current_scene
+	var pool: Array = game.skin_reward_entries(kind)
+	for owned: bool in [true, false]:
+		var shelf := "OwnedSkinGrid" if owned else "LockedSkinGrid"
+		var grid := game.menu.find_child(shelf, true, false) as GridContainer
+		var expected: Array[String] = []
+		for tier: String in Catalog.TIERS:
+			for item: Dictionary in pool:
+				if item.tier == tier and game.skin_owns(item.id) == owned:
+					expected.append("SkinChoice_" + String(item.id))
+		var actual: Array[String] = []
+		if grid != null:
+			for child: Node in grid.get_children():
+				actual.append(String(child.name))
+		expect(not expected.is_empty() and actual == expected,
+			"%s %s shows every sticker in rarity order, with stable ties" % [kind, shelf])
+
 func run() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--small": dims = Vector2i(375, 667)
@@ -114,11 +133,13 @@ func run() -> void:
 	expect(await tap(button("CloseSkinOddsButton")), "odds close")
 	expect(await tap(button("CollectionTabButton")), "collection opens")
 	expect(g.menu.page == "SkinCollection", "collection is a separate view")
+	check_rarity_order("rider")
 	expect(await tap(button("SkinChoice_Mint"), true), "can inspect a locked legacy skin")
 	var locked_equip := button("EquipSelectedSkinButton")
 	expect(locked_equip == null or locked_equip.disabled, "locked legacy skin cannot be bought/equipped from collection")
 	capture("03-rider")
 	expect(await tap(button("ToiletCategoryButton")), "toilet category reachable from rider preview")
+	check_rarity_order("toilet")
 	expect(g.menu.skin_collection_kind == "toilet", "category state uses toilet")
 	expect(await tap(button("SkinChoice_Duck Pond"), true), "owned toilet present")
 	capture("04-toilet")
