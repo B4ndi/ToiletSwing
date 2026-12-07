@@ -253,7 +253,7 @@ func run():
 				await physics_frame
 				if g.mode=="end":break
 			expect(not miss and g.mode=="end" and g.menu.page=="Victory" and catches==list.size(),"Finish/real catches")
-			expect(g.course_is_unlocked("wind_up_toy_workshop"),"Victory didn't unlock the following course")
+			expect(g.course_is_unlocked("phone_repair"),"Victory didn't unlock the following course")
 			expect(max_reach<=39.31 and x_out>16 and x_back< -12. and z_back>14. and dist>260.,"Missing three-beat route / varied pace")
 			expect(show_fork>=5,"Both paths not simultaneously visible and in range")
 			expect(arm>=2.4 and eye_blocks==0 and joint_off==0 and joint_crossings==0 and body_crossings==0,"View/Head+Torso/Body reports: %d/%d/%d/%d; shortest camera arm %.2fm"%[eye_blocks,joint_off,joint_crossings,body_crossings,arm])

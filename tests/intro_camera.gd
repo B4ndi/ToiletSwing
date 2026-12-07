@@ -39,6 +39,7 @@ func run():
 	var save := ConfigFile.new()
 	if not expect(not FileAccess.file_exists("user://career.cfg"), "Use an empty Godot user-data directory"): return
 	save.set_value("level1", "best_ms", 24000)
+	save.set_value(preload("res://CourseProgression.gd").previous_on_path("level2"), "best_ms", 24000)
 	if not expect(save.save("user://career.cfg") == OK, "Could not seed cleared Bathroom"): return
 	for index in range(2):
 		change_scene_to_file(HOME)

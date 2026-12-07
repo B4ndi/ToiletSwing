@@ -25,6 +25,7 @@ func run():
 		return
 	var data := ConfigFile.new()
 	data.set_value("level1", "best_ms", 24000)
+	data.set_value(preload("res://CourseProgression.gd").previous_on_path("level2"), "best_ms", 24000)
 	data.save("user://career.cfg")
 	change_scene_to_file("res://GiantBathroom.tscn")
 	await scene_changed

@@ -61,11 +61,16 @@ func run() -> void:
 			build+" clears or currencies did not survive")
 		require(game.equipped==RIDER and game.toilet_skin==TOILET and game.skin_owns(RIDER) and game.skin_owns(TOILET)
 			and game.skin_last_spin.get("id","")==TOILET, build+" outfit/toilet ownership, equip or last spin changed")
-		require(continue_button!=null and continue_button.get_meta("course_key","")==ROSTER.COURSES[count].key, "Continue must point to the first uncleared course in order")
+		var expected_next: Dictionary = {}
+		for candidate: Dictionary in ROSTER.campaign():
+			if not old.has_section_key(candidate.key,"best_ms") and old.has_section_key(ROSTER.previous_on_path(candidate.key),"best_ms"):
+				expected_next = candidate
+				break
+		require(continue_button!=null and not expected_next.is_empty() and continue_button.get_meta("course_key","")==expected_next.get("key",""), "Continue points to the first uncleared and available course in the new order")
 		for slot in range(split, ROSTER.COURSES.size()):
 			var entry: Dictionary = ROSTER.COURSES[slot]
 			var row := game.menu.find_child(entry.key+"CourseButton",true,false) as Button
-			var locked: bool = slot > count
+			var locked: bool = not old.has_section_key(entry.key,"best_ms") and not old.has_section_key(ROSTER.previous_on_path(entry.key),"best_ms")
 			require(row!=null and row.disabled==locked and game.course_is_unlocked(entry.key)==(not locked),"Wrong launch state: "+entry.key)
 			if locked: require(not game.launch_course(entry.key), "Locked course bypass: "+entry.key)
 		require(FileAccess.get_file_as_bytes(SAVE)==bytes, "Browsing changed the upgrade save")
@@ -80,9 +85,9 @@ func run() -> void:
 				root.push_input(input,true)
 			for f in 25:
 				await process_frame
-				if current_scene!=null and current_scene.scene_file_path==ROSTER.COURSES[count].scene: break
-			require(current_scene!=null and current_scene.scene_file_path==ROSTER.COURSES[count].scene and current_scene.get("mode")=="pullback",
-				"Touch Continue did not enter "+ROSTER.COURSES[count].title)
+				if current_scene!=null and current_scene.scene_file_path==expected_next.scene: break
+			require(current_scene!=null and current_scene.scene_file_path==expected_next.scene and current_scene.get("mode")=="pullback",
+				"Touch Continue did not enter "+expected_next.title)
 			require(FileAccess.get_file_as_bytes(SAVE)==bytes, "Entering new course changed the upgrade save")
 	print(build," upgrade / ",root.size,": ",failures," failures")
 	quit(0 if failures==0 else 1)

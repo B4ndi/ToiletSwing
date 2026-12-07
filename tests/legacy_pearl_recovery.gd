@@ -48,7 +48,7 @@ func run() -> void:
 	finish_scene(game)
 	require(game.reward_saved and not game.first_bonus and game.pearls==5,
 		"Replay must not grant a second Pearl")
-	change_scene_to_file(ROSTER.COURSES[5].scene)
+	change_scene_to_file(ROSTER.campaign()[1].scene)
 	await scene_changed
 	game = current_scene
 	require(game.pearls==5 and game.launch_level(),"Recovered career did not unlock the first unplayed course")
@@ -57,7 +57,7 @@ func run() -> void:
 	change_scene_to_file(ROSTER.COURSES[0].scene)
 	await scene_changed
 	game = current_scene
-	require(game.pearls==6 and game.cleared_courses.size()==6 and game.course_is_unlocked("laundry"),
+	require(game.pearls==6 and game.cleared_courses.size()==6 and game.course_is_unlocked("rainy_rooftops"),
 		"Reopening must preserve the recovered and newly earned Pearl")
 	var persisted := ConfigFile.new()
 	require(persisted.load(SAVE)==OK and persisted.get_value("player","pearls",0)==6 and persisted.get_value("unknown_old_stage","best_ms",0)==16000,

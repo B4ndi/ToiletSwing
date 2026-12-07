@@ -62,15 +62,31 @@ func run() -> void:
 	verify(game.menu.page=="Levels" and find("FeaturedCourse").get_meta("course_key","")=="level1",
 		"Fresh album features the Giant Public Bathroom")
 	verify((find("CampaignProgressCount") as Label).text==("0 / %d cleared" % ROSTER.COURSES.size()),"Fresh clear count")
-	var gallery := find("CourseStickerGallery") as GridContainer
-	verify(is_instance_valid(gallery) and gallery.columns==2 and gallery.get_child_count()==ROSTER.COURSES.size(),"Two-column sticker album includes every course")
+	var gallery := find("CoursePaperTrail") as VBoxContainer
+	verify(is_instance_valid(gallery) and gallery.get_child_count()==5,"Five themed chapters contain the paper trail")
+	var ordered: Array[String] = []
+	var layout_ok := true
+	var label_ok := true
+	var last_by_chapter := {}
+	for b: Button in gallery.find_children("*", "Button", true, false):
+		ordered.append(String(b.get_meta("course_key","")))
+		var canvas: Control = b.get_parent()
+		var space := canvas.get_global_rect().grow(1.0)
+		var bounds := b.get_global_rect()
+		var previous: Rect2 = last_by_chapter.get(canvas,Rect2())
+		layout_ok = layout_ok and space.encloses(bounds) and not previous.intersects(bounds) and bounds.size.y >= 64.0
+		last_by_chapter[canvas] = bounds
+		for l: Label in b.find_children("*","Label",true,false):
+			label_ok = label_ok and l.get_line_count()==l.get_visible_line_count()
+	verify(ordered==Array(ROSTER.PATH), "Every course appears exactly once in campaign order")
+	verify(layout_ok and label_ok,"All 50 stops have non-overlapping touch areas and fully visible text")
 	verify(find("ContinueCourseButton")==null,"Fresh album does not show another primary Play")
 	await capture("01-fresh")
 	await tap("BrowseCoursesButton")
-	verify(game.menu.scroller.scroll_vertical > 50,"Browse jumps to the course stickers")
+	verify(game.menu.scroller.scroll_vertical > 50,"Browse jumps to the paper path")
 	await capture("02-browse")
-	await tap("level2CourseButton")
-	verify(current_scene==game and game.mode=="home","Disabled Water Park sticker doesn't start a level")
+	await tap("giant_dog_groomerCourseButton")
+	verify(current_scene==game and game.mode=="home","Disabled Groomer stop doesn't start a level")
 	await tap("SkinsNavButton")
 	verify(game.menu.page=="Skins","Skins opens from the main dock")
 	await capture("03-wheel")
@@ -95,7 +111,7 @@ func run() -> void:
 	await open_home()
 	game = current_scene
 	var launch := find("ContinueCourseButton") as Button
-	verify(is_instance_valid(launch) and launch.get_meta("course_key","")=="level2" and launch.text=="Continue: Water Park","One clear spotlights Water Park and names it in the Continue button")
+	verify(is_instance_valid(launch) and launch.get_meta("course_key","")=="giant_dog_groomer" and launch.text=="Continue: Giant Dog Groomer","One clear spotlights Groomer and names it in the Continue button")
 	verify((find("CampaignProgressCount") as Label).text==("1 / %d cleared" % ROSTER.COURSES.size()),"One actual clear on progress")
 	verify(FileAccess.get_file_as_bytes(SAVE)==bytes,"Drawing the album did not rewrite career")
 	await capture("05-continue")
@@ -108,9 +124,37 @@ func run() -> void:
 	await open_home()
 	await tap("ContinueCourseButton")
 	for frame in 15:
-		if current_scene != null and current_scene.scene_file_path==ROSTER.COURSES[1].scene: break
+		if current_scene != null and current_scene.scene_file_path==ROSTER.campaign()[1].scene: break
 		await process_frame
-	verify(current_scene!=null and current_scene.scene_file_path==ROSTER.COURSES[1].scene and current_scene.mode=="pullback",
+	verify(current_scene!=null and current_scene.scene_file_path==ROSTER.campaign()[1].scene and current_scene.mode=="pullback",
 		"Prominent Continue opens the unlocked course by touch")
-	print("Home album / portrait ",dims,": ",assertions," checks / ",failures," failures")
+	for i in 43:
+		career.set_value(ROSTER.PATH[i],"best_ms",23000)
+	verify(career.save(SAVE)==OK,"Late campaign fixture")
+	await open_home()
+	var late := find("ContinueCourseButton") as Button
+	verify(is_instance_valid(late) and late.get_meta("course_key","")=="level2","Late campaign opens to the actual next stop")
+	await tap("BrowseCoursesButton")
+	var stop := find("level2CourseButton") as Button
+	verify(is_instance_valid(stop) and current_scene.menu.scroller.get_global_rect().has_point(stop.get_global_rect().get_center()),
+		"See map jumps straight to the late-course stop")
+	await capture("07-late-chapter")
+	var before_drag: int = current_scene.menu.scroller.scroll_vertical
+	var finger := InputEventScreenTouch.new()
+	finger.pressed=true
+	finger.position=stop.get_global_rect().get_center()
+	root.push_input(finger,true)
+	var swipe := InputEventScreenDrag.new()
+	swipe.index=0
+	swipe.relative=Vector2(0,66)
+	swipe.position=finger.position+swipe.relative
+	root.push_input(swipe,true)
+	var lift := InputEventScreenTouch.new()
+	lift.pressed=false
+	lift.position=swipe.position
+	root.push_input(lift,true)
+	await frames()
+	verify(current_scene.mode=="home" and current_scene.menu.scroller.scroll_vertical<before_drag,
+		"Dragging from a live stop scrolls, without launching it")
+	print("Paper trail / portrait ",dims,": ",assertions," checks / ",failures," failures")
 	quit(0 if failures==0 else 1)

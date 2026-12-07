@@ -40,17 +40,19 @@ func run() -> void:
 	for i in range(entries.size()):
 		var entry: Dictionary = entries[i]
 		var actual := game.menu.find_child(entry.key + "CourseButton", true, false) as Button
-		require(actual != null and actual.disabled == (i > 0), "Incorrect 65.1 upgrade state for " + entry.key)
-		if i > 0: require(not game.launch_course(entry.key), "Advanced course bypass: " + entry.key)
+		var locked := not old_save.has_section_key(ROSTER.previous_on_path(entry.key),"best_ms")
+		require(actual != null and actual.disabled == locked, "Incorrect 65.1 upgrade state for " + entry.key)
+		if locked: require(not game.launch_course(entry.key), "Advanced course bypass: " + entry.key)
 	require(FileAccess.get_file_as_bytes(SAVE) == bytes, "Inspecting the new roster mutated the existing save")
 	var go := game.menu.find_child("ContinueCourseButton", true, false) as Button
-	require(go != null and go.text == "Continue: Mountain Mail Train", "Continue did not offer course 26")
+	var next: Dictionary = ROSTER.campaign()[1]
+	require(go != null and go.text == "Continue: Giant Dog Groomer", "Continue did not offer the first new-order stop")
 	if go != null:
 		require(game.menu.scroller.get_global_rect().has_point(go.get_global_rect().get_center()), "Continue button was offscreen on small portrait device")
 		tap(go)
 		for frame in range(20):
 			await process_frame
-			if current_scene != null and current_scene.scene_file_path == entries[0].scene: break
-		require(current_scene != null and current_scene.scene_file_path == entries[0].scene and current_scene.get("mode") == "pullback", "Touch Continue did not launch Mail Train intro")
+			if current_scene != null and current_scene.scene_file_path == next.scene: break
+		require(current_scene != null and current_scene.scene_file_path == next.scene and current_scene.get("mode") == "pullback", "Touch Continue did not launch Groomer intro")
 	print("Batch 30: 65.1 save migration and small portrait menu; failures=", failures)
 	quit(0 if failures == 0 else 1)

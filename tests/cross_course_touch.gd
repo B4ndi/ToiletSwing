@@ -42,7 +42,10 @@ func run():
 		quit(1)
 		return
 	var career := ConfigFile.new()
-	for index in range(4): career.set_value(COURSES[index].key, "best_ms", 20000)
+	for item: Dictionary in COURSES.slice(0, Progression.ORIGINAL_COURSE_COUNT):
+		career.set_value(item.key, "best_ms", 20000)
+		var previous := Progression.previous_on_path(item.key)
+		if not previous.is_empty(): career.set_value(previous, "best_ms", 20000)
 	career.save("user://career.cfg")
 	for info: Dictionary in COURSES.slice(0, Progression.ORIGINAL_COURSE_COUNT):
 		change_scene_to_file(MAIN)
@@ -55,7 +58,7 @@ func run():
 		var scroller: ScrollContainer = g.menu.scroller
 		var view := scroller.get_global_rect()
 		# Real finger swipe, not an assigned scroll value.
-		for trial in 3:
+		for trial in 21:
 			if view.has_point(button.get_global_rect().get_center()): break
 			var from := view.position + view.size * Vector2(.45, .84)
 			var to := view.position + view.size * Vector2(.45, .24)

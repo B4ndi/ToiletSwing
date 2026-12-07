@@ -170,7 +170,7 @@ func _ready():
 func course_is_unlocked(key: String) -> bool:
 	var index := CourseProgression.index_of(key)
 	if index < 0: return false
-	return index == 0 or cleared_courses.has(key) or cleared_courses.has(CourseProgression.COURSES[index - 1].key)
+	return index == 0 or cleared_courses.has(key) or cleared_courses.has(CourseProgression.previous_on_path(key))
 
 func launch_course(key: String) -> bool:
 	if not course_is_unlocked(key): return false

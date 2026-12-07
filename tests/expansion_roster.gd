@@ -86,18 +86,17 @@ func run():
 	await scene_changed
 	for frame in 5: await process_frame
 	var home := current_scene
-	var next_button := home.menu.find_child("ContinueCourseButton",true,false) as Button
-	require(next_button != null and next_button.text == "Continue: Neon Pinball","Tester with Orbital clear should see the new next course")
+	var next_button := home.menu.find_child("level1CourseButton",true,false) as Button
+	require(next_button != null and next_button.get_meta("course_key","")=="level1","A sparse legacy clear does not skip the opening course")
 	for entry in Progression.COURSES.slice(Progression.NEXT_TEN_START):
 		var button := home.menu.find_child(entry.key+"CourseButton",true,false) as Button
-		require(button != null and button.disabled != (entry.key == "pinball"),"Incorrect initial lock: "+entry.key)
+		require(button != null and button.disabled != (entry.key == "salt_flats"),"Incorrect initial lock: "+entry.key)
 		require(ResourceLoader.exists(entry.scene),"Scene missing: "+entry.scene)
 	if next_button != null:
 		require(home.menu.scroller.get_global_rect().has_point(next_button.get_global_rect().get_center()),"Continue shortcut is not tappable in portrait")
 		tap(next_button)
 		for frame in 12: await process_frame
-		require(current_scene != null and current_scene.scene_file_path == "res://expansion/Pinball.tscn" and
-			current_scene.has_method("prototype_spec") and current_scene.mode == "pullback","Continue did not launch the first new course")
+		require(current_scene != null and current_scene.scene_file_path == "res://GiantBathroom.tscn" and current_scene.mode == "pullback","First Play did not reopen Bathroom")
 	if failures > 0:
 		quit(1)
 		return

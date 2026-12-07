@@ -24,15 +24,15 @@ func tap(button: Button):
 		root.push_input(event, true)
 
 func load_home(index: int = 0):
-	change_scene_to_file(Progression.COURSES[index].scene)
+	change_scene_to_file(Progression.campaign()[index].scene)
 	await scene_changed
 	for n in range(4): await process_frame
 
 func roster_states(game, expected: Array) -> bool:
 	expected = expected.duplicate()
-	while expected.size() < Progression.COURSES.size(): expected.append(false)
-	for index in Progression.COURSES.size():
-		var course: Dictionary = Progression.COURSES[index]
+	while expected.size() < Progression.campaign().size(): expected.append(false)
+	for index in Progression.campaign().size():
+		var course: Dictionary = Progression.campaign()[index]
 		var button := game.menu.find_child(course.key + "CourseButton", true, false) as Button
 		if not check(button != null and button.disabled != expected[index] and
 			game.course_is_unlocked(course.key) == expected[index], "Incorrect menu/gate state: " + String(course.title)):
@@ -56,7 +56,7 @@ func run():
 	if not check(game == current_scene and game.mode == "home", "Locked button navigated"): return
 	# Pretend a stale transition marker points to an inaccessible destination.
 	set_meta("launch_selected_level", "level5")
-	await load_home(4)
+	await load_home(Progression.PATH.find("level5"))
 	if not check(current_scene.mode == "home" and not current_scene.launch_level(),
 		"A direct scene transition started a locked course"): return
 	await load_home()
@@ -65,8 +65,8 @@ func run():
 	tap(first)
 	if not check(game.mode == "pullback", "First level failed a portrait touch"): return
 	var earned := 0
-	for index in Progression.COURSES.size():
-		var course: Dictionary = Progression.COURSES[index]
+	for index in Progression.campaign().size():
+		var course: Dictionary = Progression.campaign()[index]
 		if not check(game.level_key() == course.key, "Wrong course scene"): return
 		game.ready_to_swing()
 		game.begin()
@@ -98,18 +98,18 @@ func run():
 		if not check(game != null and game.scene_file_path == next.scene and game.mode == "pullback",
 			"Portrait Next did not open intro: " + String(next.title)): return
 		var allowed: Array = []
-		for slot in Progression.COURSES.size(): allowed.append(slot <= index + 1)
+		for slot in Progression.campaign().size(): allowed.append(slot <= index + 1)
 		game.open_levels()
 		if not roster_states(game, allowed): return
 		print("PASS ", course.title, " unlocks ", next.title)
 	await load_home()
 	var all_unlocked: Array[bool] = []
-	all_unlocked.resize(Progression.COURSES.size())
+	all_unlocked.resize(Progression.campaign().size())
 	all_unlocked.fill(true)
 	if not roster_states(current_scene, all_unlocked): return
 
 	# A pre-gate profile cleared Cruise only. Preserve its real credit and rewards,
-	# open Atrium, and keep unplayed Park and Crane locked.
+	# open its new successor Sushi, and keep unplayed Park and Crane locked.
 	var legacy := ConfigFile.new()
 	legacy.set_value("level4", "best_ms", 19500)
 	legacy.set_value("level2", "best_attempt", 330.0)
@@ -122,18 +122,20 @@ func run():
 	var before := FileAccess.get_file_as_string(CAREER)
 	await load_home()
 	game = current_scene
-	if not roster_states(game, [true, false, false, true, true]): return
+	var sparse: Array = []
+	for key: String in Progression.PATH: sparse.append(key in ["level1","level4","sushi_bar"])
+	if not roster_states(game, sparse): return
 	if not check(game.wallet == 1234 and game.pearls == 5 and game.toilet_skin == "Porcelain Pop" and
 		game.transactions == ["existing-item"] and FileAccess.get_file_as_string(CAREER) == before,
 		"Migration rewrote an existing save, balance, selection, or receipt"): return
-	await load_home(3)
+	await load_home(Progression.PATH.find("level4"))
 	game = current_scene
 	if not check(game.best_ms == 19500 and game.launch_level(), "Previously cleared Cruise was not replayable"): return
 	# Prior tester clears retain access but their short prototype times should
 	# not beat a new record on an expanded course or earn a second first-clear bonus.
 	legacy.set_value("festival", "best_ms", 7100)
 	legacy.save(CAREER)
-	await load_home(5)
+	await load_home(Progression.PATH.find("festival"))
 	game = current_scene
 	if not check(game.course_is_unlocked("laundry") and game.best_ms == 0 and game.launch_level(),
 		"Old Festival clear, access, or revision-timed record is wrong"): return
@@ -146,5 +148,5 @@ func run():
 		game.pearls == 5 and game.best_ms == 20000 and expanded.get_value("festival", "best_ms") == 7100 and
 		expanded.get_value("festival", "expanded_v1_best_ms") == 20000,
 		"Expanded Festival clear rewrote old credit or granted a duplicate pearl"): return
-	print("PASS all ", Progression.COURSES.size(), " progression states, denied bypass, final cap, and both legacy save cases")
+	print("PASS all ", Progression.campaign().size(), " progression states, denied bypass, final cap, and both legacy save cases")
 	quit()

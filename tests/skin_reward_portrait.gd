@@ -112,7 +112,7 @@ func run() -> void:
 		"legacy cards and the one-time migration marker are replaced atomically")
 	var credited: int = g.chest_earned_balance() - 360
 	expect(credited == 168 and g.wallet == 580 + credited, "legacy credit is earned, bounded, and doesn't erase paid coins")
-	expect(g.equipped == "Frostbite" and g.toilet_skin == "Duck Pond" and g.pearls == 7 and g.course_is_unlocked("pinball"),
+	expect(g.equipped == "Frostbite" and g.toilet_skin == "Duck Pond" and g.pearls == 7 and g.course_is_unlocked("salt_flats"),
 		"migration keeps existing equips, pearls and clears")
 	g.choose_colour("Mint")
 	g.choose_colour("Pearl")

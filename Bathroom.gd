@@ -255,6 +255,7 @@ func toilet(parent: Node3D, pos: Vector3, rider: bool):
 		make_passenger(seat)
 
 var silhouette := {}
+const WipeoutAudio := preload("res://CrashAudio.gd")
 var wreck: Node3D
 var rag_center: RigidBody3D
 var rag_head: RigidBody3D
@@ -311,8 +312,15 @@ func make_passenger(seat: Node3D):
 		foot.global_basis = seat.global_basis
 		foot.material_override = rider_finish
 
-func rigid_piece(pose: Transform3D, size: Vector3, speed: Vector3) -> RigidBody3D:
-	var body := RigidBody3D.new()
+func rigid_piece(pose: Transform3D, size: Vector3, speed: Vector3, impact_report := Callable()) -> RigidBody3D:
+	var body: RigidBody3D
+	if impact_report.is_valid():
+		var audible := WipeoutAudio.ImpactProbe.new()
+		audible.report = impact_report
+		audible.max_contacts_reported = 8
+		body = audible
+	else:
+		body = RigidBody3D.new()
 	body.collision_layer = 4
 	body.collision_mask = 1
 	body.mass = maxf(0.18,size.length()*0.8)
@@ -377,6 +385,9 @@ func crash(normal: Vector3, pool := AABB()):
 	clock = 0
 	wreck = Node3D.new()
 	add_child(wreck)
+	var crash_sound := WipeoutAudio.install(wreck)
+	crash_sound.porcelain_break(absf(player.velocity.dot(normal)))
+	var report := Callable(crash_sound, "report_contact")
 	wreck_water = pool
 	var speed := player.velocity.slide(normal)*0.62+normal*2.4+Vector3.UP*3.7
 	if pool.has_volume():
@@ -388,7 +399,7 @@ func crash(normal: Vector3, pool := AABB()):
 	for key: String in silhouette:
 		var source: Node3D = silhouette[key]
 		var size: Vector3 = source.get_meta("collision_size")
-		var body := rigid_piece(source.global_transform,size*0.78,speed)
+		var body := rigid_piece(source.global_transform,size*0.78,speed,report)
 		for child in source.get_children():
 			body.add_child(child.duplicate())
 		body.angular_velocity = Vector3(2.8,0.4,1.5)
@@ -799,6 +810,7 @@ func _ready():
 	camera.fov = 79
 	camera.current = true
 	add_child(wind)
+	WipeoutAudio.prewarm()
 	wind.stream = preload("res://assets/swing-wind.ogg")
 	wind.volume_db = -80
 	if DisplayServer.get_name() != "headless": wind.play()

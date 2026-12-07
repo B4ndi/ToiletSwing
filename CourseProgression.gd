@@ -9,6 +9,7 @@ const BATCH_35_START := 30
 const BATCH_40_START := 35
 const BATCH_45_START := 40
 const BATCH_50_START := 45
+## Historical registry order is retained for release fixtures and keyed saves.
 const COURSES := [
 	{"key": "level1", "title": "Giant Public Bathroom", "scene": "res://GiantBathroom.tscn"},
 	{"key": "level2", "title": "Water Park", "scene": "res://WaterPark.tscn"},
@@ -63,6 +64,28 @@ const COURSES := [
 ]
 
 
+# Estimate difficulty using ordinary routes: catch reach/recovery, forced
+# transfers, then the amount of swing chaining. Optional shortcuts don't gate.
+const PATH := [
+	"level1","giant_dog_groomer","rainy_rooftops","level5","minigolf","canopy","hotel","hardware","movie_backlot","mail_train",
+	"bakery","backstage","sewing_studio","dragon_parade","pinball","clock","record_shop","paper_city_blueprint","phone_repair","aquarium",
+	"plumbing_dispatch_hq","kite_beach","skate_bowl","sewer","festival","laundry","pottery","desert","foundry","level4",
+	"sushi_bar","garden","baggage","roadworks","after_hours_library","wind_up_toy_workshop","museum","level3","lake_buoy_regatta","lantern_canal_market",
+	"fossil_dig","ice_sculpture_trail","radio_array","level2","echo_cavern","gondola","last_roll_warehouse","orbit","salt_flats","royal_throne",
+]
+static var _campaign: Array[Dictionary] = []
+
+static func campaign() -> Array[Dictionary]:
+	if _campaign.is_empty():
+		for key: String in PATH:
+			_campaign.append(COURSES[index_of(key)])
+	return _campaign
+
+static func previous_on_path(key: String) -> String:
+	var index := PATH.find(key)
+	return PATH[index-1] if index > 0 else ""
+
+
 static func index_of(key: String) -> int:
 	for index in COURSES.size():
 		if COURSES[index].key == key: return index
@@ -79,9 +102,9 @@ static func cleared_courses(data: ConfigFile) -> Dictionary:
 
 
 static func next_after(key: String) -> Dictionary:
-	var index := index_of(key)
-	if index < 0 or index + 1 >= COURSES.size(): return {}
-	return COURSES[index + 1]
+	var index := PATH.find(key)
+	if index < 0 or index + 1 >= PATH.size(): return {}
+	return campaign()[index + 1]
 
 static func recovered_pearls(data: ConfigFile, recorded_clears: int) -> int:
 	# Legacy builds sometimes loaded multiple past clears as only one pearl.
