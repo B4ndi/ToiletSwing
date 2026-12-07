@@ -234,8 +234,15 @@ static func _terminals(d,raw:Array):
 			if i%4==0 or i==path.size()-1:
 				var a:=q-side*inner+Vector3.UP*(y-3.2)
 				var b:=q+side*outer+Vector3.UP*(y-3.2)
-				var ac:=q-side*8.0+Vector3.UP*(y+1.5)
-				var bc:=q+side*8.0+Vector3.UP*(y+1.5)
+				# Keep the truss below the flat ceiling skin. It used to
+				# pierce the panels partway out from the central skylight.
+				var ac:=q-side*8.0+Vector3.UP*(y-1.12)
+				var bc:=q+side*8.0+Vector3.UP*(y-1.12)
+				for seat: Vector3 in [ac,bc]:
+					# A short hanger carries the steel into the roof, instead
+					# of making a roof panel look sliced by a whole beam.
+					d.rod(seat+Vector3.UP*.31,seat+Vector3.UP*1.16,.28,STEEL)
+					d.cube(seat+Vector3.UP*1.05,Vector3(1.28,.16,1.28),SLATE)
 				d.beam(a,ac,0.85,0.72,STEEL)
 				d.beam(ac,bc,0.85,0.72,SLATE)
 				d.beam(bc,b,0.85,0.72,STEEL)
@@ -243,7 +250,7 @@ static func _terminals(d,raw:Array):
 				d.rod(Vector3(b.x,-16.8,b.z),b,0.8,STEEL)
 				d.rod(a-Vector3.UP*5.8,a+side*7.0+Vector3.UP,0.32,STEEL)
 				d.rod(b-Vector3.UP*5.8,b-side*7.0+Vector3.UP,0.32,STEEL)
-				d.beam(ac+side*0.4-Vector3.UP*1.95,ac+side*3.8-Vector3.UP*1.95,0.55,0.23,SHELL)
+				d.beam(ac+side*0.4-Vector3.UP*.41,ac+side*3.8-Vector3.UP*.41,0.55,0.23,SHELL)
 		d.strip(ribbon,-inner,-8.0,dark,"GateAtriumRoof")
 		hull.mesh(d.world.get_child(-1),"TerminalRoofOrApronContact")
 		d.strip(ribbon,8.0,outer,dark,"AirsideVault")

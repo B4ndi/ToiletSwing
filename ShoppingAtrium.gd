@@ -8,6 +8,8 @@ const SHOP_CAPTURE_RADIUS := 6.0
 const SHOP_Z := -178.0
 const SHOP_FRONT := 14.7
 const ATRIUM_LENGTH := 176.0
+const WEST_ESCALATOR_TOP := Vector3(-17, 7.4, -104)
+const EAST_ESCALATOR_TOP := Vector3(21.4, 7.4, -128)
 const STONE := Color("#dbc9a8")
 const RIM_STONE := Color("#b4a58b")
 const CONCRETE := Color("#a2b0a5")
@@ -102,8 +104,8 @@ func build_room():
 	# Suspended bridge lighting/canopies have visibly connected brackets.
 	for name: String in CATCHES:
 		canopy(name, CATCHES[name])
-	escalator(Vector3(-30, -15, -83), Vector3(-17, 7.4, -104), DUSK)
-	escalator(Vector3(31, -15, -107), Vector3(21.4, 7.4, -128), JADE)
+	escalator(Vector3(-30, -15, -83), WEST_ESCALATOR_TOP, DUSK)
+	escalator(Vector3(31, -15, -107), EAST_ESCALATOR_TOP, JADE)
 	storefront_arch()
 
 func storefront_arch():
@@ -259,13 +261,19 @@ func quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, 
 	var vertices := [a,d,c,a,c,b] if reverse else [a,b,c,a,c,d]
 	for vertex: Vector3 in vertices: surface.add_vertex(vertex)
 
-func ribbon(side: float, y: float, half_height: float, offset: float, width: float, tint: Color, physical: bool, shop_opening := false):
+func escalator_guard_gap(side: float, z: float) -> bool:
+	var landing := WEST_ESCALATOR_TOP if side < 0.0 else EAST_ESCALATOR_TOP
+	return absf(z - landing.z) < 4.4
+
+func ribbon(side: float, y: float, half_height: float, offset: float, width: float, tint: Color,
+		physical: bool, shop_opening := false, stair_opening := false):
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in range(72):
 		var z1 := lerpf(16.0, -191.0, float(i) / 72.0)
 		var z2 := lerpf(16.0, -191.0, float(i + 1) / 72.0)
 		if shop_opening and absf((z1+z2)*0.5 - SHOP_Z) < 7.8: continue
+		if stair_opening and escalator_guard_gap(side, (z1+z2)*0.5): continue
 		var x1 := rim_at(side, z1) + offset * side
 		var x2 := rim_at(side, z2) + offset * side
 		var out1 := outer_at(side,z1) if physical else x1 + width * side
@@ -302,8 +310,12 @@ func arcades(side: float):
 	for y in [7.0, 29.0]:
 		ribbon(side, y, 0.825, 0.0, 0.0, RIM_STONE, true)
 		ribbon(side, y + 0.24, 0.34, -0.12, 0.23, lane_tint, false)
-		ribbon(side, y + 2.48, 0.15, 0.04, 0.25, BRASS, false, side > 0.0 and y > 20.0)
+		# Decorative guardrail stops at the two real stair landings.
+		# Leave the balcony, treads and their physical contacts untouched.
+		var lower := is_equal_approx(y,7.0)
+		ribbon(side, y + 2.48, 0.15, 0.04, 0.25, BRASS, false, side > 0.0 and y > 20.0, lower)
 		for z in range(-185, 15, 7):
+			if lower and escalator_guard_gap(side,float(z)): continue
 			if side > 0.0 and y > 20.0 and absf(float(z) - SHOP_Z) < 8.0: continue
 			trim(Vector3(rim_at(side, z) + side * 0.14, y + 1.7, z), Vector3(0.26, 1.8, 0.26), BRASS)
 	for y in [-8.0, 14.6, 36.4]:

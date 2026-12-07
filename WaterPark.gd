@@ -446,7 +446,10 @@ func build_slide(start: Vector3, end: Vector3, colour: Color):
 			# Low-profile bolted saddle and shoe, not blocky pads.
 			park_round_prism(point - Vector3.UP * 3.95, Vector3(4.85, 0.68, 3.3), 0.42, DECK_PORCELAIN)
 			park_round_prism(point - Vector3.UP * 4.55, Vector3(3.05, 0.55, 2.85), 0.34, SUPPORT_FOOT)
-			park_round_prism(Vector3(point.x, -14.6, point.z), Vector3(3.6, 0.75, 3.6), 0.55, SUPPORT_FOOT)
+			# Seat the visual footing on the -16 m pool bed instead of
+			# banding the column over a full metre above the bottom.
+			# The hidden pre-existing pillar is still the only collider.
+			park_round_prism(Vector3(point.x, -15.57, point.z), Vector3(3.6, 0.88, 3.6), 0.55, SUPPORT_FOOT)
 		points.append(point)
 	# These four enclosed flumes used to end as blind flat plugs 44 m
 	# above the pool. Carry their plumbing down into the water outside
