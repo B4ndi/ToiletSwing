@@ -341,6 +341,7 @@ func build() -> void:
 	support(sign_at, Vector3(5.42, 2.12, 0.23), SIGN_INK, "Slide sign face")
 	var plaque := Label3D.new()
 	plaque.name = "Rideable slide plaque"
+	plaque.set_meta(&"gameplay_sign", true)
 	plaque.text = "LAND HERE\nDROP SLIDE"
 	plaque.font_size = 60
 	plaque.pixel_size = 0.014

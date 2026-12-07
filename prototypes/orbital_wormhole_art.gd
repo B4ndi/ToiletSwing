@@ -162,6 +162,7 @@ func _flush_batches() -> void:
 
 func _label(parent: Node3D, at: Vector3, words: String, tint: Color) -> Label3D:
 	var label := Label3D.new()
+	label.set_meta(&"gameplay_sign", true)
 	label.text = words
 	label.font_size = 42
 	label.pixel_size = 0.019

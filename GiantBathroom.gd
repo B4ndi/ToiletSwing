@@ -12,8 +12,10 @@ const LENGTH := 600.0
 const FLOOR_HEIGHT := -16.0
 const CEILING_HEIGHT := 63.75
 const PROGRESS := "user://level1_controls.cfg"
-const ATTACH := "Touch the spot you want to attach to."
-const DRAG := "Hold to reel in slowly. Drag down to reel faster or up to let rope out."
+const ATTACH := "Touch a beam to shoot.\nHold and drag up or down."
+const DRAG := "Drag up to let rope out.\nDrag down to reel it in."
+const STEER := "Swipe left or right while holding\nto steer your swing."
+const LESSON_GESTURE := 14.0
 const WALL_TILE := Color("#53938d")
 const ROOF := Color("#465674")
 const HONEY := Color("#e6ad50")
@@ -88,9 +90,10 @@ var best_attempt := 0.0
 var attempt_progress := 0.0
 var learned := 0
 var lesson := ""
+var tutorial_grips := 0
 var restart_button := Button.new()
 var instruction := Label.new()
-var phone_hud_top := 0.0
+var prompt_safe_top := 0.0
 
 func _ready():
 	var career := ConfigFile.new()
@@ -553,6 +556,7 @@ func mark_first_beam(first_beam: Node3D):
 	first_beam.add_child(mark)
 	mark.position = Vector3(0, -0.6, 0.55)
 	mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	mark.set_meta(&"gameplay_sign", true)
 	mark.text = "◎"
 	mark.font_size = 64
 	mark.outline_size = 10
@@ -674,28 +678,19 @@ func build_ui():
 	home_button.pressed.connect(open_levels)
 	home_button.gui_input.connect(handle_menu_touch.bind(home_button))
 	layer.add_child(instruction)
-	instruction.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	instruction.offset_left = -195
-	instruction.offset_right = 195
-	instruction.offset_top = 112
-	instruction.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	instruction.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	instruction.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	SwingTheme.style_prompt(instruction, true)
+	instruction.hide()
 	get_viewport().size_changed.connect(_refresh_phone_hud_insets)
 	_refresh_phone_hud_insets()
-	SwingTheme.label(instruction, "accent")
-	instruction.add_theme_constant_override("outline_size",5)
-	instruction.add_theme_font_size_override("font_size",22)
 
 func _refresh_phone_hud_insets() -> void:
 	var safe := PhoneSafeArea.vertical(get_viewport())
 	# Existing geometry is preserved on a screen without cutouts.
-	phone_hud_top = maxf(0.0, safe.x + 10.0 - 28.0)
+	prompt_safe_top = maxf(0.0, safe.x + 10.0 - 36.0)
 	var chip_top := maxf(0.0, safe.x + 10.0 - 36.0)
 	race_bar.offset_top = 36.0 + chip_top
 	restart_button.offset_top = 36.0 + chip_top
 	restart_button.offset_bottom = 88.0 + chip_top
-	instruction.offset_top = 112.0 + chip_top
 	var foot := maxf(0.0, safe.y + 8.0 - 28.0)
 	home_button.offset_top = -80.0 - foot
 	home_button.offset_bottom = -28.0 - foot
@@ -713,7 +708,7 @@ func begin():
 		restart()
 		return
 	super.begin()
-	if mode=="play" and learned==0: lesson=ATTACH
+	if mode == "play" and level_key() == "level1" and learned == 0: lesson = ATTACH
 
 func prepare_course_velocity(dt: float):
 	super.prepare_course_velocity(dt)
@@ -722,6 +717,8 @@ func prepare_course_velocity(dt: float):
 
 
 func reset():
+	lesson = ""
+	tutorial_grips = 0
 	if is_instance_valid(spectators): spectators.reset_attempt()
 	super.reset()
 	if is_instance_valid(dryer_lift):
@@ -786,17 +783,33 @@ func remember(step: int):
 	lesson=""
 
 func pointer_down(point: Vector2, id: int):
-	super.pointer_down(point,id)
-	if lesson==ATTACH and attached: remember(1)
+	var had_rope := attached
+	super.pointer_down(point, id)
+	if level_key() != "level1" or learned >= 2 or had_rope or not attached or held != id:
+		return
+	tutorial_grips += 1
+	if learned == 0:
+		lesson = DRAG
+	elif tutorial_grips >= 2:
+		lesson = STEER
 
 func pointer_move(point: Vector2,id: int):
-	if lesson==DRAG and (id!=held or point.distance_to(Vector2(touch_start,touch_height))<12): return
-	super.pointer_move(point,id)
-	if lesson==DRAG and attached and id==held: remember(2)
+	# Always pass the input to the ordinary swing controls. The lesson just
+	# observes the held finger to decide when to remove the pause.
+	super.pointer_move(point, id)
+	if not attached or id != held or lesson not in [DRAG, STEER]: return
+	var delta := point - Vector2(touch_start, touch_height)
+	var direction := absf(delta.y) if lesson == DRAG else absf(delta.x)
+	var other := absf(delta.x) if lesson == DRAG else absf(delta.y)
+	if direction >= LESSON_GESTURE and direction > other:
+		remember(1 if lesson == DRAG else 2)
 
 func pointer_up(id: int,canceled: bool):
-	if lesson==DRAG and id==held: lesson=""
-	super.pointer_up(id,canceled)
+	var left_rope_lesson := id == held and lesson == DRAG
+	super.pointer_up(id, canceled)
+	if left_rope_lesson:
+		tutorial_grips = 0
+		lesson = ATTACH
 
 func uses_landing_goal() -> bool: return false
 
@@ -811,13 +824,21 @@ func ride_contact(body: Node3D, normal: Vector3) -> bool:
 
 func course_distance() -> float: return -player.position.z
 
+func refresh_gameplay_prompts() -> void:
+	# The same center line for lessons, trick feedback, and course notices.
+	# Leave the rider and aiming lane clear; the prompt sits below the race controls.
+	var in_run := mode == "play"
+	var teaching := in_run and not lesson.is_empty()
+	var active_feedback := aim_message_time > 0.0 or trick_remaining > 0.0 or trick_feedback > 0.0 or trick_window > 0.0
+	var show_hud := (in_run and not teaching and (active_feedback or waiting_for_first_shot)) or mode in ["reveal", "crash", "landing"]
+	var top := maxf(restart_button.get_global_rect().end.y, race_bar.get_global_rect().end.y) + 12.0 if in_run else 36.0 + prompt_safe_top
+	SwingTheme.layout_prompt(hud, top, show_hud)
+	SwingTheme.layout_prompt(instruction, get_viewport().get_visible_rect().size.y * 0.5, teaching, true)
+
 func _physics_process(dt: float):
 	home_button.visible = mode in ["ready","play"]
 	race_bar.visible = mode == "play"
-	hud.visible = mode != "play" or (lesson == "" and (aim_message_time > 0 or trick_remaining > 0 or trick_feedback > 0 or waiting_for_first_shot))
-	hud.position = (Vector2(18, 103) if mode == "play" else Vector2(26, 28)) + Vector2(0.0, phone_hud_top)
 	restart_button.visible=mode=="play"
-	if mode=="play" and learned==1 and attached and shot_time>=flight: lesson=DRAG
 	instruction.text=lesson
 	if mode == "play":
 		if lesson == "" and not waiting_for_first_shot: race_seconds += dt
@@ -830,7 +851,8 @@ func _physics_process(dt: float):
 		course_progress.value = course_distance()
 		best_marker.visible = best_attempt > 0
 		best_marker.position.x = clampf(course_progress.size.x * best_attempt / LENGTH - 1.5, 0, maxf(0, course_progress.size.x - 3))
-	if mode=="play" and lesson!="": return
+	# Pause only simulation. The stock touch handlers stay live throughout.
+	if mode == "play" and not lesson.is_empty(): return
 	var before:=player.position
 	super._physics_process(dt)
 	if mode=="play" and crossed_free_swing_goal(before, player.position):

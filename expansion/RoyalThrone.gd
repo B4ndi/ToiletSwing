@@ -43,10 +43,6 @@ var final_notes:AudioStreamWAV
 
 func _ready():
 	super._ready()
-	# Keep the text readable against both the navy vault and pale porcelain.
-	hud.add_theme_color_override("font_color",Color("#fff7de"))
-	hud.add_theme_color_override("font_outline_color",Color("#221b2f"))
-	hud.add_theme_constant_override("outline_size",4)
 
 func prototype_spec()->Dictionary:
 	var points:Array[Vector3]=[]

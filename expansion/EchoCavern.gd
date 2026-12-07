@@ -81,11 +81,6 @@ func build_finish():
 func _ready():
 	super._ready()
 	player.collision_mask |= L
-	# The common dark lettering disappears against the basalt lighting band.
-	# Keep this cue local, high-contrast, and visible without sound or color.
-	hud.add_theme_color_override("font_color",Color("#fff7de"))
-	hud.add_theme_color_override("font_outline_color",Color("#193332"))
-	hud.add_theme_constant_override("outline_size",4)
 func first_shot_prompt()->String:return "HOLD THE JADE CAVE PITON"
 func rung_position()->Vector3:
 	return (SIGNAL[2][1] as Vector3)+Vector3.UP*RUNG_TRAVEL*(1.-smoothstep(0.,LOWER_TIME,drop_age))

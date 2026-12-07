@@ -423,6 +423,7 @@ func build_dispatch_yard():
 
 func yard_sign_text(at: Vector3, words: String, size: float, tint: Color) -> Label3D:
 	var label := Label3D.new()
+	if words in ["LAND HERE", "AUTO GRIND"]: label.set_meta(&"gameplay_sign", true)
 	label.text = words
 	label.font_size = 60
 	label.pixel_size = size

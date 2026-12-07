@@ -48,6 +48,7 @@ var floor_contacts := 0
 var camera := Camera3D.new()
 var roll := Node3D.new()
 var rope := MeshInstance3D.new()
+const PromptTheme := preload("res://SwingTheme.gd")
 var hud := Label.new()
 var panel := PanelContainer.new()
 var title := Label.new()
@@ -747,6 +748,7 @@ func build_finish():
 			stripe.rotation.y = side*0.68
 	var marker_label := Label3D.new()
 	add_child(marker_label)
+	marker_label.set_meta(&"gameplay_sign", true)
 	marker_label.text = "LAND HERE"
 	marker_label.modulate = paint
 	marker_label.outline_size = 0
@@ -775,6 +777,11 @@ func _ready():
 	build_room()
 	build_start_stall()
 	build_finish()
+	# Set dressing stays mounted and solid. Only the lettering is suppressed;
+	# physical objectives and interactive wayfinding opt in at their sources.
+	for course_label_3d: Label3D in find_children("*", "Label3D", true, false):
+		if not course_label_3d.get_meta(&"gameplay_sign", false):
+			course_label_3d.hide()
 	goal_roll_scale = roll.scale
 	register_plunge_surfaces()
 	add_child(player)
@@ -822,6 +829,13 @@ func start_intro():
 	coil.position = plunger.position + Vector3(0.09, 0.006, 0)
 	drape_pickup_line()
 
+func _process(_delta: float) -> void:
+	refresh_gameplay_prompts()
+
+func refresh_gameplay_prompts() -> void:
+	var safe := preload("res://PhoneSafeArea.gd").vertical(get_viewport())
+	PromptTheme.layout_prompt(hud, 28.0 + safe.x, mode in ["reveal", "play", "crash", "landing"])
+
 func configure_environment(_environment: Environment):
 	pass
 
@@ -830,9 +844,8 @@ func build_ui():
 	add_child(layer)
 	layer.add_child(hud)
 	preload("res://ShitterSpeech.gd").install(layer, self)
-	hud.position = Vector2(26, 28)
-	hud.add_theme_font_size_override("font_size", 15)
-	hud.add_theme_constant_override("outline_size", 5)
+	PromptTheme.style_prompt(hud)
+	hud.hide()
 	hud.text = course_label
 	layer.add_child(panel)
 	panel.anchor_left = 0.055

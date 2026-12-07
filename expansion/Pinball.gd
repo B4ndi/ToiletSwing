@@ -227,6 +227,7 @@ func _table() -> void:
 	var table := s.flush(self,"EnamelTableAndWireforms")
 	preload("res://prototypes/VenueShell.gd").install(self,[table])
 	points_text = Ink.label(self,sign+Vector3(0,0,1.82),"J A C K P O T",0.052,LIGHT)
+	points_text.set_meta(&"gameplay_sign", true)
 	Ink.label(kick_face,Vector3(0,8.8,.72),"BANK",0.030,BRASS)
 
 # One deliberately asymmetrical wooden cabinet surrounds both lanes. Its

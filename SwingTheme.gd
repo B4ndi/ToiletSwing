@@ -19,6 +19,10 @@ const PUNCH := Color("#b66f57")
 const SELECTION := Color("#236858")
 const SELECTION_EDGE := Color("#164b41")
 
+const PROMPT_TEXT := Color("#fffaf1")
+const PROMPT_BACKGROUND := Color("#183a35")
+const PROMPT_PADDING := 14.0
+static var _prompt_font: SystemFont
 static var _display: SystemFont
 static var _icons: Dictionary = {}
 
@@ -28,6 +32,52 @@ static func display_font() -> Font:
 		_display.font_names = PackedStringArray(["Helvetica Neue", "Arial", "DejaVu Sans"])
 		_display.font_weight = 800
 	return _display
+
+static func style_prompt(control: Label, lesson := false) -> void:
+	if _prompt_font == null:
+		_prompt_font = SystemFont.new()
+		_prompt_font.font_names = PackedStringArray(["Avenir Next", "Helvetica Neue", "DejaVu Sans"])
+		_prompt_font.font_weight = 600
+	control.add_theme_font_override("font", _prompt_font)
+	control.add_theme_color_override("font_color", PROMPT_TEXT)
+	control.add_theme_font_size_override("font_size", 20 if lesson else 18)
+	control.add_theme_constant_override("outline_size", 0)
+	var plate := _plate(PROMPT_BACKGROUND, Color("#72a395"), PROMPT_PADDING, 3)
+	plate.content_margin_top = 8
+	plate.content_margin_bottom = 8
+	control.add_theme_stylebox_override("normal", plate)
+	control.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	control.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	control.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	control.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	control.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+
+static func layout_prompt(control: Label, top: float, active: bool, center_y := false) -> void:
+	var copy := control.text.strip_edges()
+	control.visible = active and not copy.is_empty()
+	if not control.visible:
+		return
+	var width := control.get_viewport_rect().size.x
+	var layout_key := [copy, width, top, center_y]
+	if control.get_meta(&"prompt_layout", []) == layout_key:
+		if center_y: control.position.y = top - control.size.y * 0.5
+		return
+	control.set_meta(&"prompt_layout", layout_key)
+	var font := control.get_theme_font("font")
+	var size := control.get_theme_font_size("font_size")
+	var natural := font.get_multiline_string_size(copy, HORIZONTAL_ALIGNMENT_LEFT, -1, size)
+	var card_width := ceilf(minf(natural.x + 2.0 * PROMPT_PADDING + 4.0, minf(394.0, width - 36.0)))
+	# Set width and text height together; using a zero height first can
+	# inherit the huge minimum from a label previously wrapped at 0 px.
+	var wrapped := font.get_multiline_string_size(copy, HORIZONTAL_ALIGNMENT_CENTER,
+		card_width - 2.0 * PROMPT_PADDING, size)
+	var half := card_width * 0.5
+	control.offset_left = -half
+	control.offset_right = half
+	var height := ceilf(wrapped.y + 18.0)
+	var upper := top - height * 0.5 if center_y else top
+	control.offset_top = upper
+	control.offset_bottom = upper + height
 
 static func icon(kind: String, light: bool = false) -> ImageTexture:
 	var key := kind + (":light" if light else ":dark")

@@ -56,6 +56,7 @@ func strut(parent: Node3D, a: Vector3, b: Vector3, width: float, color: Color) -
 
 func text_plate(parent: Node3D, at: Vector3, title: String, size: float, color: Color) -> Label3D:
 	var label := Label3D.new()
+	label.set_meta(&"gameplay_sign", true)
 	label.text = title
 	label.font_size = 64
 	label.pixel_size = size

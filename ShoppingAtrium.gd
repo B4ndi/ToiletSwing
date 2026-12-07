@@ -446,6 +446,7 @@ func build_finish():
 
 func shop_label(at: Vector3, words: String, pixel_size: float, yaw := 0.0):
 	var sign := Label3D.new()
+	if words in ["TOILET PAPER", "PAPER SHOP  > "]: sign.set_meta(&"gameplay_sign", true)
 	sign.text = words
 	sign.pixel_size = pixel_size
 	sign.font_size = 78
