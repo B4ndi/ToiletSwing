@@ -1,6 +1,6 @@
 # Toilet Swing: App Store candidate
 
-Draft only. App Store Connect metadata has not been entered, no build has been submitted for review, and this candidate still needs hands-on iPhone testing.
+Release candidate for iOS marketing version 1.0.0. Internal TestFlight upload is not App Review submission; hands-on iPhone testing is still required.
 
 This release adds five courses (50 total) and keeps existing clears, skins and swing mechanics. Levels and Skins use the new Sticker Book, and a swipe cannot select a sticker just because it ends over one. The main screen prioritizes Play/Continue; all courses are still browsable.
 

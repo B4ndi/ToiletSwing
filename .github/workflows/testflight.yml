@@ -148,8 +148,10 @@ jobs:
             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Distribution" \
             DEVELOPMENT_TEAM="$TEAM_ID" PROVISIONING_PROFILE_SPECIFIER="$profile_uuid" archive
 
+          marketing_version=$(awk -F'"' '/^application\/short_version=/{print $2}' export_presets.cfg)
+          test -n "$marketing_version"
           python3 .github/scripts/audit_ios_archive.py "$build_dir/ToiletSwing.xcarchive" \
-            "$BUNDLE_ID" "$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
+            "$BUNDLE_ID" "$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" "$marketing_version"
 
           cat > "$build_dir/testflight-options.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>

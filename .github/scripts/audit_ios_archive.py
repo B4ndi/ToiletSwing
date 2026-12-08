@@ -9,6 +9,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("archive", type=Path)
 parser.add_argument("bundle_id")
 parser.add_argument("build")
+parser.add_argument("marketing_version")
 args = parser.parse_args()
 
 apps = list((args.archive / "Products/Applications").glob("*.app"))
@@ -30,6 +31,9 @@ def read_plist(path):
 info = read_plist(app / "Info.plist")
 require(info.get("CFBundleIdentifier") == args.bundle_id, "Wrong bundle in iOS archive")
 require(str(info.get("CFBundleVersion")) == args.build, "Run and archived build numbers differ")
+require(info.get("CFBundleShortVersionString") == args.marketing_version,
+        "Export preset and archived marketing versions differ")
+require(info.get("UIDeviceFamily") == [1], "iOS release must target iPhone only")
 require("iPhoneOS" in info.get("CFBundleSupportedPlatforms", []), "Archive must target physical iPhone")
 require(info.get("MinimumOSVersion"), "Archive did not specify a deployment target")
 require(info.get("UILaunchStoryboardName") or info.get("UILaunchScreen"),
@@ -45,4 +49,4 @@ require(bool(result.stdout.strip()), "Archive did not expose signed entitlements
 entitlements = plistlib.loads(result.stdout)
 require(isinstance(entitlements, dict), "Signed entitlements are not a dictionary")
 require(not entitlements.get("get-task-allow", False), "Archive includes debugger entitlement")
-print(f"Checked {args.bundle_id} build {args.build}: portrait, launch screen, release entitlement, and privacy manifest.")
+print(f"Checked {args.bundle_id} version {args.marketing_version} build {args.build}: iPhone-only portrait, launch screen, release entitlement, and privacy manifest.")
