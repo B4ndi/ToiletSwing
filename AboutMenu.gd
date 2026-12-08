@@ -23,7 +23,8 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE."""
 
-const POLICY_URL := "https://github.com/B4ndi/ToiletSwing/blob/playtest-five-courses-intel/PRIVACY.md"
+const POLICY_URL := "https://toilet-swing-support.lavishbench5.chatgpt.site/privacy/"
+const SUPPORT_URL := "https://toilet-swing-support.lavishbench5.chatgpt.site/support/"
 
 static func build(menu) -> void:
 	var panel: VBoxContainer = menu.card(menu.column, Color("#f4e4c6"), Color("#83ad9e"))
@@ -35,12 +36,8 @@ static func build(menu) -> void:
 			"The game no longer sells coin packs. It can still finish eligible legacy Apple transactions. Apple handles App Store and TestFlight data under its own privacy policy."]:
 		var paragraph: Label = menu.aligned_label(panel, line, 18, SwingTheme.INK)
 		paragraph.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var access: Button = menu.action(panel, "Open privacy policy", menu.GREEN, func():
-		var code := OS.shell_open(POLICY_URL)
-		if code != OK:
-			var fallback: Label = menu.aligned_label(panel, POLICY_URL, 15, SwingTheme.INK)
-			fallback.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY)
-	access.name = "PrivacyPolicyLinkButton"
+	add_web_link(menu, panel, "Open privacy policy", "PrivacyPolicyLinkButton", POLICY_URL)
+	add_web_link(menu, panel, "Get support", "SupportLinkButton", SUPPORT_URL)
 	var licenses: Button = menu.action(panel, "Open-source licenses", menu.TEAL, func():
 		var list: Control = panel.get_node_or_null("LicenseTexts")
 		if is_instance_valid(list):
@@ -57,3 +54,13 @@ static func build(menu) -> void:
 	licenses.name = "LicensesButton"
 	var back: Button = menu.action(menu.column, "Back to levels", menu.TEAL, menu.show_page.bind("Levels"))
 	back.name = "PrivacyBackButton"
+
+static func add_web_link(menu, panel: VBoxContainer, title: String, button_name: String, url: String) -> void:
+	var link: Button = menu.action(panel, title, menu.GREEN, func():
+		var fallback_name := button_name + "Fallback"
+		if OS.shell_open(url) != OK and not panel.has_node(NodePath(fallback_name)):
+			var fallback: Label = menu.aligned_label(panel, url, 15, SwingTheme.INK)
+			fallback.name = fallback_name
+			fallback.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+			menu.scroller.ensure_control_visible(fallback))
+	link.name = button_name

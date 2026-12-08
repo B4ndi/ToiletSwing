@@ -12,4 +12,4 @@ There are no new in-app purchases in this version. If Apple reports an unfinishe
 The game keeps its local save while you use it; it does not upload it. Delete the app to remove local game data. Offloading is not the same as deleting. Your device settings control whether app data is included in backups. There is no game account or developer-held gameplay profile to request deletion of. Apple provides separate [privacy controls](https://privacy.apple.com/) for data it holds.
 
 ## Questions
-For help or privacy questions, use the [Toilet Swing support page](https://github.com/B4ndi/ToiletSwing/issues). GitHub issues are public, so do not include purchase receipts or other personal information.
+For help or privacy questions, use the [Toilet Swing support page](https://toilet-swing-support.lavishbench5.chatgpt.site/support/). The maintained player-facing policy is at the [public privacy page](https://toilet-swing-support.lavishbench5.chatgpt.site/privacy/). If you contact support, the developer uses the information you choose to send to respond to your request.
